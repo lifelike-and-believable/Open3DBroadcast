@@ -15,6 +15,7 @@
 #if WITH_DEV_AUTOMATION_TESTS && O3D_WITH_TRANSPORT_MOQ
 
 #include "CoreMinimal.h"
+#include "Async/TaskGraphInterfaces.h"
 #include "HAL/CriticalSection.h"
 #include "HAL/PlatformTLS.h"
 #include "HAL/UnrealMemory.h"
@@ -36,9 +37,11 @@ public:
 		/** Error result with a message and a thread-local last error, but no callback at all. */
 		FailWithoutCallback,
 		/**
-		 * As FailWithoutCallback, with the URL it was given in the thread-local last error, as
-		 * moq-ffi does for a URL that does not start with https:// (moq_ffi/src/backend_moq.rs,
-		 * moq_connect: set_last_error(format!("Invalid URL scheme: {}", url_str))).
+		 * As FailWithoutCallback, with the URL it was given in the thread-local last error. The
+		 * draft-07 and draft-14 builds do this for a URL that does not start with https://
+		 * (moq_ffi/src/backend_moq.rs, moq_connect: "Invalid URL scheme: {url}"). The Draft 18 build
+		 * no longer does, and strips the URL path from what a relay or the transport reports
+		 * (redact_url_path), so this is the worst case the plugin's own redaction is tested against.
 		 */
 		FailEchoingUrl,
 	};
@@ -52,6 +55,10 @@ public:
 		MoqConnectionCallback Callback = nullptr;
 		void* UserData = nullptr;
 		TArray<FString> Announced;
+		/** Namespaces the relay refused on this client; cleared for one that is announced again. */
+		TSet<FString> RefusedNamespaces;
+		/** Set by EndSession: this client's publishers and subscribers are dead. */
+		bool bSessionEnded = false;
 	};
 
 	struct FPublisher
@@ -94,6 +101,76 @@ public:
 	bool bHandlesFailWithoutLastError = false;
 	/** When true (default), moq_publish_data hands the bytes to matching live subscribers. */
 	bool bRoutePublishedData = true;
+	/**
+	 * When true, a namespace the relay refused (RefuseNamespace) fails at moq_create_publisher_ex:
+	 * null, with the refusal as the last error. When false the refusal is not known yet when the
+	 * publisher is created, and shows at moq_publish_data instead (see RefuseNamespace).
+	 */
+	bool bRefusalKnownAtCreate = false;
+
+	/** The reason moq-ffi gives for a namespace a subscribe-only connection announced (backend_moq.rs, describe_announce_refusal). */
+	static const TCHAR* RefusalText()
+	{
+		return TEXT("Relay refused the namespace: UNINTERESTED (0x20); this connection may not be allowed to publish");
+	}
+
+	/** moq_ffi.h, moq_publish_data: the Draft 18 build refuses a datagram payload above this many bytes. */
+	static constexpr size_t DatagramPayloadLimit = 1127;
+
+	/**
+	 * Makes the relay refuse Namespace the next time it is announced, as it does for a connection
+	 * whose token may only subscribe. Modelled on the Draft 18 moq-ffi (backend_moq.rs:
+	 * announce_in_background, namespace_problem, forget_ended_namespace):
+	 * moq_announce_namespace does not wait for the relay and returns MOQ_OK; the refusal then
+	 * shows at moq_create_publisher_ex (null, last error) if it is known by then, otherwise at
+	 * moq_publish_data (MOQ_ERROR_CONNECTION_FAILED carrying the reason); a refused namespace may
+	 * be announced again, and the relay is asked again.
+	 */
+	void RefuseNamespace(const FString& Namespace)
+	{
+		FScopeLock Lock(&Mutex);
+		RefusedByRelay.Add(Namespace);
+	}
+
+	/** The relay accepts Namespace again, from its next announce on. */
+	void AcceptNamespace(const FString& Namespace)
+	{
+		FScopeLock Lock(&Mutex);
+		RefusedByRelay.Remove(Namespace);
+	}
+
+	/**
+	 * Ends client ClientId's session on its own, on the calling thread, which plays the library
+	 * thread. moq_ffi.h (moq_connect, moq_last_error): the connection callback gets FAILED (session
+	 * error) or DISCONNECTED (clean close) on a library thread, with "Session ended: <reason>" set
+	 * as that thread's last error immediately before the callback; the session's publishers and
+	 * subscribers are dead afterwards. Returns false when the client has no callback.
+	 */
+	bool EndSession(int32 ClientId, MoqConnectionState State, const FString& Reason)
+	{
+		MoqConnectionCallback Callback = nullptr;
+		void* UserData = nullptr;
+		{
+			FScopeLock Lock(&Mutex);
+			for (const TUniquePtr<FClient>& Client : Clients)
+			{
+				if (Client->Id == ClientId)
+				{
+					Client->bConnected = false;
+					Client->bSessionEnded = true;
+					Callback = Client->Callback;
+					UserData = Client->UserData;
+				}
+			}
+			SetLastErrorLocked(FString::Printf(TEXT("Session ended: %s"), *Reason));
+		}
+		if (!Callback)
+		{
+			return false;
+		}
+		Callback(UserData, State);
+		return true;
+	}
 
 	FMoQFfiApiRef MakeApi()
 	{
@@ -155,8 +232,25 @@ public:
 				FScopeLock Lock(&Self->Mutex);
 				if (FClient* Found = Self->FindClient(Client))
 				{
-					Found->Announced.Add(UTF8_TO_TCHAR(Namespace));
-					Self->AnnounceLog.Add(FString::Printf(TEXT("%d:%s"), Found->Id, UTF8_TO_TCHAR(Namespace)));
+					const FString NamespaceText = UTF8_TO_TCHAR(Namespace);
+					// backend_moq.rs, moq_announce_namespace: a namespace that is announced and that
+					// the relay has not refused or ended is "Namespace already announced" (MoqErrorInternal).
+					if (Found->Announced.Contains(NamespaceText) && !Found->RefusedNamespaces.Contains(NamespaceText))
+					{
+						Self->SetLastErrorLocked(FString::Printf(TEXT("Namespace already announced: %s"), *NamespaceText));
+						return MoqResult{MOQ_ERROR_INTERNAL, Self->AllocMessageLocked("Namespace already announced")};
+					}
+					Found->Announced.Add(NamespaceText);
+					Self->AnnounceLog.Add(FString::Printf(TEXT("%d:%s"), Found->Id, *NamespaceText));
+					// The relay's answer to this announce (see RefuseNamespace).
+					if (Self->RefusedByRelay.Contains(NamespaceText))
+					{
+						Found->RefusedNamespaces.Add(NamespaceText);
+					}
+					else
+					{
+						Found->RefusedNamespaces.Remove(NamespaceText);
+					}
 				}
 			}
 			return MoqResult{MOQ_OK, nullptr};
@@ -173,9 +267,14 @@ public:
 			{
 				return nullptr;
 			}
+			const FClient* Found = Self->FindClient(Client);
+			if (Self->bRefusalKnownAtCreate && Found && Namespace && Found->RefusedNamespaces.Contains(FString(UTF8_TO_TCHAR(Namespace))))
+			{
+				Self->SetLastErrorLocked(RefusalText());
+				return nullptr;
+			}
 			++Self->PublishersCreated;
 			FPublisher& Publisher = Self->Publishers.AddDefaulted_GetRef();
-			const FClient* Found = Self->FindClient(Client);
 			Publisher.ClientId = Found ? Found->Id : 0;
 			Publisher.Namespace = Namespace ? UTF8_TO_TCHAR(Namespace) : TEXT("");
 			Publisher.Track = Track ? UTF8_TO_TCHAR(Track) : TEXT("");
@@ -208,13 +307,42 @@ public:
 			{
 				FScopeLock Lock(&Self->Mutex);
 				++Self->PublishCalls;
-				Self->PublishedBytes += static_cast<int64>(NumBytes);
 				const int32 Index = static_cast<int32>(reinterpret_cast<UPTRINT>(Publisher)) - 0x1001;
+				if (Self->Publishers.IsValidIndex(Index))
+				{
+					const FPublisher& Source = Self->Publishers[Index];
+					const FClient* Owner = Self->FindClientById(Source.ClientId);
+					if (Owner && Owner->bSessionEnded)
+					{
+						// A publisher does not outlive its session; the write fails (MoqErrorInternal).
+						Self->SetLastErrorLocked(TEXT("Failed to write to subgroup: session ended"));
+						return MoqResult{MOQ_ERROR_INTERNAL, Self->AllocMessageLocked("Failed to write to subgroup: session ended")};
+					}
+					if (Owner && Owner->RefusedNamespaces.Contains(Source.Namespace))
+					{
+						Self->SetLastErrorLocked(RefusalText());
+						return MoqResult{MOQ_ERROR_CONNECTION_FAILED, Self->AllocMessageLocked(RefusalText())};
+					}
+					if (Source.DeliveryMode == MOQ_DELIVERY_DATAGRAM && NumBytes > DatagramPayloadLimit)
+					{
+						// moq_ffi.h, moq_publish_data; the text is backend_moq.rs check_datagram_payload's.
+						const FString TooLarge = FString::Printf(TEXT("Payload of %llu bytes exceeds the datagram limit of %llu bytes; use stream mode"),
+							static_cast<uint64>(NumBytes), static_cast<uint64>(DatagramPayloadLimit));
+						Self->SetLastErrorLocked(TooLarge);
+						return MoqResult{MOQ_ERROR_INVALID_ARGUMENT, Self->AllocMessageLocked(*TooLarge)};
+					}
+				}
+				Self->PublishedBytes += static_cast<int64>(NumBytes);
 				if (Self->bRoutePublishedData && Self->Publishers.IsValidIndex(Index))
 				{
 					const FPublisher& Source = Self->Publishers[Index];
 					for (const FSubscriber& Sub : Self->Subscribers)
 					{
+						const FClient* SubOwner = Self->FindClientById(Sub.ClientId);
+						if (SubOwner && SubOwner->bSessionEnded)
+						{
+							continue; // a subscriber does not outlive its session either
+						}
 						if (!Sub.bDestroyed && Sub.Callback && Sub.Namespace == Source.Namespace && Sub.Track == Source.Track)
 						{
 							Targets.Emplace(Sub.Callback, Sub.UserData);
@@ -379,7 +507,8 @@ public:
 			FScopeLock Lock(&Mutex);
 			for (int32 Index = Subscribers.Num() - 1; Index >= 0; --Index)
 			{
-				if (!Subscribers[Index].bDestroyed && Subscribers[Index].Namespace == Namespace)
+				const FClient* Owner = FindClientById(Subscribers[Index].ClientId);
+				if (!Subscribers[Index].bDestroyed && Subscribers[Index].Namespace == Namespace && !(Owner && Owner->bSessionEnded))
 				{
 					Callback = Subscribers[Index].Callback;
 					UserData = Subscribers[Index].UserData;
@@ -492,6 +621,23 @@ private:
 		return nullptr;
 	}
 
+	const FClient* FindClientById(int32 ClientId) const
+	{
+		for (const TUniquePtr<FClient>& Client : Clients)
+		{
+			if (Client->Id == ClientId)
+			{
+				return Client.Get();
+			}
+		}
+		return nullptr;
+	}
+
+	const char* AllocMessageLocked(const TCHAR* Text)
+	{
+		return AllocMessageLocked(FTCHARToUTF8(Text).Get());
+	}
+
 	/** A moq_free_str-owned copy, counted so tests can check every message is freed once. */
 	const char* AllocMessageLocked(const char* Text)
 	{
@@ -553,10 +699,17 @@ private:
 			if (Callback)
 			{
 				Callback(UserData, MOQ_STATE_CONNECTING);
+			}
+			{
+				// backend_moq.rs, moq_connect: set_last_error comes before the FAILED callback.
+				FScopeLock Lock(&Mutex);
+				SetLastErrorLocked(TEXT("fake: handshake refused"));
+			}
+			if (Callback)
+			{
 				Callback(UserData, MOQ_STATE_FAILED);
 			}
 			FScopeLock Lock(&Mutex);
-			SetLastErrorLocked(TEXT("fake: handshake refused"));
 			return MoqResult{MOQ_ERROR_CONNECTION_FAILED, AllocMessageLocked("fake connection failed")};
 		}
 
@@ -583,6 +736,7 @@ private:
 	TArray<FPublisher> Publishers;
 	TArray<FString> AnnounceLog;
 	TArray<FString> ConnectUrls;
+	TSet<FString> RefusedByRelay;
 	TArray<TUniqueFunction<void()>> HeldWork;
 	/** Per-thread last error; a returned pointer stays valid until that thread's next error. */
 	TMap<uint32, TArray<ANSICHAR>> LastErrorByThread;
@@ -604,6 +758,21 @@ namespace MoQFakeTest
 	inline int32 Pump()
 	{
 		return MoQTesting::PumpDispatcher();
+	}
+
+	/**
+	 * FMoQFakeFfi::EndSession from a task-graph thread, waited for: the session-end callback
+	 * arrives on a thread that is not the game thread, as it does from moq-ffi.
+	 */
+	inline bool EndSessionOnAnotherThread(const TSharedRef<FMoQFakeFfi, ESPMode::ThreadSafe>& Fake, int32 ClientId, MoqConnectionState State, const FString& Reason)
+	{
+		bool bFired = false;
+		FGraphEventRef Task = FFunctionGraphTask::CreateAndDispatchWhenReady([&Fake, ClientId, State, &Reason, &bFired]()
+		{
+			bFired = Fake->EndSession(ClientId, State, Reason);
+		}, TStatId(), nullptr, ENamedThreads::AnyBackgroundThreadNormalTask);
+		FTaskGraphInterface::Get().WaitUntilTaskCompletes(Task, ENamedThreads::GameThread);
+		return bFired;
 	}
 
 	/** A manual clock: tests advance it instead of sleeping. */
