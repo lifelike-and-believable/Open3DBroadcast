@@ -343,7 +343,18 @@ void FMoQSessionWrapper::ClearAnnouncedNamespaces()
 {
     FScopeLock Lock(&NamespaceMutex);
     AnnouncedNamespaces.Reset();
+    ReannounceNamespaces.Reset();
     AnnouncedClient = nullptr;
+}
+
+void FMoQSessionWrapper::MarkNamespaceRefused(const FString& Namespace)
+{
+    const FString Normalized = NormalizeValue(Namespace);
+    FScopeLock Lock(&NamespaceMutex);
+    if (AnnouncedNamespaces.Contains(Normalized))
+    {
+        ReannounceNamespaces.Add(Normalized);
+    }
 }
 
 void FMoQSessionWrapper::ClearSubscriberBindings()
@@ -375,6 +386,7 @@ FMoQResult FMoQSessionWrapper::AnnounceOnClient(const FMoQClientRef& ClientRef, 
         return FMoQResult::FromCode(EMoQErrorCode::NotConnected, TEXT("No MoQ client (not connected)"));
     }
 
+    bool bReannounce = false;
     {
         // TRF-8: the cache belongs to one client. After a reconnect (new client) every namespace
         // is announced again, once.
@@ -382,11 +394,16 @@ FMoQResult FMoQSessionWrapper::AnnounceOnClient(const FMoQClientRef& ClientRef, 
         if (AnnouncedClient != ClientRef.Get())
         {
             AnnouncedNamespaces.Reset();
+            ReannounceNamespaces.Reset();
             AnnouncedClient = ClientRef.Get();
         }
         if (AnnouncedNamespaces.Contains(Normalized))
         {
-            return FMoQResult::Ok();
+            if (!ReannounceNamespaces.Contains(Normalized))
+            {
+                return FMoQResult::Ok();
+            }
+            bReannounce = true;
         }
     }
 
@@ -397,12 +414,21 @@ FMoQResult FMoQSessionWrapper::AnnounceOnClient(const FMoQClientRef& ClientRef, 
 
     FMoQResult Wrapped = FMoQResult::FromResult(RawResult, *Api);
     Wrapped.Message = RedactSecrets(Wrapped.Message);
+    if (!Wrapped.IsOk() && bReannounce && Wrapped.Message.Contains(TEXT("already announced")))
+    {
+        // The relay had not refused or ended the namespace after all, so moq-ffi still serves it
+        // and there is nothing to announce. moq-ffi has no result code of its own for this
+        // (backend_moq.rs, moq_announce_namespace: MoqErrorInternal, "Namespace already
+        // announced"), hence the text.
+        Wrapped = FMoQResult::Ok();
+    }
     if (Wrapped.IsOk())
     {
         FScopeLock Lock(&NamespaceMutex);
         if (AnnouncedClient == ClientRef.Get())
         {
             AnnouncedNamespaces.Add(Normalized);
+            ReannounceNamespaces.Remove(Normalized);
         }
     }
     else
@@ -446,6 +472,9 @@ FMoQResult FMoQSessionWrapper::CreatePublisher(const FMoQPublisherConfig& Config
     {
         // Null return is the failure signal; moq_last_error() on this thread explains it.
         const FString LastError = RedactSecrets(MoQFfi::CopyLastErrorOnThisThread(*Api));
+        // The usual cause is a namespace the relay refused or ended, which moq-ffi serves again
+        // only after a new announce; the next attempt must not be answered from the cache.
+        MarkNamespaceRefused(NamespaceValue);
         return FMoQResult::FromCode(EMoQErrorCode::Internal, LastError.IsEmpty()
             ? FString::Printf(TEXT("Failed to create publisher for %s/%s"), *NamespaceValue, *TrackValue)
             : FString::Printf(TEXT("Failed to create publisher for %s/%s (%s)"), *NamespaceValue, *TrackValue, *LastError));

@@ -137,6 +137,15 @@ public:
 
     FMoQResult CreatePublisher(const FMoQPublisherConfig& Config, TSharedPtr<FMoQPublisherHandle>& OutPublisher);
 
+    /**
+     * Game thread. The relay refused or ended Namespace (a publish on it failed), so the next
+     * CreatePublisher for it announces it again instead of trusting the announce cache.
+     * moq_announce_namespace does not wait for the relay; the refusal shows only at
+     * moq_create_publisher_ex or moq_publish_data, and a refused namespace may be announced
+     * again (moq_ffi.h, moq_announce_namespace).
+     */
+    void MarkNamespaceRefused(const FString& Namespace);
+
     FMoQResult Subscribe(const FMoQSubscriptionConfig& Config, TSharedPtr<FMoQSubscriberHandle>& OutSubscriber);
     void Unsubscribe(const TSharedPtr<FMoQSubscriberHandle>& SubscriberHandle);
 
@@ -210,6 +219,8 @@ private:
 
     /** Namespaces announced on AnnouncedClient; a different client starts from an empty set (TRF-8). */
     TSet<FString> AnnouncedNamespaces;
+    /** Announced namespaces to announce again on their next use (MarkNamespaceRefused). Same lock. */
+    TSet<FString> ReannounceNamespaces;
     const FMoQSessionHandle* AnnouncedClient = nullptr;
     mutable FCriticalSection NamespaceMutex;
 

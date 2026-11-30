@@ -146,6 +146,20 @@ private:
 	void DestroyPublisher();
 	void DestroyAudioPublisher();
 	void DestroyControlPublisher();
+	bool EnsureTrackPublisher(ETrack Track);
+	void DestroyTrackPublisher(ETrack Track);
+	const FString& NamespaceOf(ETrack Track) const;
+	/** Audio is published only once a sink was handed out; mocap and control always. Game thread. */
+	bool IsTrackWanted(ETrack Track) const;
+	/**
+	 * Game thread, while connected: drops a publisher whose namespace the relay refused or ended
+	 * (flagged by the worker), has its namespace announced again, and creates missing publishers,
+	 * each track with its own backoff. Never touches the session itself.
+	 */
+	void RecoverPublishers(double Now);
+	/** Game thread: counts a failure for Track and sets its next attempt with the reconnect backoff. */
+	void SchedulePublisherRetry(ETrack Track, double Now);
+	void ResetPublisherRecovery();
 	EO3DSendResult EnqueueFrame(TArray<uint8>&& Bytes, FString SubjectName, double CaptureTimestampSec, bool bFullSync);
 	/** Reports a lost session: Reconnecting when it had been connected (game thread). */
 	void ReportSessionLost(const FString& Reason);
@@ -174,6 +188,29 @@ private:
 	TSharedPtr<FMoQPublisherHandle, ESPMode::ThreadSafe> ControlPublisherHandle;
 	mutable FCriticalSection PublisherMutex;
 	FDelegateHandle ConnectionDelegateHandle;
+
+	/**
+	 * Recovery of one track's publisher. moq_announce_namespace does not wait for the relay, so a
+	 * refusal (a subscribe-only relay token, for example) shows only when the publisher is created
+	 * or, later, when it publishes (moq_ffi.h, moq_announce_namespace and moq_publish_data).
+	 */
+	struct FPublisherRecovery
+	{
+		/** Set by the worker when the relay refused a publish; consumed by Tick. */
+		std::atomic<bool> bRefused{ false };
+		/** Set by the worker when a publish succeeded; lets Tick forget earlier failures. */
+		std::atomic<bool> bPublished{ false };
+		/** Game thread only, as the rest. */
+		int32 ConsecutiveFailures = 0;
+		double NextAttemptTimeSeconds = 0.0;
+		double LastRefusalLogTimeSeconds = 0.0;
+		bool bRefusalLogged = false;
+	};
+	static constexpr int32 NumTracks = 3;
+	FPublisherRecovery PublisherRecovery[NumTracks];
+	/** The relay's reason for the refusal the worker flagged, per track; guarded by RefusalMutex. */
+	FString RefusalReasons[NumTracks];
+	FCriticalSection RefusalMutex;
 
 	const TSharedRef<FO3DSendQueue, ESPMode::ThreadSafe> Queue;
 	/** WP-S5 publish state shared with the audio sinks (never the sender itself). */
