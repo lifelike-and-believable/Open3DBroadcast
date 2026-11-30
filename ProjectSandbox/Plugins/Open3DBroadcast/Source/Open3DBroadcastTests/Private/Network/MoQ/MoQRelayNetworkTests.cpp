@@ -7,7 +7,10 @@
 //
 // These tests register no instances unless O3DB_NETWORK_TESTS=1, so they are absent from every
 // default run and from the Session Frontend. The relay comes only from O3D_MOQ_RELAY_URL; with
-// the flag set and no URL, every test fails instead of passing. They go through the registered
+// the flag set and no URL, every test fails instead of passing. A relay that needs a relay
+// connection token (Cloudflare's) gets it from O3D_MOQ_RELAY_TOKEN, passed as the relay_token
+// secret and never printed; it must be a publish and subscribe token, since the same one serves
+// the senders and the receivers. They go through the registered
 // "MoQ" transport with the production moq-ffi, exactly as the sender component and the LiveLink
 // source do. The session-level relay checks of the old file are gone: the session layer is
 // covered offline by the fake-FFI tests (Transport/MoQ), and these end-to-end tests cover the
@@ -20,6 +23,7 @@
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
+#include "O3DRedact.h"
 #include "Transport/O3DTransportRegistry.h"
 #include "Testing/MoQTesting.h"
 
@@ -34,19 +38,35 @@ namespace O3DNetworkMoQTests
 		return FPlatformMisc::GetEnvironmentVariable(TEXT("O3D_MOQ_RELAY_URL")).TrimStartAndEnd();
 	}
 
+	/** Optional; empty for a relay that takes no token. */
+	FString GetRelayToken()
+	{
+		return FPlatformMisc::GetEnvironmentVariable(TEXT("O3D_MOQ_RELAY_TOKEN")).TrimStartAndEnd();
+	}
+
+	struct FRelay
+	{
+		FString Url;
+		FString Token;
+	};
+
 	/** A StreamId whose session part is unique, so parallel runs never share a namespace. */
 	FString MakeStreamId()
 	{
 		return FString::Printf(TEXT("%s/actor"), *O3DTests::MakeUniqueName(TEXT("o3dbnet")));
 	}
 
-	FO3DTransportConfig MakeConfig(const FString& RelayUrl, const FString& StreamId, bool bSender)
+	FO3DTransportConfig MakeConfig(const FRelay& Relay, const FString& StreamId, bool bSender)
 	{
 		FO3DTransportConfig Config;
 		Config.Transport = TEXT("MoQ");
 		Config.Role = bSender ? EO3DTransportRole::Sender : EO3DTransportRole::Receiver;
-		Config.Uri = RelayUrl;
+		Config.Uri = Relay.Url;
 		Config.StreamId = StreamId;
+		if (!Relay.Token.IsEmpty())
+		{
+			Config.Secrets.Add(TEXT("relay_token"), Relay.Token);
+		}
 		return Config;
 	}
 
@@ -123,10 +143,10 @@ namespace O3DNetworkMoQTests
 		return Receiver;
 	}
 
-	bool RunSenderPublishes(FAutomationTestBase& Test, const FString& RelayUrl)
+	bool RunSenderPublishes(FAutomationTestBase& Test, const FRelay& Relay)
 	{
 		FPump Pump;
-		const TSharedPtr<IOpen3DSender> Sender = StartSender(Test, MakeConfig(RelayUrl, MakeStreamId(), true));
+		const TSharedPtr<IOpen3DSender> Sender = StartSender(Test, MakeConfig(Relay, MakeStreamId(), true));
 		if (!Sender.IsValid())
 		{
 			return false;
@@ -142,15 +162,15 @@ namespace O3DNetworkMoQTests
 		return true;
 	}
 
-	bool RunSenderToReceiver(FAutomationTestBase& Test, const FString& RelayUrl)
+	bool RunSenderToReceiver(FAutomationTestBase& Test, const FRelay& Relay)
 	{
 		const FString StreamId = MakeStreamId();
 		const TArray<uint8> Payload = O3DTests::MakeRecordedFrames(TEXT("actor"), 1)[0];
 		const TSharedPtr<FO3DRecordingFrameConsumer> Consumer = MakeShared<FO3DRecordingFrameConsumer>();
 
 		FPump Pump;
-		const TSharedPtr<IOpen3DSender> Sender = StartSender(Test, MakeConfig(RelayUrl, StreamId, true));
-		const TSharedPtr<IOpen3DReceiver> Receiver = StartReceiver(Test, MakeConfig(RelayUrl, StreamId, false), Consumer);
+		const TSharedPtr<IOpen3DSender> Sender = StartSender(Test, MakeConfig(Relay, StreamId, true));
+		const TSharedPtr<IOpen3DReceiver> Receiver = StartReceiver(Test, MakeConfig(Relay, StreamId, false), Consumer);
 		if (!Sender.IsValid() || !Receiver.IsValid())
 		{
 			return false;
@@ -170,7 +190,7 @@ namespace O3DNetworkMoQTests
 		return true;
 	}
 
-	bool RunTwoSendersSeparateNamespaces(FAutomationTestBase& Test, const FString& RelayUrl)
+	bool RunTwoSendersSeparateNamespaces(FAutomationTestBase& Test, const FRelay& Relay)
 	{
 		const FString StreamA = MakeStreamId();
 		const FString StreamB = MakeStreamId();
@@ -180,10 +200,10 @@ namespace O3DNetworkMoQTests
 		const TSharedPtr<FO3DRecordingFrameConsumer> ConsumerB = MakeShared<FO3DRecordingFrameConsumer>();
 
 		FPump Pump;
-		const TSharedPtr<IOpen3DSender> SenderA = StartSender(Test, MakeConfig(RelayUrl, StreamA, true));
-		const TSharedPtr<IOpen3DSender> SenderB = StartSender(Test, MakeConfig(RelayUrl, StreamB, true));
-		const TSharedPtr<IOpen3DReceiver> ReceiverA = StartReceiver(Test, MakeConfig(RelayUrl, StreamA, false), ConsumerA);
-		const TSharedPtr<IOpen3DReceiver> ReceiverB = StartReceiver(Test, MakeConfig(RelayUrl, StreamB, false), ConsumerB);
+		const TSharedPtr<IOpen3DSender> SenderA = StartSender(Test, MakeConfig(Relay, StreamA, true));
+		const TSharedPtr<IOpen3DSender> SenderB = StartSender(Test, MakeConfig(Relay, StreamB, true));
+		const TSharedPtr<IOpen3DReceiver> ReceiverA = StartReceiver(Test, MakeConfig(Relay, StreamA, false), ConsumerA);
+		const TSharedPtr<IOpen3DReceiver> ReceiverB = StartReceiver(Test, MakeConfig(Relay, StreamB, false), ConsumerB);
 		if (!SenderA.IsValid() || !SenderB.IsValid() || !ReceiverA.IsValid() || !ReceiverB.IsValid())
 		{
 			return false;
@@ -233,25 +253,28 @@ bool FO3DNetworkMoQTests::RunTest(const FString& Parameters)
 {
 	using namespace O3DNetworkMoQTests;
 
-	const FString RelayUrl = GetRelayUrl();
-	if (RelayUrl.IsEmpty())
+	FRelay Relay;
+	Relay.Url = GetRelayUrl();
+	Relay.Token = GetRelayToken();
+	if (Relay.Url.IsEmpty())
 	{
 		AddError(TEXT("O3DB_NETWORK_TESTS=1 but O3D_MOQ_RELAY_URL is not set. Set it to the relay to test against; there is no default relay."));
 		return false;
 	}
-	AddInfo(FString::Printf(TEXT("Relay: %s"), *RelayUrl));
+	// Redacted: a relay URL can carry a token as its path.
+	AddInfo(FString::Printf(TEXT("Relay: %s%s"), *O3DRedact::Url(Relay.Url), Relay.Token.IsEmpty() ? TEXT("") : TEXT(" (with a relay token)")));
 
 	if (Parameters == TEXT("SenderPublishes"))
 	{
-		return RunSenderPublishes(*this, RelayUrl);
+		return RunSenderPublishes(*this, Relay);
 	}
 	if (Parameters == TEXT("SenderToReceiver"))
 	{
-		return RunSenderToReceiver(*this, RelayUrl);
+		return RunSenderToReceiver(*this, Relay);
 	}
 	if (Parameters == TEXT("TwoSendersSeparateNamespaces"))
 	{
-		return RunTwoSendersSeparateNamespaces(*this, RelayUrl);
+		return RunTwoSendersSeparateNamespaces(*this, Relay);
 	}
 	AddError(FString::Printf(TEXT("Unknown network test '%s'"), *Parameters));
 	return false;

@@ -134,7 +134,8 @@ jobs:
       # throwaway host project. They used to run in ProjectSandbox, which
       # the nightly never compiled, so they saw stale or missing binaries.
       # Schedule runs have no inputs, so the condition checks the event.
-      # Network tests (ADR 0006) run when the endpoint secrets are set.
+      # Network tests (ADR 0006) run when the endpoint secrets are set. O3D_MOQ_RELAY_TOKEN is
+      # optional (a relay that takes a connection token, such as Cloudflare's); unset, it is empty.
       - name: Run Unreal automation tests
         id: tests
         if: ${{ github.event_name == 'schedule' || inputs.run_editor_tests }}
@@ -143,6 +144,7 @@ jobs:
         env:
           O3DB_NETWORK_TESTS: ${{ secrets.O3D_MOQ_RELAY_URL != '' && '1' || '0' }}
           O3D_MOQ_RELAY_URL: ${{ secrets.O3D_MOQ_RELAY_URL }}
+          O3D_MOQ_RELAY_TOKEN: ${{ secrets.O3D_MOQ_RELAY_TOKEN }}
           O3DB_LIVEKIT_URL: ${{ secrets.O3DB_LIVEKIT_URL }}
         run: |
           & .\Build\Scripts\Run-AutomationTests.ps1 `
@@ -184,6 +186,7 @@ jobs:
         env:
           O3DB_NETWORK_TESTS: ${{ secrets.O3D_MOQ_RELAY_URL != '' && '1' || '0' }}
           O3D_MOQ_RELAY_URL: ${{ secrets.O3D_MOQ_RELAY_URL }}
+          O3D_MOQ_RELAY_TOKEN: ${{ secrets.O3D_MOQ_RELAY_TOKEN }}
           O3DB_LIVEKIT_URL: ${{ secrets.O3DB_LIVEKIT_URL }}
         run: |
           & .\Build\Scripts\Run-AutomationTests.ps1 `
