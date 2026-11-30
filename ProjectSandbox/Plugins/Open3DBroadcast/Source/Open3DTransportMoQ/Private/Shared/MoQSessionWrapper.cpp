@@ -7,6 +7,7 @@
 
 #include "Misc/ScopeLock.h"
 #include "Shared/MoQAsyncDispatcher.h"
+#include "Shared/MoQHelpers.h"
 #include "Templates/SharedPointer.h"
 #include "Containers/StringConv.h"
 #include "HAL/UnrealMemory.h"
@@ -62,7 +63,7 @@ FMoQSessionWrapper::~FMoQSessionWrapper()
     Disconnect();
 }
 
-FMoQResult FMoQSessionWrapper::Initialize(const FString& InRelayUrl)
+FMoQResult FMoQSessionWrapper::Initialize(const FString& InRelayUrl, const FString& InRelayToken)
 {
     FString Normalized = NormalizeValue(InRelayUrl);
     if (Normalized.IsEmpty())
@@ -70,7 +71,17 @@ FMoQResult FMoQSessionWrapper::Initialize(const FString& InRelayUrl)
         return FMoQResult::FromCode(EMoQErrorCode::InvalidArgument, TEXT("Relay URL cannot be empty"));
     }
 
+    FString Token = NormalizeValue(InRelayToken);
+    FString JoinedUrl;
+    FString JoinError;
+    if (!MoQHelpers::BuildConnectUrl(Normalized, Token, JoinedUrl, JoinError))
+    {
+        return FMoQResult::FromCode(EMoQErrorCode::InvalidArgument, MoveTemp(JoinError));
+    }
+
     RelayUrl = MoveTemp(Normalized);
+    RelayToken = MoveTemp(Token);
+    ConnectUrl = MoveTemp(JoinedUrl);
     ClearAnnouncedNamespaces();
     bInitialized = true;
 
@@ -202,10 +213,11 @@ FMoQResult FMoQSessionWrapper::Connect()
     // so it never runs on the game thread. No lock is held across it.
     FMoQFfiApiRef ApiRef = Api;
     TSharedPtr<FMoQConnectAttempt, ESPMode::ThreadSafe> AttemptPtr = Attempt;
-    FString Url = RelayUrl;
-    Api->LaunchBlocking([ApiRef, NewClient, AttemptPtr, Token, Url]() mutable
+    FString Url = ConnectUrl;
+    FString RelayTokenCopy = RelayToken;
+    Api->LaunchBlocking([ApiRef, NewClient, AttemptPtr, Token, Url, RelayTokenCopy]() mutable
     {
-        RunConnectAttempt(*ApiRef, NewClient, *AttemptPtr, Token, Url);
+        RunConnectAttempt(*ApiRef, NewClient, *AttemptPtr, Token, Url, RelayTokenCopy);
 
         // Hand the client reference back so moq_client_destroy runs on the game thread when this
         // was the last reference. If the dispatcher is shut down the lambda (and the reference) is
@@ -220,7 +232,7 @@ FMoQResult FMoQSessionWrapper::Connect()
     return FMoQResult::FromCode(EMoQErrorCode::Ok, TEXT("Connection initiated (async)"));
 }
 
-void FMoQSessionWrapper::RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQClientRef& InClient, FMoQConnectAttempt& Attempt, void* Token, const FString& Url)
+void FMoQSessionWrapper::RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQClientRef& InClient, FMoQConnectAttempt& Attempt, void* Token, const FString& Url, const FString& InRelayToken)
 {
     // TRF-39: no try/catch here. A Rust panic is not a C++ exception; moq-ffi wraps every export
     // in catch_unwind and reports panics through the MoqResult instead.
@@ -243,6 +255,9 @@ void FMoQSessionWrapper::RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQCl
         {
             Detail = FString::Printf(TEXT("%s (%s)"), *Wrapped.Message, *LastError);
         }
+        // moq-ffi can quote the URL it was given ("Invalid URL scheme: <url>"), and the URL
+        // carries the relay token. Detail is logged and kept as the last connect error.
+        Detail = MoQHelpers::RedactConnectSecrets(Detail, Url, InRelayToken);
         UE_LOG(LogMoQBridge, Warning, TEXT("moq_connect failed (attempt %llu%s): %s"), Attempt.AttemptId, bStale ? TEXT(", abandoned") : TEXT(""), *Detail);
 
         if (!bStale)

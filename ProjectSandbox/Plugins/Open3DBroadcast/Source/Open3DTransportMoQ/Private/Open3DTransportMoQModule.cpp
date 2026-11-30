@@ -20,9 +20,10 @@
 
 /**
  * Option schemas (ADR 0010 §4), rendered by the editor module. Same fields for both roles: the
- * relay URL is required (MoQHelpers::ResolveRelayUrl has no fallback); namespace and track name
- * are optional overrides of the auto-derived mocap/<session>/<track> naming (README.md,
- * "Configuration Options").
+ * relay URL is required (MoQHelpers::ResolveRelayUrl has no fallback); the relay token is a
+ * Secret entry, which declares it secret with its environment variable (ADR 0004, as the WebRTC
+ * add-on's tokens); namespace and track name are optional overrides of the auto-derived
+ * mocap/<session>/<track> naming (README.md, "Configuration Options").
  */
 namespace MoQSchema
 {
@@ -33,9 +34,18 @@ namespace MoQSchema
 		FO3DTransportOptionField Relay;
 		Relay.Key = MoQHelpers::kKeyRelayUrl;
 		Relay.DisplayName = LOCTEXT("MoQRelayLabel", "Relay URL");
-		Relay.Tooltip = LOCTEXT("MoQRelayTooltip", "MoQ relay to connect to. The relay must speak draft-ietf-moq-transport-07.");
+		Relay.Tooltip = LOCTEXT("MoQRelayTooltip", "MoQ relay to connect to, for example https://draft-18.cloudflare.mediaoverquic.com. The relay must speak draft-ietf-moq-transport-18. This URL is saved with the level or preset: put a relay token in Relay Token, not in this URL.");
 		Relay.Type = EO3DTransportOptionType::Url;
 		Relay.Hint = LOCTEXT("MoQRelayUrlHint", "https://relay.example.com:443");
+
+		FO3DTransportOptionField Token;
+		Token.Key = MoQHelpers::kKeyRelayToken;
+		Token.DisplayName = LOCTEXT("MoQRelayTokenLabel", "Relay Token");
+		Token.Tooltip = FText::Format(LOCTEXT("MoQRelayTokenTooltip", "Relay connection token, sent as the path of the Relay URL when connecting. Cloudflare's relay needs one; a sender needs a publish and subscribe token. Kept out of the level, Blueprint, ini and LiveLink presets, and out of logs. Can also come from the {0} environment variable."),
+			FText::FromString(MoQHelpers::kRelayTokenEnvVar));
+		Token.Type = EO3DTransportOptionType::Secret;
+		Token.SecretEnvVar = MoQHelpers::kRelayTokenEnvVar;
+		Token.Hint = LOCTEXT("MoQRelayTokenHint", "Paste a relay connection token (optional)");
 
 		FO3DTransportOptionField Namespace;
 		Namespace.Key = MoQHelpers::kKeyTrackNamespace;
@@ -81,6 +91,7 @@ namespace MoQSchema
 
 		FO3DTransportOptionSchema Schema;
 		Schema.Add(MoveTemp(Relay));
+		Schema.Add(MoveTemp(Token));
 		Schema.Add(MoveTemp(Namespace));
 		Schema.Add(MoveTemp(Track));
 		// Only the sender reads these: the publisher picks the delivery, and a receiver has no send queue (WP-R3, TR-8).

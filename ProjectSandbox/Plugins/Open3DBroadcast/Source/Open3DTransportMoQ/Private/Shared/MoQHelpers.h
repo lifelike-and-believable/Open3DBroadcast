@@ -24,6 +24,16 @@ namespace MoQHelpers
 	static constexpr TCHAR kKeyRelayUrl[] = TEXT("relay_url");
 	static constexpr TCHAR kKeyRelayUrlAlt[] = TEXT("moq.relay");
 	
+	/**
+	 * Secret option key for the relay connection token (ADR 0004). Its schema entry is Secret, so
+	 * the value lives in FO3DSecretStore and reaches the transport only in
+	 * FO3DTransportConfig::Secrets. No alternative key: an undeclared one would be an ordinary,
+	 * saved option.
+	 */
+	static constexpr TCHAR kKeyRelayToken[] = TEXT("relay_token");
+	/** Environment variable for the relay token; a non-default credential profile first tries "<NAME>__<PROFILE>". */
+	static constexpr TCHAR kRelayTokenEnvVar[] = TEXT("O3DB_MOQ_RELAY_TOKEN");
+
 	/** Configuration key for track namespace */
 	static constexpr TCHAR kKeyTrackNamespace[] = TEXT("track_namespace");
 	static constexpr TCHAR kKeyTrackNamespaceAlt[] = TEXT("moq.namespace");
@@ -177,6 +187,23 @@ namespace MoQHelpers
 	 */
 	FString ResolveRelayUrl(const FO3DTransportConfig& Config);
 	
+	/** The trimmed relay_token secret from Config.Secrets, or empty when it is not set. */
+	FString ResolveRelayToken(const FO3DTransportConfig& Config);
+
+	/**
+	 * The URL moq_connect receives: RelayUrl, with Token appended as its path when Token is set
+	 * (Cloudflare's draft-18 relays read the relay connection token from the URL path). With a
+	 * token, RelayUrl must be the relay address only (scheme, host, port, at most a trailing '/')
+	 * and Token one path segment; otherwise returns false and sets OutError, which names neither.
+	 */
+	bool BuildConnectUrl(const FString& RelayUrl, const FString& Token, FString& OutUrl, FString& OutError);
+
+	/**
+	 * Text with ConnectUrl replaced by its O3DRedact::Url form, and Token and ConnectUrl's path
+	 * replaced by "<redacted>", for moq-ffi messages that may echo the URL moq_connect received.
+	 */
+	FString RedactConnectSecrets(const FString& Text, const FString& ConnectUrl, const FString& Token);
+
 	/**
 	 * Resolve the delivery mode from config.
 	 * Checks delivery_mode > moq.delivery, defaults to stream mode.

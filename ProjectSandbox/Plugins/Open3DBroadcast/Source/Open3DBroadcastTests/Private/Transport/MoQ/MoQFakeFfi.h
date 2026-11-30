@@ -35,6 +35,12 @@ public:
 		Fail,
 		/** Error result with a message and a thread-local last error, but no callback at all. */
 		FailWithoutCallback,
+		/**
+		 * As FailWithoutCallback, with the URL it was given in the thread-local last error, as
+		 * moq-ffi does for a URL that does not start with https:// (moq_ffi/src/backend_moq.rs,
+		 * moq_connect: set_last_error(format!("Invalid URL scheme: {}", url_str))).
+		 */
+		FailEchoingUrl,
 	};
 
 	struct FClient
@@ -102,10 +108,10 @@ public:
 				}
 			}
 		};
-		Api->Connect = [Weak](MoqClient* Client, const char* /*Url*/, MoqConnectionCallback Callback, void* UserData) -> MoqResult
+		Api->Connect = [Weak](MoqClient* Client, const char* Url, MoqConnectionCallback Callback, void* UserData) -> MoqResult
 		{
 			const TSharedPtr<FMoQFakeFfi, ESPMode::ThreadSafe> Self = Weak.Pin();
-			return Self.IsValid() ? Self->Connect(Client, Callback, UserData) : MoqResult{MOQ_ERROR_INTERNAL, nullptr};
+			return Self.IsValid() ? Self->Connect(Client, Url, Callback, UserData) : MoqResult{MOQ_ERROR_INTERNAL, nullptr};
 		};
 		Api->Disconnect = [Weak](MoqClient* Client) -> MoqResult
 		{
@@ -411,6 +417,8 @@ public:
 		return TArray<FString>();
 	}
 	TArray<FString> GetAnnounceLog() const { FScopeLock Lock(&Mutex); return AnnounceLog; }
+	/** Every URL moq_connect was given, in call order. */
+	TArray<FString> GetConnectUrls() const { FScopeLock Lock(&Mutex); return ConnectUrls; }
 	int32 GetBlockingLaunches() const { FScopeLock Lock(&Mutex); return BlockingLaunches; }
 	int32 GetHeldWorkCount() const { FScopeLock Lock(&Mutex); return HeldWork.Num(); }
 	int32 GetSubscribeCalls() const { FScopeLock Lock(&Mutex); return SubscribeCalls; }
@@ -486,11 +494,15 @@ private:
 		Buffer.Add('\0');
 	}
 
-	MoqResult Connect(MoqClient* Handle, MoqConnectionCallback Callback, void* UserData)
+	MoqResult Connect(MoqClient* Handle, const char* Url, MoqConnectionCallback Callback, void* UserData)
 	{
+		// moq-ffi takes the URL as it is, path included (moq_connect parses it with url::Url and
+		// opens the WebTransport session on it; a draft-18 relay reads its token from the path).
+		const FString UrlText = Url ? FString(UTF8_TO_TCHAR(Url)) : FString();
 		EConnectBehavior Behavior;
 		{
 			FScopeLock Lock(&Mutex);
+			ConnectUrls.Add(UrlText);
 			Behavior = ConnectBehavior;
 			if (FClient* Found = FindClient(Handle))
 			{
@@ -531,6 +543,13 @@ private:
 			return MoqResult{MOQ_ERROR_CONNECTION_FAILED, AllocMessageLocked("fake connection failed")};
 		}
 
+		case EConnectBehavior::FailEchoingUrl:
+		{
+			FScopeLock Lock(&Mutex);
+			SetLastErrorLocked(FString::Printf(TEXT("Invalid URL scheme: %s"), *UrlText));
+			return MoqResult{MOQ_ERROR_INVALID_ARGUMENT, AllocMessageLocked("URL must start with https:// (WebTransport over QUIC)")};
+		}
+
 		case EConnectBehavior::FailWithoutCallback:
 		default:
 		{
@@ -546,6 +565,7 @@ private:
 	TArray<FSubscriber> Subscribers;
 	TArray<FPublisher> Publishers;
 	TArray<FString> AnnounceLog;
+	TArray<FString> ConnectUrls;
 	TArray<TUniqueFunction<void()>> HeldWork;
 	/** Per-thread last error; a returned pointer stays valid until that thread's next error. */
 	TMap<uint32, TArray<ANSICHAR>> LastErrorByThread;

@@ -64,7 +64,8 @@ public:
 	FMoQTestSession(FMoQTestSession&&) = delete;
 	FMoQTestSession& operator=(FMoQTestSession&&) = delete;
 
-	FMoQTestResult Initialize(const FString& RelayUrl);
+	/** RelayToken: the relay_token secret, appended to RelayUrl as the connect URL's path when set. */
+	FMoQTestResult Initialize(const FString& RelayUrl, const FString& RelayToken = FString());
 	FMoQTestResult Connect();
 	void Disconnect();
 	bool IsConnected() const;

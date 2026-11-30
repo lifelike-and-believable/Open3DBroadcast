@@ -98,9 +98,9 @@ FMoQTestSession::~FMoQTestSession()
 	Impl->Session.Reset();
 }
 
-FMoQTestResult FMoQTestSession::Initialize(const FString& RelayUrl)
+FMoQTestResult FMoQTestSession::Initialize(const FString& RelayUrl, const FString& RelayToken)
 {
-	return Flatten(Impl->Session->Initialize(RelayUrl));
+	return Flatten(Impl->Session->Initialize(RelayUrl, RelayToken));
 }
 
 FMoQTestResult FMoQTestSession::Connect()

@@ -76,7 +76,12 @@ public:
     FMoQSessionWrapper(const FMoQSessionWrapper&) = delete;
     FMoQSessionWrapper& operator=(const FMoQSessionWrapper&) = delete;
 
-    FMoQResult Initialize(const FString& InRelayUrl);
+    /**
+     * Game thread. InRelayUrl is the relay as configured, and the only URL this wrapper logs.
+     * InRelayToken, when not empty, is appended as the path of the URL moq_connect receives
+     * (MoQHelpers::BuildConnectUrl) and is never logged. InvalidArgument when they cannot be joined.
+     */
+    FMoQResult Initialize(const FString& InRelayUrl, const FString& InRelayToken);
 
     /**
      * Game thread. Starts a new connect attempt on a fresh MoqClient and returns at once; the
@@ -131,7 +136,7 @@ private:
      */
     static bool ReportAttemptState(FMoQConnectAttempt& Attempt, MoqConnectionState State);
     /** Body of the background connect task. */
-    static void RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQClientRef& InClient, FMoQConnectAttempt& Attempt, void* Token, const FString& Url);
+    static void RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQClientRef& InClient, FMoQConnectAttempt& Attempt, void* Token, const FString& Url, const FString& InRelayToken);
     /** Game thread: applies a state change of attempt AttemptId (0 = no attempt) and broadcasts it. */
     void HandleConnectionStateOnGameThread(uint64 AttemptId, MoqConnectionState State);
     /** Test entry point: records State for the current attempt and dispatches it. */
@@ -155,6 +160,10 @@ private:
 
     FMoQFfiApiRef Api;
     FString RelayUrl;
+    /** Secret; never logged. */
+    FString RelayToken;
+    /** RelayUrl with RelayToken appended; what moq_connect receives. Never logged. */
+    FString ConnectUrl;
     FThreadSafeBool bInitialized = false;
 
     /** Current client; swapped on the game thread, read (snapshot) from any thread. */

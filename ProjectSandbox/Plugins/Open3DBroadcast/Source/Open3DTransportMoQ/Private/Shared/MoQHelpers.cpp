@@ -5,6 +5,7 @@
 
 #include "Shared/MoQHelpers.h"
 #include "Math/UnrealMathUtility.h"
+#include "O3DRedact.h"
 #include "Transport/O3DTransportOptions.h"
 
 namespace MoQHelpers
@@ -193,6 +194,84 @@ namespace MoQHelpers
 
 		Relay.TrimStartAndEndInline();
 		return Relay;
+	}
+
+	FString ResolveRelayToken(const FO3DTransportConfig& Config)
+	{
+		return O3DTransportOptions::GetString(Config.Secrets, kKeyRelayToken);
+	}
+
+	/** Index of the first '/', '?' or '#' after the scheme's "://" (or from the start), or Len. */
+	static int32 FindAuthorityEnd(const FString& Url)
+	{
+		const int32 SchemeSepIdx = Url.Find(TEXT("://"), ESearchCase::CaseSensitive);
+		const int32 Start = (SchemeSepIdx == INDEX_NONE) ? 0 : SchemeSepIdx + 3;
+		for (int32 Index = Start; Index < Url.Len(); ++Index)
+		{
+			const TCHAR Character = Url[Index];
+			if (Character == TEXT('/') || Character == TEXT('?') || Character == TEXT('#'))
+			{
+				return Index;
+			}
+		}
+		return Url.Len();
+	}
+
+	bool BuildConnectUrl(const FString& RelayUrl, const FString& Token, FString& OutUrl, FString& OutError)
+	{
+		if (Token.IsEmpty())
+		{
+			OutUrl = RelayUrl;
+			return true;
+		}
+
+		for (const TCHAR Character : Token)
+		{
+			if (Character == TEXT('/') || Character == TEXT('?') || Character == TEXT('#') || FChar::IsWhitespace(Character))
+			{
+				OutError = TEXT("Relay Token must be a single URL path segment (no '/', '?', '#' or spaces)");
+				return false;
+			}
+		}
+
+		// Replacing or extending a path the user set could reach the wrong relay path, so a URL
+		// that has one is refused rather than guessed at.
+		const int32 AuthorityEnd = FindAuthorityEnd(RelayUrl);
+		const FString Rest = RelayUrl.Mid(AuthorityEnd);
+		if (!Rest.IsEmpty() && Rest != TEXT("/"))
+		{
+			OutError = TEXT("With a Relay Token set, Relay URL must be the relay address only (scheme, host and port), without a path, query or fragment");
+			return false;
+		}
+
+		OutUrl = RelayUrl.Left(AuthorityEnd) + TEXT("/") + Token;
+		return true;
+	}
+
+	FString RedactConnectSecrets(const FString& Text, const FString& ConnectUrl, const FString& Token)
+	{
+		FString Out = Text;
+		if (!ConnectUrl.IsEmpty())
+		{
+			Out.ReplaceInline(*ConnectUrl, *O3DRedact::Url(ConnectUrl), ESearchCase::CaseSensitive);
+		}
+		if (!Token.IsEmpty())
+		{
+			Out.ReplaceInline(*Token, O3DRedact::Marker(), ESearchCase::CaseSensitive);
+		}
+
+		// A token pasted into the Relay URL is its path; a message may quote the path alone.
+		FString Path = ConnectUrl.Mid(FindAuthorityEnd(ConnectUrl));
+		int32 CutIdx = INDEX_NONE;
+		if (Path.FindChar(TEXT('?'), CutIdx) || Path.FindChar(TEXT('#'), CutIdx))
+		{
+			Path.LeftInline(CutIdx);
+		}
+		if (Path.Len() > 1)
+		{
+			Out.ReplaceInline(*Path, *(FString(TEXT("/")) + O3DRedact::Marker()), ESearchCase::CaseSensitive);
+		}
+		return Out;
 	}
 
 	MoqDeliveryMode ResolveDeliveryMode(const FO3DTransportConfig& Config)

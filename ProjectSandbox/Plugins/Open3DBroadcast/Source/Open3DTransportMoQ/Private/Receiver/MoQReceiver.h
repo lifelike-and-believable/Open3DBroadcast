@@ -88,6 +88,8 @@ private:
 	struct FMoQReceiverOptions
 	{
 		FString RelayUrl;
+		/** relay_token secret (FO3DTransportConfig::Secrets); never logged. */
+		FString RelayToken;
 		FString MocapNamespace;      // e.g., "mocap/session1"
 		FString AudioNamespace;      // e.g., "audio/session1"
 		FString ControlNamespace;    // e.g., "control/session1"

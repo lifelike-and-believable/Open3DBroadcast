@@ -93,6 +93,13 @@ bool FO3DMoQSender::ParseOptions(const FO3DTransportConfig& Config, FString& Out
 		return false;
 	}
 
+	Options.RelayToken = ResolveRelayToken(Config);
+	FString ConnectUrl;
+	if (!BuildConnectUrl(Options.RelayUrl, Options.RelayToken, ConnectUrl, OutError))
+	{
+		return false;
+	}
+
 	// Build separate namespaces for mocap and audio tracks
 	Options.MocapNamespace = BuildDefaultMocapNamespace(Config);
 	Options.AudioNamespace = BuildDefaultAudioNamespace(Config);
@@ -144,7 +151,7 @@ FO3DTransportResult FO3DMoQSender::Initialize(const FO3DTransportConfig& Config)
 		Session = MakeShared<FMoQSessionWrapper, ESPMode::ThreadSafe>(Api);
 	}
 
-	const FMoQResult InitResult = Session->Initialize(Options.RelayUrl);
+	const FMoQResult InitResult = Session->Initialize(Options.RelayUrl, Options.RelayToken);
 	if (!InitResult.IsOk())
 	{
 		UE_LOG(LogO3DMoQSender, Error, TEXT("Failed to initialize MoQ session: %s"), *InitResult.Message);
