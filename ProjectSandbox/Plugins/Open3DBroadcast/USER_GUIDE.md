@@ -503,8 +503,8 @@ Not yet verified: this release has not been tested live against Cloudflare's dra
 
 1. In the Cloudflare dashboard, open **Media > Realtime > MoQ Relay** (or use Cloudflare's API) and create a relay. You get two relay tokens: one for publish and subscribe, and one for subscribe only.
 2. **Relay URL** on both ends: `https://draft-18.cloudflare.mediaoverquic.com`. Cloudflare documents the URL as this address with the token as its path (`https://draft-18.cloudflare.mediaoverquic.com/<token>`); the transport builds that URL itself from **Relay URL** and **Relay Token** when it connects.
-3. **Relay Token** on the sender: the publish and subscribe token. On a receiver: either token; the subscribe-only one is enough. Cloudflare requires the publisher's and the subscriber's tokens to belong to the same relay.
-4. Tokens expire (one year by default), and Cloudflare allows up to 10 per relay and lets you revoke them. After a token expires or is revoked, connecting with it fails and the transport keeps retrying with backoff; set a new token.
+3. **Relay Token** on the sender: the publish and subscribe token. On a receiver: either token; the subscribe-only one is enough. Cloudflare requires the publisher's and the subscriber's tokens to belong to the same relay. A sender given the subscribe-only token connects, but the relay refuses what it publishes: the log says `MoQ relay refused publishing to <namespace>: ...; the relay token may be subscribe-only`, no frames are sent, and the sender announces again with a growing delay until the token is replaced.
+4. Tokens expire (one year by default), and Cloudflare allows up to 10 per relay and lets you revoke them. A relay does not refuse a missing, wrong, expired or revoked token at the door: it accepts the connection and ends the session a moment later. The transport then reports `The relay ended the MoQ session N s after it connected (...). The usual cause is a missing, wrong or expired Relay Token.` and reconnects with a growing delay (up to 10 seconds); set a new token.
 5. Cloudflare's relay is a free beta with no service-level agreement. Do not rely on it for a show without a fallback.
 
 **Relay Token** is a credential, like the WebRTC access token: it opens empty, shows where its value comes from, and the plugin never writes it to the level, the Blueprint, a LiveLink preset, `DefaultGame.ini`, its UI or its logs. What the moq-ffi library itself prints is outside the plugin's control and has not been checked yet. It can also come from the environment variable `O3DB_MOQ_RELAY_TOKEN` (for example on a render node; `O3DB_`, not the `O3D_MOQ_RELAY_URL` and `O3D_MOQ_RELAY_TOKEN` variables the network tests read), or be set with **Set Transport Secret** (transport `MoQ`, key `relay_token`). With a token set, **Relay URL** must be the relay address only: a URL with a path, query or fragment is refused. A token typed into **Relay URL** instead is passed to the relay as typed, but it is then saved with the level or preset (logs show such a URL with its path replaced by `<redacted>`).
@@ -522,6 +522,9 @@ Both are rated unreliable, so residual coding is not used over MoQ.
 **Characteristics:**
 - Connections are outbound only: no port to open on either machine.
 - The transport reconnects on its own, with a growing delay between attempts (0.5 to 10 seconds). An attempt that has not connected after 15 seconds (`connect_timeout`) is abandoned and retried.
+- When the relay or the network ends a session, the connection state goes to Reconnecting with the reason the relay or the transport gave, and the sender announces its tracks and the receiver subscribes again on the new session. A session that ends within 10 seconds of connecting counts as a failed attempt, so the delay keeps growing instead of starting over.
+- A receiver can be started before its sender: the subscription is renewed until the track is published (within about 2 seconds of it appearing). What the sender published before the receiver was subscribed is not delivered later.
+- Empty parts of a namespace are removed (`/mocap//stage/` is `mocap/stage`), on the sender and the receiver alike. A namespace can have at most 32 parts separated by `/`.
 - Carries audio and control.
 
 **Use when:** senders and receivers are on different networks and you run, or have access to, a draft-18 MoQ relay (for example Cloudflare's).
@@ -1281,8 +1284,8 @@ TCP and UDP keep their options apart, so switching between them keeps each one's
 | Key | Shown as | Side | Default | Description |
 |-----|----------|------|---------|-------------|
 | `relay_url` | **Relay URL** | Sender, receiver | none (required) | The relay, for example `https://draft-18.cloudflare.mediaoverquic.com`. The relay must speak draft-ietf-moq-transport-18. Saved with the level or preset: put a token in **Relay Token** |
-| `relay_token` | **Relay Token** | Sender, receiver | none | Credential. The relay connection token, appended to the relay URL as its path when connecting. The plugin does not write it to its logs, UI or saved settings. Environment variable `O3DB_MOQ_RELAY_TOKEN` |
-| `track_namespace` | **Track Namespace (optional)** | Sender, receiver | `mocap/default` | Namespace of the mocap track |
+| `relay_token` | **Relay Token** | Sender, receiver | none | Credential. The relay connection token, appended to the relay URL as its path when connecting: one URL path segment of printable ASCII, without spaces or `/ \ ? # % " < > ^ { }` and the backtick, at most 1023 characters. The plugin does not write it to its logs, UI or saved settings. Environment variable `O3DB_MOQ_RELAY_TOKEN` |
+| `track_namespace` | **Track Namespace (optional)** | Sender, receiver | `mocap/default` | Namespace of the mocap track. Empty parts are removed; at most 32 parts separated by `/` |
 | `track_name` | **Track Name (optional)** | Sender, receiver | `primary` | Name of the track |
 | `delivery_mode` | **Delivery Mode** | Sender | `stream` | `stream` (**Stream**) delivers every frame in order. `datagram` (**Datagram**) drops late frames instead of waiting for them, and refuses frames over 1127 bytes |
 | `queue_bytes` | **Queue Capacity (MiB)** | Sender | 8 MiB | Bytes queued for the relay before frames are dropped (1 to 256 MiB in the panel; the key holds bytes) |

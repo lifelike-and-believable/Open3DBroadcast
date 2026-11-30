@@ -136,7 +136,13 @@ The transport implements automatic reconnection with capped exponential backoff:
 
 Every connect attempt uses a new moq-ffi client and ends in `CONNECTED` or `FAILED`, including error paths where moq-ffi returns an error without calling back. An attempt that has not finished after `connect_timeout` seconds is abandoned: its late callbacks are ignored and its client is closed when the blocking call returns. After a reconnect, namespaces are announced again, once per connection.
 
-The receiver retries a failed subscribe (for example, when the publisher has not announced yet) with the same backoff instead of on every `Poll()`.
+A session that ends on its own after `CONNECTED` (the relay closed it, the network was lost, the relay refused the relay token a moment after connecting) is reported by moq-ffi from a library thread as `FAILED` or `DISCONNECTED`. Each attempt reports exactly one such end. The reason moq-ffi gives (`Session ended: ...`) is read on that thread, redacted, logged and put in the Reconnecting state's reason. The sender then drops its publishers and the receiver its subscribers, and both reconnect with the backoff above. A session that ends less than 10 seconds after it connected counts as a failed attempt, so a refused token does not cause a reconnect every half second; the reported reason then names the Relay Token as the usual cause.
+
+`moq_announce_namespace` does not wait for the relay. If the relay refuses a namespace (a subscribe-only relay token), the sender sees it when it creates the publisher or when it publishes. It then drops that publisher, announces the namespace again and creates a new publisher, per track and with the same backoff, without touching the session, and logs `MoQ relay refused publishing to <namespace>: ...` (rate-limited).
+
+`moq_subscribe` returns before the relay answers, and moq-ffi renews the subscription until the track is published. The receiver retries, with the same backoff, only a subscribe that moq-ffi rejected outright.
+
+Options moq-ffi always rejects never reach it. Empty namespace fields are removed (`/mocap//stage/` becomes `mocap/stage`). More than 32 namespace fields, a relay token that is not one plain URL path segment, and a relay URL path with an empty segment, a `%` or more than 1024 bytes are `InvalidConfig` from `Initialize`.
 
 Connection state changes are broadcast via delegates on the game thread.
 

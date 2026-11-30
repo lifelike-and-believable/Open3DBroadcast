@@ -22,8 +22,9 @@ namespace
         return Copy;
     }
 
-    // WP-S5 (TRF-12): moq-ffi does not document that callbacks stop after moq_disconnect or
-    // *_destroy returns, so user_data is an opaque token resolved here, never an address.
+    // WP-S5 (TRF-12): user_data is an opaque token resolved here, never an address. The Draft 18
+    // moq_ffi.h does say that no callback runs after moq_disconnect or *_destroy has returned;
+    // the token stays, so that nothing here depends on it.
     // WP-S8: one token per connect attempt, so an abandoned attempt's callbacks resolve to nothing.
     TO3DFfiContextRegistry<FMoQConnectAttempt>& GetAttemptRegistry()
     {
