@@ -39,8 +39,19 @@ namespace MoQPublisherTest
 		return Count;
 	}
 
-	/** Sends one frame of NumBytes and waits until the worker has published it or failed to. */
-	bool SendAndWait(IOpen3DSender& Sender, int32 NumBytes)
+	/** What the worker is expected to do with a frame. */
+	enum class EOutcome : uint8
+	{
+		Sent,
+		Refused
+	};
+
+	/**
+	 * Sends one frame of NumBytes and waits until the worker has finished counting it. A refused
+	 * mocap frame is counted as a send error and then as a dropped frame; waiting for either one
+	 * alone lets the other land during the next call and be taken for the next frame.
+	 */
+	bool SendAndWait(IOpen3DSender& Sender, int32 NumBytes, EOutcome Expected)
 	{
 		TArray<uint8> Bytes;
 		Bytes.Init(0x5A, NumBytes);
@@ -49,10 +60,12 @@ namespace MoQPublisherTest
 		{
 			return false;
 		}
-		return O3DTests::PollUntil(5.0, [&Sender, &Before]()
+		return O3DTests::PollUntil(5.0, [&Sender, &Before, Expected]()
 		{
 			const FO3DTransportStats Now = Sender.GetStats();
-			return Now.FramesSent + Now.SendErrors + Now.DroppedFrames > Before.FramesSent + Before.SendErrors + Before.DroppedFrames;
+			return Expected == EOutcome::Sent
+				? Now.FramesSent > Before.FramesSent
+				: Now.SendErrors > Before.SendErrors && Now.DroppedFrames > Before.DroppedFrames;
 		});
 	}
 }
@@ -78,7 +91,7 @@ bool FMoQPublisherRefusedRecoversTest::RunTest(const FString& Parameters)
 		MoQFakeTest::Pump();
 		TestEqual(TEXT("Mocap and control publishers created; the refusal is not known yet"), Fake->GetPublishersCreated(), 2);
 
-		TestTrue(TEXT("A frame was handled"), SendAndWait(*Sender, 64));
+		TestTrue(TEXT("A frame was handled"), SendAndWait(*Sender, 64, EOutcome::Refused));
 		TestEqual(TEXT("The relay refused it: a send error"), Sender->GetStats().SendErrors, static_cast<int64>(1));
 
 		// Clock steps are exact binary fractions so the comparisons are exact.
@@ -101,7 +114,7 @@ bool FMoQPublisherRefusedRecoversTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("A new publisher"), Fake->GetPublishersCreated(), 3);
 
 		// Still refused: the next wait is longer.
-		TestTrue(TEXT("A second frame was handled"), SendAndWait(*Sender, 64));
+		TestTrue(TEXT("A second frame was handled"), SendAndWait(*Sender, 64, EOutcome::Refused));
 		Sender->Tick(0.0f); // 2 failures: announce again in [1.5, 2.0] s
 		TestTrue(TEXT("Dropped again"), O3DTests::PollUntil(5.0, [&Fake]() { return Fake->GetPublishersDestroyed() == 2; }));
 		Clock.Advance(1.25);
@@ -114,7 +127,7 @@ bool FMoQPublisherRefusedRecoversTest::RunTest(const FString& Parameters)
 		Sender->Tick(0.0f);
 		TestEqual(TEXT("Announced a third time"), CountAnnounces(Fake, 1, MocapNamespace), 3);
 		TestEqual(TEXT("A third publisher"), Fake->GetPublishersCreated(), 4);
-		TestTrue(TEXT("A third frame was handled"), SendAndWait(*Sender, 64));
+		TestTrue(TEXT("A third frame was handled"), SendAndWait(*Sender, 64, EOutcome::Sent));
 		TestEqual(TEXT("It was published"), Sender->GetStats().FramesSent, static_cast<int64>(1));
 
 		TestEqual(TEXT("The session was never torn down"), Fake->GetClientsCreated(), 1);
@@ -199,7 +212,7 @@ bool FMoQPublisherDatagramSizeTest::RunTest(const FString& Parameters)
 
 		for (int32 Index = 0; Index < 3; ++Index)
 		{
-			TestTrue(TEXT("An oversized frame was handled"), SendAndWait(*Sender, 2000));
+			TestTrue(TEXT("An oversized frame was handled"), SendAndWait(*Sender, 2000, EOutcome::Refused));
 			Sender->Tick(0.0f);
 		}
 		TestEqual(TEXT("Each refused frame is a send error"), Sender->GetStats().SendErrors, static_cast<int64>(3));
@@ -208,7 +221,7 @@ bool FMoQPublisherDatagramSizeTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("...the limit, from moq-ffi's message"), Capture.AnyLineContains(TEXT("1127 bytes")));
 		TestTrue(TEXT("...and the way out"), Capture.AnyLineContains(TEXT("delivery_mode=stream")));
 
-		TestTrue(TEXT("A frame that fits was handled"), SendAndWait(*Sender, 512));
+		TestTrue(TEXT("A frame that fits was handled"), SendAndWait(*Sender, 512, EOutcome::Sent));
 		TestEqual(TEXT("...and sent: the track still works"), Sender->GetStats().FramesSent, static_cast<int64>(1));
 		TestEqual(TEXT("The publisher was kept"), Fake->GetPublishersDestroyed(), 0);
 

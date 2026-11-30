@@ -13,6 +13,7 @@
 #include "HAL/CriticalSection.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/OutputDevice.h"
+#include "Misc/OutputDeviceRedirector.h"
 #include "Misc/ScopeLock.h"
 #include "Transport/O3DSerializedFrameConsumer.h"
 #include "Templates/Function.h"
