@@ -394,8 +394,14 @@ jobs:
 
       # The clean: checkout does not clean inside submodules, and this runner keeps its
       # workspace, so the build/ folders below would otherwise survive from the last run.
+      # safe.directory, for this step only (AGENTS.md): the runner's service account does not own
+      # the kept workspace, so git outside actions/checkout refuses it ("dubious ownership").
       - name: Init required submodules
         shell: cmd
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: '*'
         run: |
           git submodule update --init thirdparty/flatbuffers thirdparty/crccpp thirdparty/nng || exit /b 1
           git submodule foreach git clean -ffdx || exit /b 1
