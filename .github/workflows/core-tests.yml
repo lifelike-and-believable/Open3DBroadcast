@@ -110,7 +110,10 @@ jobs:
           # -Werror in flatbuffers' own flags would otherwise re-escalate
           # anything merely downgraded via -Wno-error=). This only affects
           # how the vendored dependency itself is compiled.
+          # CMAKE_POLICY_VERSION_MINIMUM: the pin asks for CMake 2.8, which CMake 4
+          # (ubuntu-latest since the ubuntu-26.04 image) refuses; as in the MSVC job.
           cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/usr" \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
             -DCMAKE_BUILD_TYPE=Release -DFLATBUFFERS_BUILD_TESTS=OFF \
             -DCMAKE_CXX_FLAGS="-Wno-stringop-overflow -Wno-stringop-overread -Wno-array-bounds -Wno-restrict"
           cmake --build build
