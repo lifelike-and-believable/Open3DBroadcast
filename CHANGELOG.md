@@ -336,6 +336,8 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
 
 ### Fixed
 
+- Core tests: `Repeater_OversizeMessageClosesOnlyThatSender` no longer fails at random. It read the relay's relayed-message count straight after the subscriber received the message, but the relay sends first and counts afterwards (`apps/Repeater/relay.cpp`), so the count could still be 0. It now waits for the count, as the test above it does. Test-only; no change to the Repeater.
+
 - Receiver: LiveLink subjects interpolate. The receiver created its subjects with settings that
   named only the Animation role, and `FLiveLinkClient::CreateSubject` keeps the settings it is given,
   so the subjects had no interpolation processor and LiveLink showed the closest frame: motion
