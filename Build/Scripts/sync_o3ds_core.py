@@ -93,7 +93,7 @@ INCLUDE_ROOTS = [
 # (o3ds/crc32.cpp computes the CRC), so the CRCpp licence goes with it.
 LICENSES = [
     (os.path.join(REPO_ROOT, "LICENSE"), "LICENSES/Open3DStream_LICENSE.txt", None),
-    (os.path.join(FLATBUFFERS_DIR, "LICENSE.txt"), "LICENSES/FlatBuffers_LICENSE.txt", None),
+    (os.path.join(FLATBUFFERS_DIR, "LICENSE"), "LICENSES/FlatBuffers_LICENSE.txt", None),
     (os.path.join(CRCPP_DIR, "LICENSE"), "LICENSES/CRCpp_LICENSE.txt", "crccpp/"),
 ]
 
