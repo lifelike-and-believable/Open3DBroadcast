@@ -335,7 +335,7 @@ While idle for `tcp.keepalive` ms the sender writes a keepalive frame whose payl
 
 **Configuration**:
 - `relay_url` (**Relay URL**) - The relay, for example `https://draft-18.cloudflare.mediaoverquic.com` (required)
-- `relay_token` (**Relay Token**) - Secret: the relay connection token, appended to the relay URL as its path when connecting; never saved or logged (environment variable `O3DB_MOQ_RELAY_TOKEN`)
+- `relay_token` (**Relay Token**) - Secret: the relay connection token, appended to the relay URL as its path when connecting; the plugin does not write it to its logs, UI or saved settings (environment variable `O3DB_MOQ_RELAY_TOKEN`)
 - `track_namespace` (**Track Namespace (optional)**) - Namespace of the mocap track. Default: `mocap/default` on both ends
 - `track_name` (**Track Name (optional)**) - Default: `primary` on both ends
 - `delivery_mode` (**Delivery Mode**) - Sender: `stream` (default) or `datagram`

@@ -41,7 +41,7 @@ namespace MoQSchema
 		FO3DTransportOptionField Token;
 		Token.Key = MoQHelpers::kKeyRelayToken;
 		Token.DisplayName = LOCTEXT("MoQRelayTokenLabel", "Relay Token");
-		Token.Tooltip = FText::Format(LOCTEXT("MoQRelayTokenTooltip", "Relay connection token, sent as the path of the Relay URL when connecting. Cloudflare's relay needs one; a sender needs a publish and subscribe token. Kept out of the level, Blueprint, ini and LiveLink presets, and out of logs. Can also come from the {0} environment variable."),
+		Token.Tooltip = FText::Format(LOCTEXT("MoQRelayTokenTooltip", "Relay connection token, sent as the path of the Relay URL when connecting. Cloudflare's relay needs one; a sender needs a publish and subscribe token. The plugin keeps it out of the level, Blueprint, ini files, LiveLink presets and its own logs. Can also come from the {0} environment variable."),
 			FText::FromString(MoQHelpers::kRelayTokenEnvVar));
 		Token.Type = EO3DTransportOptionType::Secret;
 		Token.SecretEnvVar = MoQHelpers::kRelayTokenEnvVar;

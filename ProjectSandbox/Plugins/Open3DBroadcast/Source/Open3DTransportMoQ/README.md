@@ -24,7 +24,7 @@ the first one set wins.
 | Key | Also read as | Side | Shown as | Default | Notes |
 |---|---|---|---|---|---|
 | `relay_url` | `moq.relay` | both | **Relay URL** | none | Required, for example `https://draft-18.cloudflare.mediaoverquic.com`. Saved with the level or preset, and logged with its path replaced by `<redacted>`. |
-| `relay_token` | | both | **Relay Token** | none | Secret (ADR 0004): the relay connection token, appended to `relay_url` as its path when connecting. Never saved or logged. Environment variable `O3DB_MOQ_RELAY_TOKEN`. With a token, `relay_url` must have no path, query or fragment. |
+| `relay_token` | | both | **Relay Token** | none | Secret (ADR 0004): the relay connection token, appended to `relay_url` as its path when connecting. The plugin does not write it to its logs, UI or saved settings (moq-ffi's own output is not covered). Environment variable `O3DB_MOQ_RELAY_TOKEN`. With a token, `relay_url` must have no path, query or fragment. |
 | `track_namespace` | `moq.namespace` | both | **Track Namespace (optional)** | `mocap/<session>` | A namespace that starts with `mocap/` or `audio/` gets the matching prefix for each track. Any other namespace is used as it is for mocap; audio and control get `audio/` and `control/` in front of it. |
 | `track_name` | `moq.track` | both | **Track Name (optional)** | the stream id's last part; `primary` when there is none | The sender has no stream id, so with no options both ends use `mocap/default` and `primary`. |
 | `moq.session` | | both | | the stream id's first part; `default` when there is none | Used only when no namespace is set. |

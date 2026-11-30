@@ -13,9 +13,11 @@ The tests register only when `O3DB_NETWORK_TESTS=1`.
 | Variable | Required | Meaning |
 |----------|----------|---------|
 | `O3D_MOQ_RELAY_URL` | yes | The relay address. There is no built-in default relay; with the flag set and no URL, every network test fails. |
-| `O3D_MOQ_RELAY_TOKEN` | no | A relay connection token. Passed to the transport as the `relay_token` secret, which appends it to the URL as its path when connecting. Never printed. Use a token that can publish and subscribe: the same one serves the senders and the receivers. |
+| `O3D_MOQ_RELAY_TOKEN` | no | A relay connection token. Passed to the transport as the `relay_token` secret, which appends it to the URL as its path when connecting. The tests do not print it. Use a token that can publish and subscribe: the same one serves the senders and the receivers. |
 
 The tests print the relay URL with its path redacted, and only whether a token is set.
+
+These test variables start with `O3D_`. The transport's own credential variable for editors, games and render nodes is `O3DB_MOQ_RELAY_TOKEN` (with a `B`); the tests do not read it, and setting it does not give the tests a token.
 
 | Test | Checks |
 |------|--------|
@@ -65,4 +67,4 @@ Which relay implementation and version speak draft-18 is not recorded here yet; 
 
 ## Offline coverage
 
-The session wrapper, reconnect and backoff, subscribe retries, callback lifetime, the send queue, the moq-ffi build check (`Open3DBroadcast.Transport.MoQ.FfiVersion.*`) and the relay token (`Open3DBroadcast.Transport.MoQ.RelayToken.*`: the URL moq-ffi receives, and that the token is never logged) are tested without a relay through the fake moq-ffi table (`Open3DBroadcast.Transport.MoQ.*` and `Open3DBroadcast.Conformance.MoQ.*`). Those tests run in every default run.
+The session wrapper, reconnect and backoff, subscribe retries, callback lifetime, the send queue, the moq-ffi build check (`Open3DBroadcast.Transport.MoQ.FfiVersion.*`) and the relay token (`Open3DBroadcast.Transport.MoQ.RelayToken.*`: the URL moq-ffi receives, and that the plugin's logs and error messages never contain the token) are tested without a relay through the fake moq-ffi table (`Open3DBroadcast.Transport.MoQ.*` and `Open3DBroadcast.Conformance.MoQ.*`). Those tests run in every default run.
