@@ -94,8 +94,7 @@ bool FO3DMoQSender::ParseOptions(const FO3DTransportConfig& Config, FString& Out
 	}
 
 	Options.RelayToken = ResolveRelayToken(Config);
-	FString ConnectUrl;
-	if (!BuildConnectUrl(Options.RelayUrl, Options.RelayToken, ConnectUrl, OutError))
+	if (!BuildConnectUrl(Options.RelayUrl, Options.RelayToken, Options.ConnectUrl, OutError))
 	{
 		return false;
 	}
@@ -731,7 +730,9 @@ bool FO3DMoQSender::PublishItem(const FO3DSendItem& Item)
 		SendErrors.fetch_add(1);
 		if (O3DMoQSenderPrivate::ClaimLogSlot(bControl ? LastControlErrorLogTimeSeconds : LastErrorLogTimeSeconds, kErrorLogIntervalSeconds))
 		{
-			UE_LOG(LogO3DMoQSender, Warning, TEXT("moq_publish_data failed for %s: %s"), O3DMoQSenderPrivate::TrackLabel(Item.Kind), *Wrapped.Message);
+			// moq-ffi's text could quote the connect URL; this runs on the worker, which reads Options, not the session.
+			UE_LOG(LogO3DMoQSender, Warning, TEXT("moq_publish_data failed for %s: %s"), O3DMoQSenderPrivate::TrackLabel(Item.Kind),
+				*RedactConnectSecrets(Wrapped.Message, Options.ConnectUrl, Options.RelayToken));
 		}
 		if (Track == ETrack::Mocap)
 		{

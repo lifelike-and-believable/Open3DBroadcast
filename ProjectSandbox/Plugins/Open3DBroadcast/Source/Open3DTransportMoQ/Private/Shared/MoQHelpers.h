@@ -194,7 +194,8 @@ namespace MoQHelpers
 	 * The URL moq_connect receives: RelayUrl, with Token appended as its path when Token is set
 	 * (Cloudflare's draft-18 relays read the relay connection token from the URL path). With a
 	 * token, RelayUrl must be the relay address only (scheme, host, port, at most a trailing '/')
-	 * and Token one path segment; otherwise returns false and sets OutError, which names neither.
+	 * and Token one path segment (no '/', backslash, '?', '#', whitespace or control characters);
+	 * otherwise returns false and sets OutError, which names neither.
 	 */
 	bool BuildConnectUrl(const FString& RelayUrl, const FString& Token, FString& OutUrl, FString& OutError);
 

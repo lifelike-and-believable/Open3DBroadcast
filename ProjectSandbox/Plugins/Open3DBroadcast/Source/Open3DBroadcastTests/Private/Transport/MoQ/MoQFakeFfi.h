@@ -83,6 +83,15 @@ public:
 	/** When true, LaunchBlocking stores the work instead of running it: a connect that never returns. */
 	bool bHoldBlockingWork = false;
 	bool bSubscribeFails = false;
+	/**
+	 * When true, moq_create_publisher_ex and moq_subscribe return null without setting a new last
+	 * error, so moq_last_error() still returns whatever an earlier call on the thread left there.
+	 * moq-ffi documents its last error as thread-local and not cleared by successful calls
+	 * (MoQFfiApi.h, CopyLastErrorOnThisThread); the draft-07 build sets one on every null path
+	 * checked (backend_moq.rs), so this models a null path that does not, which the Draft 18
+	 * build is not known to rule out.
+	 */
+	bool bHandlesFailWithoutLastError = false;
 	/** When true (default), moq_publish_data hands the bytes to matching live subscribers. */
 	bool bRoutePublishedData = true;
 
@@ -160,6 +169,10 @@ public:
 				return nullptr;
 			}
 			FScopeLock Lock(&Self->Mutex);
+			if (Self->bHandlesFailWithoutLastError)
+			{
+				return nullptr;
+			}
 			++Self->PublishersCreated;
 			FPublisher& Publisher = Self->Publishers.AddDefaulted_GetRef();
 			const FClient* Found = Self->FindClient(Client);
@@ -226,6 +239,10 @@ public:
 			}
 			FScopeLock Lock(&Self->Mutex);
 			++Self->SubscribeCalls;
+			if (Self->bHandlesFailWithoutLastError)
+			{
+				return nullptr;
+			}
 			if (Self->bSubscribeFails)
 			{
 				Self->SetLastErrorLocked(TEXT("fake: track not announced"));

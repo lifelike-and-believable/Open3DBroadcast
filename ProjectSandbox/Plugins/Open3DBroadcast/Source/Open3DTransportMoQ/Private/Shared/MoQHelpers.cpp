@@ -227,9 +227,12 @@ namespace MoQHelpers
 
 		for (const TCHAR Character : Token)
 		{
-			if (Character == TEXT('/') || Character == TEXT('?') || Character == TEXT('#') || FChar::IsWhitespace(Character))
+			// The url crate moq-ffi parses with treats a backslash as '/' in an https URL.
+			const bool bControlChar = Character < 0x20 || Character == 0x7F;
+			if (Character == TEXT('/') || Character == TEXT('\\') || Character == TEXT('?') || Character == TEXT('#')
+				|| FChar::IsWhitespace(Character) || bControlChar)
 			{
-				OutError = TEXT("Relay Token must be a single URL path segment (no '/', '?', '#' or spaces)");
+				OutError = TEXT("Relay Token must be a single URL path segment (no '/', '\\', '?', '#', spaces or control characters)");
 				return false;
 			}
 		}

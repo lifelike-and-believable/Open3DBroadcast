@@ -95,6 +95,11 @@ FMoQResult FMoQSessionWrapper::Initialize(const FString& InRelayUrl, const FStri
     return FMoQResult::Ok();
 }
 
+FString FMoQSessionWrapper::RedactSecrets(const FString& FfiText) const
+{
+    return MoQHelpers::RedactConnectSecrets(FfiText, ConnectUrl, RelayToken);
+}
+
 bool FMoQSessionWrapper::ValidateInitialized(FString& OutReason) const
 {
     if (!bInitialized)
@@ -147,7 +152,7 @@ void FMoQSessionWrapper::ReleaseClient(bool bDisconnect)
         if (RawResult.code != MOQ_OK)
         {
             const FMoQResult Result = FMoQResult::FromResult(RawResult, *Api);
-            UE_LOG(LogMoQBridge, Warning, TEXT("moq_disconnect failed: %s"), *Result.Message);
+            UE_LOG(LogMoQBridge, Warning, TEXT("moq_disconnect failed: %s"), *RedactSecrets(Result.Message));
         }
         else
         {
@@ -388,6 +393,7 @@ FMoQResult FMoQSessionWrapper::AnnounceOnClient(const FMoQClientRef& ClientRef, 
         : MoqResult{MOQ_ERROR_INTERNAL, nullptr};
 
     FMoQResult Wrapped = FMoQResult::FromResult(RawResult, *Api);
+    Wrapped.Message = RedactSecrets(Wrapped.Message);
     if (Wrapped.IsOk())
     {
         FScopeLock Lock(&NamespaceMutex);
@@ -436,7 +442,7 @@ FMoQResult FMoQSessionWrapper::CreatePublisher(const FMoQPublisherConfig& Config
     if (Publisher == nullptr)
     {
         // Null return is the failure signal; moq_last_error() on this thread explains it.
-        const FString LastError = MoQFfi::CopyLastErrorOnThisThread(*Api);
+        const FString LastError = RedactSecrets(MoQFfi::CopyLastErrorOnThisThread(*Api));
         return FMoQResult::FromCode(EMoQErrorCode::Internal, LastError.IsEmpty()
             ? FString::Printf(TEXT("Failed to create publisher for %s/%s"), *NamespaceValue, *TrackValue)
             : FString::Printf(TEXT("Failed to create publisher for %s/%s (%s)"), *NamespaceValue, *TrackValue, *LastError));
@@ -488,7 +494,7 @@ FMoQResult FMoQSessionWrapper::Subscribe(const FMoQSubscriptionConfig& Config, T
         GetSubscriberRegistryFor<FSubscriberBinding>().Unregister(BindingToken);
 
         // Null return is the failure signal; moq_last_error() on this thread explains it.
-        const FString ExtraMessage = MoQFfi::CopyLastErrorOnThisThread(*Api);
+        const FString ExtraMessage = RedactSecrets(MoQFfi::CopyLastErrorOnThisThread(*Api));
         if (!ExtraMessage.IsEmpty())
         {
             return FMoQResult::FromCode(EMoQErrorCode::Internal, FString::Printf(TEXT("Failed to subscribe to %s/%s (%s)"), *NamespaceValue, *TrackValue, *ExtraMessage));

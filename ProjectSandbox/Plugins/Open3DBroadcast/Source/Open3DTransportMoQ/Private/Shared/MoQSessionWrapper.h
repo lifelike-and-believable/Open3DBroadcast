@@ -147,6 +147,13 @@ private:
     static void InvokeSubscriberThunkForTest(const TFunction<void(const TArray64<uint8>&)>& Callback, const TArray64<uint8>& Payload);
 #endif
 
+    /**
+     * FfiText with the connect URL and the relay token redacted. Every moq-ffi message this
+     * wrapper logs, stores or returns goes through it: moq_last_error() is thread-local and
+     * outlives later successful calls, so text that quoted the connect URL can resurface in an
+     * unrelated failure. Game thread, like the members it reads (set in Initialize).
+     */
+    FString RedactSecrets(const FString& FfiText) const;
     bool ValidateInitialized(FString& OutReason) const;
     FMoQClientRef GetClient() const;
     /** Makes the current attempt stale and unregisters its token. Game thread. */

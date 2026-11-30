@@ -139,12 +139,15 @@ bool FMoQRelayTokenRefusedWithPathTest::RunTest(const FString& Parameters)
 		TestFalse(*FString::Printf(TEXT("%s: the message does not show the token"), *Url), Result.Message.Contains(Token));
 	}
 
+	// A backslash counts: the url crate moq-ffi parses with reads it as '/' in an https URL.
+	const TCHAR* const NotOneSegment[] = { TEXT("abc/def"), TEXT("abc\\def"), TEXT("abc?def"), TEXT("abc#def"), TEXT("abc def"), TEXT("abc\tdef"), TEXT("abc\x01xyz"), TEXT("abc\x7Fxyz") };
+	for (int32 Index = 0; Index < static_cast<int32>(UE_ARRAY_COUNT(NotOneSegment)); ++Index)
 	{
 		const TSharedRef<FMoQFakeFfi, ESPMode::ThreadSafe> Fake = FMoQFakeFfi::Create();
 		FMoQTestSession Session(Fake->MakeApi());
-		const FMoQTestResult Result = Session.Initialize(RelayUrl, TEXT("abc/def"));
-		TestEqual(TEXT("A token that is not one path segment is refused"), Result.Code, FString(TEXT("InvalidArgument")));
-		TestFalse(TEXT("...and is not shown"), Result.Message.Contains(TEXT("abc/def")));
+		const FMoQTestResult Result = Session.Initialize(RelayUrl, NotOneSegment[Index]);
+		TestEqual(*FString::Printf(TEXT("Bad token %d (not one path segment) is refused"), Index), Result.Code, FString(TEXT("InvalidArgument")));
+		TestFalse(*FString::Printf(TEXT("Bad token %d is not shown"), Index), Result.Message.Contains(NotOneSegment[Index]));
 	}
 
 	const TSharedRef<FMoQFakeFfi, ESPMode::ThreadSafe> Fake = FMoQFakeFfi::Create();
@@ -201,6 +204,51 @@ bool FMoQRelayTokenNotPrintedTest::RunTest(const FString& Parameters)
 	}
 
 	TestTrue(TEXT("The relay host was logged (the capture works)"), Capture.AnyLineContains(TEXT("draft-18.relay.example.invalid")));
+	TestFalse(TEXT("No log line contains the token"), Capture.AnyLineContains(Token));
+	return true;
+}
+
+// moq_last_error is thread-local and survives later successful calls, so after a connect error
+// that quoted the URL, a publisher or subscriber failure on the same thread that sets no error
+// of its own reads that text again.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoQRelayTokenStaleLastErrorTest, "Open3DBroadcast.Transport.MoQ.RelayToken.StaleLastErrorNotPrinted", O3DB_TEST_FLAGS)
+bool FMoQRelayTokenStaleLastErrorTest::RunTest(const FString& Parameters)
+{
+	using namespace MoQRelayTokenTest;
+	AddExpectedError(TEXT("moq_connect failed"), EAutomationExpectedMessageFlags::Contains, 0);
+	AddExpectedError(TEXT("MoQ session state"), EAutomationExpectedMessageFlags::Contains, 0);
+	MoQTesting::InitializeDispatcher();
+
+	FO3DLogCapture Capture;
+	const TSharedRef<FMoQFakeFfi, ESPMode::ThreadSafe> Fake = FMoQFakeFfi::Create();
+	FMoQTestSession Session(Fake->MakeApi());
+	TestTrue(TEXT("Initializes"), Session.Initialize(RelayUrl, Token).IsOk());
+
+	// The blocking connect runs inline, so the echoed URL lands in this thread's last error.
+	Fake->ConnectBehavior = FMoQFakeFfi::EConnectBehavior::FailEchoingUrl;
+	TestTrue(TEXT("First connect starts"), Session.Connect().IsOk());
+	MoQTesting::PumpDispatcher();
+
+	Fake->ConnectBehavior = FMoQFakeFfi::EConnectBehavior::Succeed;
+	TestTrue(TEXT("Second connect starts"), Session.Connect().IsOk());
+	MoQTesting::PumpDispatcher();
+	TestTrue(TEXT("Connected"), Session.IsConnected());
+
+	Fake->bHandlesFailWithoutLastError = true;
+	bool bCreated = true;
+	const FMoQTestResult PublisherResult = Session.CreatePublisher(TEXT("mocap/stale"), TEXT("actor"), MOQ_DELIVERY_STREAM, bCreated);
+	TestFalse(TEXT("No publisher"), bCreated);
+	TestTrue(TEXT("The publisher error carries the stale last error (the check below is not vacuous)"), PublisherResult.Message.Contains(TEXT("Invalid URL scheme")));
+	TestFalse(TEXT("The publisher error does not show the token"), PublisherResult.Message.Contains(Token));
+
+	bool bSubscribed = true;
+	const FMoQTestResult SubscribeResult = Session.Subscribe(TEXT("mocap/stale"), TEXT("actor"), [](const TArray64<uint8>&) {}, bSubscribed);
+	TestFalse(TEXT("No subscriber"), bSubscribed);
+	TestTrue(TEXT("The subscribe error carries the stale last error"), SubscribeResult.Message.Contains(TEXT("Invalid URL scheme")));
+	TestFalse(TEXT("The subscribe error does not show the token"), SubscribeResult.Message.Contains(Token));
+
+	Session.Disconnect();
+	MoQTesting::PumpDispatcher();
 	TestFalse(TEXT("No log line contains the token"), Capture.AnyLineContains(Token));
 	return true;
 }

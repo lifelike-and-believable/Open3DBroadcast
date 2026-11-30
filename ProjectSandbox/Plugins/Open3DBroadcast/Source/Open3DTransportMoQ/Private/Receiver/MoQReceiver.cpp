@@ -68,6 +68,7 @@ bool FO3DMoQReceiver::ParseOptions(const FO3DTransportConfig& Config, FString& O
 	}
 
 	Options.RelayToken = ResolveRelayToken(Config);
+	// Validation only, so a bad URL and token pair is InvalidConfig here; the session builds its own copy.
 	FString ConnectUrl;
 	if (!BuildConnectUrl(Options.RelayUrl, Options.RelayToken, ConnectUrl, OutError))
 	{
