@@ -54,6 +54,20 @@ Verifies Unreal Engine installation.
 
 ---
 
+#### `Enter-MsvcEnv.ps1`
+For GitHub Actions jobs on Windows: runs Visual Studio's `vcvarsall.bat` and writes every environment variable it changed to `GITHUB_ENV`, so the later steps of the job have `cl.exe`, `INCLUDE`, `LIB` and Visual Studio's CMake and Ninja. It replaces the `ilammy/msvc-dev-cmd` action. It fails outside a job (no `GITHUB_ENV`).
+
+**Usage (a workflow step with `shell: powershell`):**
+```powershell
+& .\Build\Scripts\Enter-MsvcEnv.ps1 -Toolset 14.44
+```
+
+**Parameters:**
+- `-Toolset` - Optional MSVC toolset, as `vcvarsall.bat -vcvars_ver` takes it (for example `14.44`); the newest Visual Studio install that holds it is used. Default: the default toolset of the newest install
+- `-Arch` - Target architecture (default: `x64`)
+
+---
+
 ### Building
 
 #### `Build-Plugin.ps1`

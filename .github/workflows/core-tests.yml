@@ -395,9 +395,9 @@ jobs:
       # cannot pick another compiler that happens to be on PATH (see the
       # comment in windows.yml).
       - name: Setup MSVC
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
-        with:
-          arch: x64
+        shell: powershell
+        run: |
+          & .\Build\Scripts\Enter-MsvcEnv.ps1
 
       - name: Build & install NNG
         working-directory: thirdparty/nng
