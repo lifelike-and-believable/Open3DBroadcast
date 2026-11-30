@@ -206,6 +206,13 @@ namespace MoQHelpers
 	FString RedactConnectSecrets(const FString& Text, const FString& ConnectUrl, const FString& Token);
 
 	/**
+	 * What a sender or receiver reports when its session ends: "The MoQ session failed" or
+	 * "... disconnected", followed by Reason (moq-ffi's redacted "Session ended: ...") when there
+	 * is one.
+	 */
+	FString DescribeSessionLoss(MoqConnectionState State, const FString& Reason);
+
+	/**
 	 * Resolve the delivery mode from config.
 	 * Checks delivery_mode > moq.delivery, defaults to stream mode.
 	 * 

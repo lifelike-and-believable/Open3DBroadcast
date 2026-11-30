@@ -56,12 +56,33 @@ struct FMoQConnectionContext
  * the token is unregistered and the attempt id is no longer current, so its late callbacks do
  * nothing.
  */
+enum class EMoQAttemptPhase : uint8
+{
+    /** moq_connect has not reported CONNECTED, FAILED or DISCONNECTED yet. */
+    Connecting,
+    /** CONNECTED was reported; the session is up. */
+    Connected,
+    /** FAILED or DISCONNECTED was reported; nothing more is reported for this attempt. */
+    Ended,
+};
+
 struct FMoQConnectAttempt
 {
     uint64 AttemptId = 0;
     TWeakPtr<FMoQConnectionContext, ESPMode::ThreadSafe> Connection;
-    /** Set once CONNECTED or FAILED has been reported for this attempt. */
-    std::atomic<bool> bTerminalReported{false};
+    /**
+     * An attempt reports CONNECTED at most once and exactly one end, FAILED or DISCONNECTED, from
+     * either earlier phase: moq-ffi reports a session that ends on its own after CONNECTED on a
+     * library thread (moq_ffi.h, moq_connect), and that end must reach the owner.
+     */
+    std::atomic<EMoQAttemptPhase> Phase{EMoQAttemptPhase::Connecting};
+    /**
+     * For the session-end reason, which is read and redacted on the library thread that reports
+     * the end. Set before the attempt's token is registered and not changed afterwards.
+     */
+    TSharedPtr<const FMoQFfiApi, ESPMode::ThreadSafe> Api;
+    FString ConnectUrl;
+    FString RelayToken;
 };
 
 class FMoQSessionWrapper : public TSharedFromThis<FMoQSessionWrapper, ESPMode::ThreadSafe>
@@ -101,7 +122,10 @@ public:
 
     bool IsConnected() const;
 
-    /** Last connect error recorded for this session (empty if none). Any thread. */
+    /**
+     * Why the current attempt failed to connect, or why its session ended ("Session ended: ..."
+     * from moq-ffi, redacted); empty if neither happened or moq-ffi gave no reason. Any thread.
+     */
     FString GetLastConnectError() const;
 
     const FMoQFfiApi& GetApi() const { return *Api; }
@@ -132,9 +156,10 @@ private:
     static void HandleConnectionStateThunk(void* UserData, MoqConnectionState State);
     /**
      * Records State for Attempt if it is still current and queues the game-thread handling.
-     * Returns false if the attempt is stale or no wrapper is bound.
+     * EndReason, when not empty, becomes the session's last connect error. Returns false if the
+     * attempt is stale, already ended, or no wrapper is bound.
      */
-    static bool ReportAttemptState(FMoQConnectAttempt& Attempt, MoqConnectionState State);
+    static bool ReportAttemptState(FMoQConnectAttempt& Attempt, MoqConnectionState State, const FString& EndReason);
     /** Body of the background connect task. */
     static void RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQClientRef& InClient, FMoQConnectAttempt& Attempt, void* Token, const FString& Url, const FString& InRelayToken);
     /** Game thread: applies a state change of attempt AttemptId (0 = no attempt) and broadcasts it. */

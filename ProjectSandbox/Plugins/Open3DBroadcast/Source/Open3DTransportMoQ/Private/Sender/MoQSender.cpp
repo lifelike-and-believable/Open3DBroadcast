@@ -386,7 +386,7 @@ void FO3DMoQSender::HandleConnectionStateChanged(MoqConnectionState NewState)
 		DestroyAudioPublisher();
 		DestroyControlPublisher();
 		ScheduleReconnect(NowSeconds());
-		ReportSessionLost(NewState == MOQ_STATE_FAILED ? TEXT("The MoQ session failed.") : TEXT("The MoQ session disconnected."));
+		ReportSessionLost(DescribeSessionLoss(NewState, Session.IsValid() ? Session->GetLastConnectError() : FString()));
 		break;
 
 	default:

@@ -277,6 +277,12 @@ namespace MoQHelpers
 		return Out;
 	}
 
+	FString DescribeSessionLoss(MoqConnectionState State, const FString& Reason)
+	{
+		const TCHAR* const What = State == MOQ_STATE_FAILED ? TEXT("The MoQ session failed") : TEXT("The MoQ session disconnected");
+		return Reason.IsEmpty() ? FString::Printf(TEXT("%s."), What) : FString::Printf(TEXT("%s: %s."), What, *Reason);
+	}
+
 	MoqDeliveryMode ResolveDeliveryMode(const FO3DTransportConfig& Config)
 	{
 		FString Mode = GetMoQOption(Config, kKeyDeliveryMode);

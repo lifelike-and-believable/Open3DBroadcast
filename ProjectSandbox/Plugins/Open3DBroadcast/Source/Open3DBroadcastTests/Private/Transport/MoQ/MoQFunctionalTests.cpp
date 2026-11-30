@@ -380,10 +380,13 @@ bool FMoQLastErrorHandlingTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("moq_last_error read for the null subscriber"), Fake->GetLastErrorCalls(), 2);
 	TestTrue(TEXT("...on the calling thread"), Fake->GetLastErrorCallerThreads().Last() == ThisThread);
 
-	// An unexpected state callback must not consult moq_last_error: another thread owns it.
+	// A session that ends on its own after CONNECTED: moq-ffi sets the reason as the last error
+	// of the thread that runs the callback, so it is read there, once (moq_ffi.h, moq_connect).
+	// Before the Draft 18 build no reason was available and the callback read nothing.
 	TestTrue(TEXT("Fake fired DISCONNECTED"), Fake->FireConnectionState(2, MOQ_STATE_DISCONNECTED));
 	MoQFakeTest::Pump();
-	TestEqual(TEXT("State callback read no thread-local error"), Fake->GetLastErrorCalls(), 2);
+	TestEqual(TEXT("The session-end callback read the reason once"), Fake->GetLastErrorCalls(), 3);
+	TestTrue(TEXT("...on the thread that ran the callback"), Fake->GetLastErrorCallerThreads().Last() == ThisThread);
 	TestFalse(TEXT("Session reads disconnected"), Session.IsConnected());
 
 	Session.Disconnect();

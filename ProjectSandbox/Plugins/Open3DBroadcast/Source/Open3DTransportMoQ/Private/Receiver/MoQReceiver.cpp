@@ -397,7 +397,7 @@ void FO3DMoQReceiver::HandleConnectionStateChanged(MoqConnectionState NewState)
 		bMocapSubscribed = false;
 		bAudioSubscribed = false;
 		ScheduleReconnect(NowSeconds());
-		ReportSessionLost(NewState == MOQ_STATE_FAILED ? TEXT("The MoQ session failed.") : TEXT("The MoQ session disconnected."));
+		ReportSessionLost(DescribeSessionLoss(NewState, Session.IsValid() ? Session->GetLastConnectError() : FString()));
 		break;
 
 	default:
@@ -680,8 +680,9 @@ int32 FO3DMoQReceiver::Poll()
 		return 0;
 	}
 
-	// Resubscribe with backoff (TRF-20): moq_subscribe is synchronous, so a track that is not
-	// announced yet must not be retried every Poll().
+	// Retry with backoff (TRF-20) a moq_subscribe that returned no handle. One that returned a
+	// handle needs nothing here: moq_subscribe returns before the relay answers, and moq-ffi
+	// itself keeps asking the relay until the track is published (moq_ffi.h, moq_subscribe).
 	if (State == MOQ_STATE_CONNECTED && !bMocapSubscribed && Now >= MocapSubscribeRetry.NextAttemptTimeSeconds)
 	{
 		AttemptSubscribe();

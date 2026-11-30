@@ -15,7 +15,7 @@
 #if WITH_DEV_AUTOMATION_TESTS && O3D_WITH_TRANSPORT_MOQ
 
 #include "CoreMinimal.h"
-#include "Async/TaskGraphInterfaces.h"
+#include "Async/Async.h"
 #include "HAL/CriticalSection.h"
 #include "HAL/PlatformTLS.h"
 #include "HAL/UnrealMemory.h"
@@ -761,18 +761,17 @@ namespace MoQFakeTest
 	}
 
 	/**
-	 * FMoQFakeFfi::EndSession from a task-graph thread, waited for: the session-end callback
-	 * arrives on a thread that is not the game thread, as it does from moq-ffi.
+	 * FMoQFakeFfi::EndSession on a thread of its own, waited for: the session-end callback arrives
+	 * on a thread that is not the game thread, as it does from moq-ffi. A dedicated thread, because
+	 * a task-graph task waited on from the game thread can be run inline on it.
 	 */
 	inline bool EndSessionOnAnotherThread(const TSharedRef<FMoQFakeFfi, ESPMode::ThreadSafe>& Fake, int32 ClientId, MoqConnectionState State, const FString& Reason)
 	{
-		bool bFired = false;
-		FGraphEventRef Task = FFunctionGraphTask::CreateAndDispatchWhenReady([&Fake, ClientId, State, &Reason, &bFired]()
+		TFuture<bool> Ended = Async(EAsyncExecution::Thread, [Fake, ClientId, State, Reason]()
 		{
-			bFired = Fake->EndSession(ClientId, State, Reason);
-		}, TStatId(), nullptr, ENamedThreads::AnyBackgroundThreadNormalTask);
-		FTaskGraphInterface::Get().WaitUntilTaskCompletes(Task, ENamedThreads::GameThread);
-		return bFired;
+			return Fake->EndSession(ClientId, State, Reason);
+		});
+		return Ended.Get();
 	}
 
 	/** A manual clock: tests advance it instead of sleeping. */
