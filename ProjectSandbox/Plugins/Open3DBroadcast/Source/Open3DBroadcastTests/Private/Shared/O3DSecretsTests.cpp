@@ -82,7 +82,7 @@ bool FO3DSharedSecretsRedactUrlTest::RunTest(const FString& Parameters)
 		O3DRedact::Url(TEXT("tcp://127.0.0.1:9000?s3cr3t")), FString(TEXT("tcp://127.0.0.1:9000?<redacted>")));
 	TestEqual(TEXT("No scheme keeps host and path"),
 		O3DRedact::Url(TEXT("host:1234/path?token=abc")), FString(TEXT("host:1234/path?token=<redacted>")));
-	TestEqual(TEXT("'@' in the path is not user-info"),
+	TestEqual(TEXT("'@' in the path is not user-info: the host is kept, not replaced by the marker"),
 		O3DRedact::Url(TEXT("https://host/a@b")), FString(TEXT("https://host/<redacted>")));
 	TestEqual(TEXT("Empty stays empty"), O3DRedact::Url(FString()), FString());
 
