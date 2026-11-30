@@ -1,0 +1,134 @@
+name: Build NNG (prebuilt nng.lib)
+
+# Builds the prebuilt NNG static library the Open3DTransportNNG module links
+# (ProjectSandbox/Plugins/Open3DBroadcast/Source/Open3DTransportNNG/ThirdParty/nng)
+# from a pinned upstream tag, and uploads the library, its headers and a
+# build-info.json that records the provenance. Nothing is committed by this
+# workflow: download the artifact, copy it into ThirdParty/nng, and update the
+# provenance table and SHA256 in ThirdParty/nng/README.md in the same commit.
+#
+# To move to another NNG version, change NNG_TAG and NNG_COMMIT below in a pull
+# request: the change to this file starts the build.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/build-nng.yml'
+
+permissions:
+  contents: read
+
+env:
+  NNG_REPOSITORY: https://github.com/nanomsg/nng
+  NNG_TAG: v1.3.2
+  # The commit NNG_TAG must resolve to. A moved tag fails the build.
+  NNG_COMMIT: 32b12a311e1f490f0d5c629ce887edfbf18f2d2c
+  # Visual Studio 2022's toolset, the oldest that links the plugin (the development machine's,
+  # docs/roadmap/engine-version-5.8-plan.md section 1.1): a linker reads libraries from its own
+  # or an older compiler, not from a newer one. The runner's default is newer.
+  NNG_MSVC_TOOLSET: '14.44'
+  # NNG_ENABLE_TLS=OFF: no TLS engine is linked (THIRD_PARTY_LICENSES.md, "Mbed TLS: evidence
+  # that it is not linked"). CMAKE_POLICY_VERSION_MINIMUM: NNG 1.3 predates CMake 4.
+  NNG_CMAKE_FLAGS: >-
+    -DCMAKE_BUILD_TYPE=Release
+    -DBUILD_SHARED_LIBS=OFF
+    -DNNG_ENABLE_TLS=OFF
+    -DNNG_TESTS=OFF
+    -DNNG_TOOLS=OFF
+    -DNNG_ENABLE_NNGCAT=OFF
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+
+jobs:
+  build-windows:
+    name: Build nng.lib (Win64, MSVC Release)
+    # The self-hosted runner that builds the plugin (open3dbroadcast-ue-build-test.yml), so the
+    # library comes from the toolchain that links it.
+    runs-on: [ self-hosted, ue5, windows ]
+    timeout-minutes: 20
+
+    steps:
+      # In runner.temp, which the runner empties for every job: the workspace of a self-hosted
+      # runner is kept between runs.
+      - name: Fetch NNG at the pinned tag
+        working-directory: ${{ runner.temp }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git init -q nng
+          Set-Location nng
+          git fetch -q --depth 1 $env:NNG_REPOSITORY "refs/tags/$env:NNG_TAG"
+          if ($LASTEXITCODE -ne 0) { throw "git fetch failed" }
+          $actual = git rev-parse 'FETCH_HEAD^{commit}'
+          if ($actual -ne $env:NNG_COMMIT) {
+            throw "$env:NNG_TAG resolves to $actual, expected $env:NNG_COMMIT"
+          }
+          git checkout -q $actual
+          if ($LASTEXITCODE -ne 0) { throw "git checkout failed" }
+
+      # As windows.yml and core-tests.yml: cl.exe, INCLUDE/LIB and Visual Studio's CMake and
+      # Ninja on PATH; the configure below names cl explicitly.
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+        with:
+          arch: x64
+          toolset: ${{ env.NNG_MSVC_TOOLSET }}
+
+      - name: Build and install NNG
+        working-directory: ${{ runner.temp }}/nng
+        shell: cmd
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl %NNG_CMAKE_FLAGS% -DCMAKE_INSTALL_PREFIX=%RUNNER_TEMP%/nng-install || exit /b 1
+          cmake --build build || exit /b 1
+          cmake --install build || exit /b 1
+
+      - name: Collect the library, headers and build record
+        working-directory: ${{ runner.temp }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $install = Join-Path $env:RUNNER_TEMP 'nng-install'
+          $out = Join-Path $env:RUNNER_TEMP 'nng-out'
+          New-Item -ItemType Directory -Force (Join-Path $out 'lib/Win64') | Out-Null
+          Copy-Item (Join-Path $install 'lib/nng.lib') (Join-Path $out 'lib/Win64/nng.lib')
+          Copy-Item (Join-Path $install 'include') $out -Recurse
+          Copy-Item 'nng/LICENSE.txt' $out
+
+          $sha = (Get-FileHash (Join-Path $out 'lib/Win64/nng.lib') -Algorithm SHA256).Hash
+          # cl prints its banner on stderr.
+          $cl = (cmd /c 'cl 2>&1' | Select-Object -First 1).ToString().Trim()
+          $cache = Get-Content 'nng/build/CMakeCache.txt'
+          function CacheValue($name) { ($cache | Where-Object { $_ -match "^${name}:[A-Z]+=" }) -replace '^[^=]+=', '' }
+          $info = [ordered]@{
+            upstream          = $env:NNG_REPOSITORY
+            tag               = $env:NNG_TAG
+            commit            = $env:NNG_COMMIT
+            sha256_nng_lib    = $sha
+            size_nng_lib      = (Get-Item (Join-Path $out 'lib/Win64/nng.lib')).Length
+            built_utc         = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            workflow_run      = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+            workflow_commit   = $env:GITHUB_SHA
+            runner            = "self-hosted ($env:RUNNER_OS $env:RUNNER_ARCH, Windows $([Environment]::OSVersion.Version))"
+            compiler          = $cl
+            msvc_toolset      = $env:VCToolsVersion
+            windows_sdk       = $env:WindowsSDKVersion
+            cmake             = (cmake --version | Select-Object -First 1)
+            ninja             = (ninja --version)
+            generator         = 'Ninja'
+            cmake_flags       = $env:NNG_CMAKE_FLAGS
+            c_flags           = (CacheValue 'CMAKE_C_FLAGS')
+            c_flags_release   = (CacheValue 'CMAKE_C_FLAGS_RELEASE')
+          }
+          $json = $info | ConvertTo-Json
+          # Not Set-Content: Windows PowerShell's utf8 writes a byte order mark.
+          [IO.File]::WriteAllText((Join-Path $out 'build-info.json'), $json + "`n")
+          "### nng.lib $env:NNG_TAG`n`n``````json`n$json`n``````" | Add-Content $env:GITHUB_STEP_SUMMARY
+          $json
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: nng-win64-${{ env.NNG_TAG }}
+          path: ${{ runner.temp }}/nng-out
+          if-no-files-found: error
+          retention-days: 90

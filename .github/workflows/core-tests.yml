@@ -65,7 +65,10 @@ jobs:
     name: Build & test (Linux, ASan/UBSan)
     needs: changes
     if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    # Pinned, as the fuzz and warning jobs are: ubuntu-latest became ubuntu-26.04, whose CMake 4
+    # refuses the FlatBuffers pin's cmake_minimum_required(2.8) and whose GCC 15 rejects its
+    # stl_emulation.h (-Wtemplate-body). Move it together with the FlatBuffers pin.
+    runs-on: ubuntu-24.04
     # Normal runs take about 3 minutes. The cap turns a hung step (seen on
     # apt-get) into a failure instead of a check that stays in progress.
     timeout-minutes: 20
