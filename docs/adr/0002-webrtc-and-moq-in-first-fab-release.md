@@ -236,6 +236,15 @@ Implemented as the plugin `ProjectSandbox/Plugins/Open3DBroadcastWebRTC/`. Open3
 
 Blocker 2's second option happened as well: `IOpen3DSender::Send(const O3DS::SubjectList&)` is deleted (ADR 0007 addendum "WP-A1 PR 5b"). The WebRTC add-on's runtime code no longer includes an o3ds core header. It keeps the `Open3DStreamCore` dependency only because its tests build `O3DS::SubjectList`s, which the first option already made possible.
 
+## Implementation note (MoQ moves to draft-18, 2026-11-30)
+
+The Context and Decision above record MoQ as built against draft-ietf-moq-transport-07, and §4 and the table label it "Experimental (draft-07)". That stays as the record of the 2026-09-29 decision. Since then the maintainer moved MoQ to **draft-ietf-moq-transport-18**, to use Cloudflare's hosted relay (`https://draft-18.cloudflare.mediaoverquic.com`), which speaks draft-18; a client's draft must match its relay's.
+
+- **What changes:** the module registers MoQ only when `moq_ffi.dll` reports the IETF Draft 18 build (`FMoQFfiSupport::IsSupportedVersion`); the label and every user-facing statement say draft-18; the relay connection token Cloudflare requires is a declared secret, `relay_token` (ADR 0004 addendum of the same date). The label wording in §4 becomes "relays must speak draft-18".
+- **What does not change:** the Decision. MoQ stays Experimental in the main plugin, under the same gates G1 to G4. G3 applies again to the new `moq_ffi.dll`: its licence notices, `THIRD_PARTY_NOTICES.md` and the moq-ffi README provenance are regenerated when the Draft 18 binary lands, in its own change. The O3DS wire protocol is unchanged; only the MoQ carrier changes.
+- **Consequence:** draft-07 relays no longer work with the plugin. Until the Draft 18 binary is committed, the draft-07 DLL in the tree fails the build check and MoQ does not register.
+- **Not verified:** a live run against Cloudflare's draft-18 relay (`docs/dev/Open3DTransportMoQ/CLOUDFLARE_RELAY_TESTING.md`).
+
 ## References
 
 - Findings: FAB-1, FAB-11, FAB-12; also FAB-4, CI-5, CI-8, UX-4, TRF-34, SHR-23, SHR-36, BUILD-4.

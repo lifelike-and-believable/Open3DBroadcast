@@ -32,7 +32,7 @@ The **Open3DBroadcast Plugin** is a comprehensive Unreal Engine plugin for strea
 
 - **Unreal Engine:** 5.7. Other engine versions are not supported.
 - **Platform:** Win64 (Windows 64-bit) only, for editor and game targets. Server and Program targets are not supported.
-- **Status:** Beta. The MoQ transport (`Open3DTransportMoQ`) is Experimental: it implements draft-ietf-moq-transport-07, MoQ relays must speak draft-07, and its options and behaviour can change between releases.
+- **Status:** Beta. The MoQ transport (`Open3DTransportMoQ`) is Experimental: it implements draft-ietf-moq-transport-18, MoQ relays must speak draft-18, and its options and behaviour can change between releases.
 - **WebRTC (LiveKit):** not part of this plugin. It is available as a free add-on plugin, **Open3DBroadcastWebRTC**, that you install next to Open3DBroadcast. Download: **[DOWNLOAD LINK PLACEHOLDER: support-site URL for Open3DBroadcastWebRTC, to be added before release]**. See [WebRTC Transport (free add-on)](#webrtc-transport-free-add-on).
 - **Support:** [GitHub Issues](https://github.com/lifelike-and-believable/Open3DBroadcast/issues)
 
@@ -158,7 +158,7 @@ The plugin provides these transports. WebRTC comes from the free Open3DBroadcast
 | **TCP** | One receiver on a LAN | TCP, sender listens | Reliable, ordered | Open3DBroadcast |
 | **UDP** | Lowest latency on a LAN; several receivers by multicast or broadcast | UDP, receiver listens | Unreliable | Open3DBroadcast |
 | **NNG** | Several receivers on a LAN (Pub/Sub) | TCP | Pub/Sub unreliable; Pair, Push/Pull reliable, ordered | Open3DBroadcast |
-| **MoQ** (Experimental) | Streaming through a relay (draft-07) | QUIC, outbound to the relay | Unreliable | Open3DBroadcast |
+| **MoQ** (Experimental) | Streaming through a relay (draft-18) | QUIC, outbound to the relay | Unreliable | Open3DBroadcast |
 | **WebRTC** | Internet, NAT traversal, LiveKit rooms | WebRTC through a LiveKit server | Reliable, ordered | Open3DBroadcastWebRTC add-on |
 
 See [Transport Modules](#transport-modules) for setup, ports and firewalls.
@@ -487,14 +487,27 @@ Every address defaults to `127.0.0.1`, so a sender and a receiver on one machine
 
 **Purpose:** streaming through a Media over QUIC relay, so the sender and the receivers only make outbound connections.
 
-The MoQ transport is Experimental. It implements draft-ietf-moq-transport-07, the relay must speak draft-07, and its options and behaviour can change between releases.
+The MoQ transport is Experimental. It implements draft-ietf-moq-transport-18, the relay must speak draft-18, and its options and behaviour can change between releases. A relay for another draft (for example a draft-07 relay used with earlier versions of this plugin) does not work with it.
 
-**What you need:** a MoQ relay that speaks draft-07 and that both machines can reach over UDP (QUIC). The plugin does not include a relay.
+**What you need:** a MoQ relay that speaks draft-18 and that both machines can reach over UDP (QUIC), such as Cloudflare's hosted relay (below) or one you run. The plugin does not include a relay.
 
 **Setup:**
-1. On the sender, select **MoQ** and set **Relay URL**, for example `https://relay.example.com:443`.
-2. Set **Track Namespace (optional)** and **Track Name (optional)** on the sender, for example `mocap/stage1` and `performer1`.
-3. On the receiver, select **MoQ** and set the same **Relay URL**, **Track Namespace (optional)** and **Track Name (optional)**.
+1. On the sender, select **MoQ** and set **Relay URL**, for example `https://draft-18.cloudflare.mediaoverquic.com`.
+2. If the relay needs a relay token (Cloudflare's does), put it in **Relay Token**, not in the URL.
+3. Set **Track Namespace (optional)** and **Track Name (optional)** on the sender, for example `mocap/stage1` and `performer1`.
+4. On the receiver, select **MoQ** and set the same **Relay URL**, a **Relay Token** for the same relay, and the same **Track Namespace (optional)** and **Track Name (optional)**.
+
+**Cloudflare's hosted relay:**
+
+Not yet verified: this release has not been tested live against Cloudflare's draft-18 relay. The steps follow Cloudflare's documentation ([MoQ](https://developers.cloudflare.com/moq/), [Use the API](https://developers.cloudflare.com/moq/use-the-api/)).
+
+1. In the Cloudflare dashboard, open **Media > Realtime > MoQ Relay** (or use Cloudflare's API) and create a relay. You get two relay tokens: one for publish and subscribe, and one for subscribe only.
+2. **Relay URL** on both ends: `https://draft-18.cloudflare.mediaoverquic.com`. Cloudflare documents the URL as this address with the token as its path (`https://draft-18.cloudflare.mediaoverquic.com/<token>`); the transport builds that URL itself from **Relay URL** and **Relay Token** when it connects.
+3. **Relay Token** on the sender: the publish and subscribe token. On a receiver: either token; the subscribe-only one is enough. Cloudflare requires the publisher's and the subscriber's tokens to belong to the same relay.
+4. Tokens expire (one year by default), and Cloudflare allows up to 10 per relay and lets you revoke them. After a token expires or is revoked, connecting with it fails and the transport keeps retrying with backoff; set a new token.
+5. Cloudflare's relay is a free beta with no service-level agreement. Do not rely on it for a show without a fallback.
+
+**Relay Token** is a credential, like the WebRTC access token: it opens empty, shows where its value comes from, and is never saved in the level, the Blueprint, a LiveLink preset or `DefaultGame.ini`, and never logged. It can also come from the environment variable `O3DB_MOQ_RELAY_TOKEN` (for example on a render node), or be set with **Set Transport Secret** (transport `MoQ`, key `relay_token`). With a token set, **Relay URL** must be the relay address only: a URL with a path, query or fragment is refused. A token typed into **Relay URL** instead is passed to the relay as typed, but it is then saved with the level or preset (logs show such a URL with its path replaced by `<redacted>`).
 
 Left empty on both ends, the namespace is `mocap/default` and the track `primary`, so one sender and one receiver on a relay connect without them. Set them, the same on both ends, to run several streams on one relay. Start the namespace with `mocap/`: the transport then puts audio on `audio/...` and control on `control/...` with the same rest of the namespace. Any other namespace is used as it is for mocap, and audio and control get `audio/` and `control/` in front of it.
 
@@ -511,7 +524,7 @@ Both are rated unreliable, so residual coding is not used over MoQ.
 - The transport reconnects on its own, with a growing delay between attempts (0.5 to 10 seconds). An attempt that has not connected after 15 seconds (`connect_timeout`) is abandoned and retried.
 - Carries audio and control.
 
-**Use when:** senders and receivers are on different networks and you run, or have access to, a draft-07 MoQ relay.
+**Use when:** senders and receivers are on different networks and you run, or have access to, a draft-18 MoQ relay (for example Cloudflare's).
 
 ### WebRTC Transport (free add-on)
 
@@ -1267,7 +1280,8 @@ TCP and UDP keep their options apart, so switching between them keeps each one's
 
 | Key | Shown as | Side | Default | Description |
 |-----|----------|------|---------|-------------|
-| `relay_url` | **Relay URL** | Sender, receiver | none (required) | The relay, for example `https://relay.example.com:443`. The relay must speak draft-ietf-moq-transport-07 |
+| `relay_url` | **Relay URL** | Sender, receiver | none (required) | The relay, for example `https://draft-18.cloudflare.mediaoverquic.com`. The relay must speak draft-ietf-moq-transport-18. Saved with the level or preset: put a token in **Relay Token** |
+| `relay_token` | **Relay Token** | Sender, receiver | none | Credential. The relay connection token, appended to the relay URL as its path when connecting. Never saved or logged. Environment variable `O3DB_MOQ_RELAY_TOKEN` |
 | `track_namespace` | **Track Namespace (optional)** | Sender, receiver | `mocap/default` | Namespace of the mocap track |
 | `track_name` | **Track Name (optional)** | Sender, receiver | `primary` | Name of the track |
 | `delivery_mode` | **Delivery Mode** | Sender | `stream` | `stream` (**Stream**) delivers every frame in order. `datagram` (**Datagram**) drops late frames instead of waiting for them |
@@ -1696,7 +1710,7 @@ Set a variable in the console (for example `o3ds.Receiver.DebugParse 1`), or in 
 
 - **Unreal Engine 5.7 and 5.8, Win64 only**, for editor and game targets. Server and Program targets are not supported.
 - **No sample content.** No map or assets ship with the plugin; the [Quick Start](#quick-start) builds a working setup from the Third Person template.
-- **MoQ is Experimental.** It implements draft-ietf-moq-transport-07 and needs a relay that speaks draft-07. Its options and behaviour can change between releases.
+- **MoQ is Experimental.** It implements draft-ietf-moq-transport-18 and needs a relay that speaks draft-18; draft-07 relays no longer work. It has not yet been tested live against Cloudflare's hosted relay. Its options and behaviour can change between releases.
 - **WebRTC is a separate add-on**, and each add-on build works only with the Open3DBroadcast release it was built for.
 - **Residual coding needs a reliable, ordered transport** (Loopback, TCP, NNG Pair or Push/Pull, WebRTC by default). On UDP, NNG Pub/Sub, MoQ, or WebRTC with `webrtc.prefer_lossy`, the sender sends without it and logs a warning.
 - **UDP multicast is IPv4 only**, and crosses routers only where they forward multicast. Many Wi-Fi networks and managed switches drop or rate-limit it.

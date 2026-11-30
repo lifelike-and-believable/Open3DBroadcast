@@ -1,7 +1,10 @@
 # Open3DTransportMoQ
 
 The **MoQ** transport sends Open3D frames, audio and control through a MoQ (Media over QUIC)
-relay, using the `moq-ffi` library. The relay must speak draft-ietf-moq-transport-07.
+relay, using the `moq-ffi` library. The relay must speak draft-ietf-moq-transport-18, as
+Cloudflare's hosted relay (`https://draft-18.cloudflare.mediaoverquic.com`) does. The module
+registers MoQ only when `moq_ffi.dll` is the IETF Draft 18 build (`moq_version()` reports
+`(IETF Draft 18)`).
 
 To use it in the editor, pick **MoQ** in the transport list of the Open3D sender component or of
 the **Open3DStream Receiver** LiveLink source and fill in the options below. The plugin's
@@ -20,7 +23,8 @@ the first one set wins.
 
 | Key | Also read as | Side | Shown as | Default | Notes |
 |---|---|---|---|---|---|
-| `relay_url` | `moq.relay` | both | **Relay URL** | none | Required, for example `https://relay.example.com:443`. |
+| `relay_url` | `moq.relay` | both | **Relay URL** | none | Required, for example `https://draft-18.cloudflare.mediaoverquic.com`. Saved with the level or preset, and logged with its path replaced by `<redacted>`. |
+| `relay_token` | | both | **Relay Token** | none | Secret (ADR 0004): the relay connection token, appended to `relay_url` as its path when connecting. Never saved or logged. Environment variable `O3DB_MOQ_RELAY_TOKEN`. With a token, `relay_url` must have no path, query or fragment. |
 | `track_namespace` | `moq.namespace` | both | **Track Namespace (optional)** | `mocap/<session>` | A namespace that starts with `mocap/` or `audio/` gets the matching prefix for each track. Any other namespace is used as it is for mocap; audio and control get `audio/` and `control/` in front of it. |
 | `track_name` | `moq.track` | both | **Track Name (optional)** | the stream id's last part; `primary` when there is none | The sender has no stream id, so with no options both ends use `mocap/default` and `primary`. |
 | `moq.session` | | both | | the stream id's first part; `default` when there is none | Used only when no namespace is set. |
@@ -44,7 +48,8 @@ control/session1/character1   control events and values
 
 Code that drives the transport directly, without the sender component or the LiveLink source,
 creates it from the transport registry and passes the options in `AdvancedParams`.
-`Config.Uri` is used as the relay URL when `relay_url` is not set.
+`Config.Uri` is used as the relay URL when `relay_url` is not set. A relay token goes in
+`Config.Secrets` under `relay_token`, never in `AdvancedParams` or the URL.
 
 ```cpp
 FO3DTransportConfig Config;
