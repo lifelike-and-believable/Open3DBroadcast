@@ -38,33 +38,39 @@ env:
 jobs:
   build-windows:
     name: Build nng.lib (Win64, MSVC Release)
-    runs-on: windows-latest
+    # The self-hosted runner that builds the plugin (open3dbroadcast-ue-build-test.yml), so the
+    # library comes from the toolchain that links it.
+    runs-on: [ self-hosted, ue5, windows ]
     timeout-minutes: 20
 
     steps:
+      # In runner.temp, which the runner empties for every job: the workspace of a self-hosted
+      # runner is kept between runs.
       - name: Fetch NNG at the pinned tag
-        shell: bash
+        working-directory: ${{ runner.temp }}
+        shell: powershell
         run: |
-          set -euo pipefail
+          $ErrorActionPreference = 'Stop'
           git init -q nng
-          cd nng
-          git fetch -q --depth 1 "$NNG_REPOSITORY" "refs/tags/$NNG_TAG"
-          actual=$(git rev-parse 'FETCH_HEAD^{commit}')
-          if [ "$actual" != "$NNG_COMMIT" ]; then
-            echo "::error::$NNG_TAG resolves to $actual, expected $NNG_COMMIT"
-            exit 1
-          fi
-          git checkout -q "$actual"
+          Set-Location nng
+          git fetch -q --depth 1 $env:NNG_REPOSITORY "refs/tags/$env:NNG_TAG"
+          if ($LASTEXITCODE -ne 0) { throw "git fetch failed" }
+          $actual = git rev-parse 'FETCH_HEAD^{commit}'
+          if ($actual -ne $env:NNG_COMMIT) {
+            throw "$env:NNG_TAG resolves to $actual, expected $env:NNG_COMMIT"
+          }
+          git checkout -q $actual
+          if ($LASTEXITCODE -ne 0) { throw "git checkout failed" }
 
-      # Same compiler setup as the MSVC job of core-tests.yml: cl is named explicitly because
-      # windows-latest has Strawberry Perl's MinGW gcc on PATH.
+      # As windows.yml and core-tests.yml: cl.exe, INCLUDE/LIB and Visual Studio's CMake and
+      # Ninja on PATH; the configure below names cl explicitly.
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         with:
           arch: x64
 
       - name: Build and install NNG
-        working-directory: nng
+        working-directory: ${{ runner.temp }}/nng
         shell: cmd
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl %NNG_CMAKE_FLAGS% -DCMAKE_INSTALL_PREFIX=%RUNNER_TEMP%/nng-install || exit /b 1
@@ -72,7 +78,8 @@ jobs:
           cmake --install build || exit /b 1
 
       - name: Collect the library, headers and build record
-        shell: pwsh
+        working-directory: ${{ runner.temp }}
+        shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $install = Join-Path $env:RUNNER_TEMP 'nng-install'
@@ -96,7 +103,7 @@ jobs:
             built_utc         = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
             workflow_run      = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
             workflow_commit   = $env:GITHUB_SHA
-            runner_image      = "$env:ImageOS $env:ImageVersion"
+            runner            = "self-hosted ($env:RUNNER_OS $env:RUNNER_ARCH, Windows $([Environment]::OSVersion.Version))"
             compiler          = $cl
             msvc_toolset      = $env:VCToolsVersion
             windows_sdk       = $env:WindowsSDKVersion
@@ -108,7 +115,8 @@ jobs:
             c_flags_release   = (CacheValue 'CMAKE_C_FLAGS_RELEASE')
           }
           $json = $info | ConvertTo-Json
-          $json | Set-Content (Join-Path $out 'build-info.json') -Encoding utf8
+          # Not Set-Content: Windows PowerShell's utf8 writes a byte order mark.
+          [IO.File]::WriteAllText((Join-Path $out 'build-info.json'), $json + "`n")
           "### nng.lib $env:NNG_TAG`n`n``````json`n$json`n``````" | Add-Content $env:GITHUB_STEP_SUMMARY
           $json
 
