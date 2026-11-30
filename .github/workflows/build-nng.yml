@@ -66,6 +66,16 @@ jobs:
           git checkout -q $actual
           if ($LASTEXITCODE -ne 0) { throw "git checkout failed" }
 
+      - name: List the Visual Studio installs and MSVC toolsets on the runner
+        shell: powershell
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          & $vswhere -all -prerelease -products * -format json | ConvertFrom-Json | ForEach-Object {
+            "$($_.displayName) $($_.installationVersion) at $($_.installationPath)"
+            $tools = Join-Path $_.installationPath 'VC\Tools\MSVC'
+            if (Test-Path $tools) { Get-ChildItem $tools -Directory | ForEach-Object { "  toolset $($_.Name)" } }
+          }
+
       # As windows.yml and core-tests.yml: cl.exe, INCLUDE/LIB and Visual Studio's CMake and
       # Ninja on PATH; the configure below names cl explicitly.
       - name: Setup MSVC
