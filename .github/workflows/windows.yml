@@ -4,10 +4,6 @@ on:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'  # Trigger the workflow on version tags
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Specify the tag for manual run'
-        required: false
 
 jobs:
   build:
