@@ -124,10 +124,9 @@ jobs:
       # plugin compiles through its core mirror, must be what flatc from the
       # pinned thirdparty/flatbuffers makes of src/o3ds.fbs. The build above
       # has just regenerated it into build/src/_generated with that flatc.
-      # Line endings are ignored (the committed file has CRLF).
       - name: Check src/o3ds_generated.h matches src/o3ds.fbs
         run: |
-          if ! diff --strip-trailing-cr -q build/src/_generated/o3ds_generated.h src/o3ds_generated.h; then
+          if ! diff -q build/src/_generated/o3ds_generated.h src/o3ds_generated.h; then
             echo "::error file=src/o3ds_generated.h::src/o3ds_generated.h differs from what flatc (thirdparty/flatbuffers pin) generates from src/o3ds.fbs. Regenerate it with flatc --cpp -o src src/o3ds.fbs, then run python3 Build/Scripts/sync_o3ds_core.py."
             exit 1
           fi
@@ -135,7 +134,7 @@ jobs:
       # Same check for the control channel schema (docs/adr/0011-control-channel.md).
       - name: Check src/o3ds_control_generated.h matches src/o3ds_control.fbs
         run: |
-          if ! diff --strip-trailing-cr -q build/src/_generated/o3ds_control_generated.h src/o3ds_control_generated.h; then
+          if ! diff -q build/src/_generated/o3ds_control_generated.h src/o3ds_control_generated.h; then
             echo "::error file=src/o3ds_control_generated.h::src/o3ds_control_generated.h differs from what flatc (thirdparty/flatbuffers pin) generates from src/o3ds_control.fbs. Regenerate it with flatc --cpp -o src src/o3ds_control.fbs, then run python3 Build/Scripts/sync_o3ds_core.py."
             exit 1
           fi
