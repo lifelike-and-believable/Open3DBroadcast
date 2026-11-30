@@ -25,6 +25,8 @@ on:
         options:
           - '5.7'
           - '5.8'
+          - '5.9'
+          - '6.0'
 
 permissions:
   contents: read
@@ -35,7 +37,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  UE_ROOT: 'C:\Program Files\Epic Games\UE_${{ inputs.ue-version }}'
+  # The installed engines are C:\Program Files\Epic Games\UE_<ue-version>; UE 6.0 is a source build
+  # on the runner (UE 5.9 / 6.0 spike, docs/roadmap/engine-version-5.9-6.0-spike.md).
+  UE_ROOT: ${{ inputs.ue-version == '6.0' && 'C:\UE6Source\UE6' || format('C:\Program Files\Epic Games\UE_{0}', inputs.ue-version) }}
   PLUGIN_NAME: 'Open3DBroadcast'
   PLUGIN_PATH: 'ProjectSandbox/Plugins/Open3DBroadcast'
 

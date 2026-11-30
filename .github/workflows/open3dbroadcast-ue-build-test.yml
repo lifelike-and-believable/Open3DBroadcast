@@ -31,7 +31,7 @@ on:
         type: string
         default: ''
       ue-version:
-        description: 'Engine minor version X.Y (ADR 0014); the engine is C:\Program Files\Epic Games\UE_<ue-version>.'
+        description: 'Engine minor version X.Y (ADR 0014); the engine is C:\Program Files\Epic Games\UE_<ue-version>, or C:\UE6Source\UE6 for 6.0.'
         type: string
         default: '5.7'
       profile:
@@ -54,7 +54,8 @@ jobs:
     # 90 minutes plus the WebRTC add-on build and its test run (WP-F11).
     timeout-minutes: 120
     env:
-      UE_ROOT: 'C:\Program Files\Epic Games\UE_${{ inputs.ue-version }}'
+      # UE 6.0 is a source build on the runner (UE 5.9 / 6.0 spike); the others are installed.
+      UE_ROOT: ${{ inputs.ue-version == '6.0' && 'C:\UE6Source\UE6' || format('C:\Program Files\Epic Games\UE_{0}', inputs.ue-version) }}
 
     steps:
       # No submodules and no pre-build step: BuildPlugin runs on the checkout
