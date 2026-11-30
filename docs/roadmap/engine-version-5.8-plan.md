@@ -67,7 +67,7 @@ which our string overload hides.
 
 ### 1.5 Third-party code
 
-`opus.lib`, `nng.lib` (MSVC 19.52 since #462, `/MD`), `moq_ffi.dll` and `livekit_ffi.dll` (C ABI) are
+`opus.lib`, `nng.lib` (MSVC 19.44 since #462, `/MD`), `moq_ffi.dll` and `livekit_ffi.dll` (C ABI) are
 engine-independent. The core is compiled from source by each engine.
 
 ## 2. Decisions (ADR 0014, maintainer 2026-10-07)

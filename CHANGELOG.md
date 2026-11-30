@@ -594,7 +594,7 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
 
 ### Changed
 
-- `nng.lib` is rebuilt from a pinned NNG tag and its provenance is recorded (#462). The library `Open3DTransportNNG` links was a 1.3.0 build with no recorded commit, build flags or date; it is now NNG `v1.3.2` (`32b12a31`), built by the new `.github/workflows/build-nng.yml` on the self-hosted runner (MSVC 19.52, Release, `/MD`, TLS off), with the headers from the same build. `ThirdParty/nng/README.md` records the commit, toolchain, flags and workflow run. 1.3.1 and 1.3.2 are bug-fix releases (among them: `EADDRINUSE` is reported on Windows); no API or wire change. Not verified: NNG between two machines, and linking with an MSVC 14.44 toolchain (the library comes from 14.52).
+- `nng.lib` is rebuilt from a pinned NNG tag and its provenance is recorded (#462). The library `Open3DTransportNNG` links was a 1.3.0 build with no recorded commit, build flags or date; it is now NNG `v1.3.2` (`32b12a31`), built by the new `.github/workflows/build-nng.yml` on the self-hosted runner (MSVC 19.44, the Visual Studio 2022 toolset, Release, `/MD`, TLS off), with the headers from the same build. `ThirdParty/nng/README.md` records the commit, toolchain, flags and workflow run. 1.3.1 and 1.3.2 are bug-fix releases (among them: `EADDRINUSE` is reported on Windows); no API or wire change. Not verified: NNG between two machines.
 
 - The core tests' Linux ASan/UBSan job is pinned to `ubuntu-24.04` (#462), as the fuzz and warning jobs are. `ubuntu-latest` became the ubuntu-26.04 image: its CMake 4 refuses the FlatBuffers pin's `cmake_minimum_required(2.8)`, and its GCC 15 rejects the pin's `stl_emulation.h` (`-Wtemplate-body`), so the job failed on every PR.
 
