@@ -6,9 +6,10 @@ name: Core library tests
 # open3dbroadcast-plugin-ci.yml). This is the CI job the core-first
 # section of docs/roadmap/resilient-streaming-and-motion-prediction.md
 # depends on: as much of the roadmap's logic as possible lives in
-# src/o3ds specifically so it can be verified here, on every PR, on
-# GitHub-hosted runners, with no external dependencies beyond what's
-# already vendored as submodules.
+# src/o3ds specifically so it can be verified here, on every PR, with
+# no external dependencies beyond what's already vendored as submodules.
+# The Linux jobs run on GitHub-hosted runners; the MSVC job runs on the
+# self-hosted Windows runner and waits for it when a UE build holds it.
 
 # Documentation-only changes (Markdown anywhere, or anything under docs/) do not run the core
 # jobs: the core build and tests read neither. A change that also touches code runs them as
@@ -378,25 +379,37 @@ jobs:
     # CORE-19: the plugin ships the core library built with MSVC in Release,
     # so the unit tests run in that configuration too, on every PR.
     # windows.yml also builds the core with MSVC (and now runs the tests
-    # there as well), but only for release tags on the self-hosted UE
-    # runner, so it can't be the PR gate.
+    # there as well), but only for release tags, so it can't be the PR gate.
+    # On the self-hosted runner that builds the plugin (maintainer,
+    # 2026-11-30): the toolchain that compiles the core for the plugin.
     name: Build & test (Windows, MSVC Release)
     needs: changes
     if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
-    runs-on: windows-latest
+    runs-on: [ self-hosted, ue5, windows ]
     timeout-minutes: 20
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The clean: checkout does not clean inside submodules, and this runner keeps its
+      # workspace, so the build/ folders below would otherwise survive from the last run.
+      # safe.directory, for this step only (AGENTS.md): the runner's service account does not own
+      # the kept workspace, so git outside actions/checkout refuses it ("dubious ownership").
       - name: Init required submodules
-        run: git submodule update --init thirdparty/flatbuffers thirdparty/crccpp thirdparty/nng
+        shell: cmd
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: '*'
+        run: |
+          git submodule update --init thirdparty/flatbuffers thirdparty/crccpp thirdparty/nng || exit /b 1
+          git submodule foreach git clean -ffdx || exit /b 1
 
       # Puts cl.exe, INCLUDE/LIB and Visual Studio's bundled CMake and Ninja
-      # on PATH. Every configure below also names cl explicitly, because
-      # windows-latest has Strawberry Perl's MinGW gcc on PATH, which CMake
-      # would otherwise pick (see the comment in windows.yml).
+      # on PATH. Every configure below also names cl explicitly, so CMake
+      # cannot pick another compiler that happens to be on PATH (see the
+      # comment in windows.yml).
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         with:
