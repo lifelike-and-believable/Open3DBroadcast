@@ -596,7 +596,7 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
 
 - `nng.lib` is rebuilt from a pinned NNG tag and its provenance is recorded (#462). The library `Open3DTransportNNG` links was a 1.3.0 build with no recorded commit, build flags or date; it is now NNG `v1.3.2` (`32b12a31`), built by the new `.github/workflows/build-nng.yml` on the self-hosted runner (MSVC 19.52, Release, `/MD`, TLS off), with the headers from the same build. `ThirdParty/nng/README.md` records the commit, toolchain, flags and workflow run. 1.3.1 and 1.3.2 are bug-fix releases (among them: `EADDRINUSE` is reported on Windows); no API or wire change. Not verified: NNG between two machines, and linking with an MSVC 14.44 toolchain (the library comes from 14.52).
 
-- Core tests configure FlatBuffers under CMake 4 (#462): `ubuntu-latest` became the ubuntu-26.04 image, whose CMake refuses the pin's `cmake_minimum_required(2.8)`, so the Linux ASan/UBSan job failed on every PR. It passes `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`, as the MSVC job does.
+- The core tests' Linux ASan/UBSan job is pinned to `ubuntu-24.04` (#462), as the fuzz and warning jobs are. `ubuntu-latest` became the ubuntu-26.04 image: its CMake 4 refuses the FlatBuffers pin's `cmake_minimum_required(2.8)`, and its GCC 15 rejects the pin's `stl_emulation.h` (`-Wtemplate-body`), so the job failed on every PR.
 
 - Docs name both supported engines (WP-V7; ADR 0014): the README, both plugins' READMEs and user guides, both `.uplugin` descriptions ("Unreal Engine 5.7 and 5.8, Win64 only"), the ProjectSandbox README (the project stays associated with 5.7; build 5.8 from its own worktree), the PR template and the Copilot agent files. The LiveLink one-client-per-process sentences are left for WP-V6.
 
