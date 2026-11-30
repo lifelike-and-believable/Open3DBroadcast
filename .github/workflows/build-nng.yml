@@ -24,10 +24,6 @@ env:
   NNG_TAG: v1.3.2
   # The commit NNG_TAG must resolve to. A moved tag fails the build.
   NNG_COMMIT: 32b12a311e1f490f0d5c629ce887edfbf18f2d2c
-  # The oldest MSVC toolset that links the plugin (the development machine's, per
-  # docs/roadmap/engine-version-5.8-plan.md section 1.1): a linker reads libraries from its own
-  # or an older compiler, not from a newer one.
-  NNG_MSVC_TOOLSET: '14.44'
   # NNG_ENABLE_TLS=OFF: no TLS engine is linked (THIRD_PARTY_LICENSES.md, "Mbed TLS: evidence
   # that it is not linked"). CMAKE_POLICY_VERSION_MINIMUM: NNG 1.3 predates CMake 4.
   NNG_CMAKE_FLAGS: >-
@@ -66,23 +62,12 @@ jobs:
           git checkout -q $actual
           if ($LASTEXITCODE -ne 0) { throw "git checkout failed" }
 
-      - name: List the Visual Studio installs and MSVC toolsets on the runner
-        shell: powershell
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          & $vswhere -all -prerelease -products * -format json | ConvertFrom-Json | ForEach-Object {
-            "$($_.displayName) $($_.installationVersion) at $($_.installationPath)"
-            $tools = Join-Path $_.installationPath 'VC\Tools\MSVC'
-            if (Test-Path $tools) { Get-ChildItem $tools -Directory | ForEach-Object { "  toolset $($_.Name)" } }
-          }
-
       # As windows.yml and core-tests.yml: cl.exe, INCLUDE/LIB and Visual Studio's CMake and
       # Ninja on PATH; the configure below names cl explicitly.
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         with:
           arch: x64
-          toolset: ${{ env.NNG_MSVC_TOOLSET }}
 
       - name: Build and install NNG
         working-directory: ${{ runner.temp }}/nng

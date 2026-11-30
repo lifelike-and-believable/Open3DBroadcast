@@ -22,7 +22,7 @@ Why this tag: the headers tracked before said 1.3.0, and the core's `thirdparty/
 
 The library is not reproducible byte for byte (MSVC writes timestamps into it), so another run of the workflow gives another SHA256. The workflow runs on every push to a pull request that changes it; only the run named above produced the tracked file.
 
-The toolset is newer than the MSVC 14.44 that Visual Studio 2022 ships. A linker is only guaranteed to read libraries from its own or an older compiler, so linking this file with a 14.44 toolchain is not covered by that guarantee; the runner has no older toolset to build with.
+The toolset is newer than the MSVC 14.44 that Visual Studio 2022 ships. A linker is only guaranteed to read libraries from its own or an older compiler, so linking this file with a 14.44 toolchain is not covered by that guarantee; the runner cannot build with one: its two Visual Studio 2026 installs hold toolsets 14.50, 14.51 and 14.52 and no Visual Studio 2022 toolset (listed by the workflow on 2026-11-30).
 
 The file this replaced was an NNG 1.3.0 Release build from the Open3DStream repository's Windows runner, with no recorded commit, build flags or date.
 
