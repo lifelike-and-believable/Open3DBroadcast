@@ -46,14 +46,14 @@ jobs:
 
     steps:
       - name: Checkout (full)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           lfs: true
           submodules: 'recursive'
 
       - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3.0.0
 
       - name: Setup UE
         shell: pwsh
@@ -92,7 +92,7 @@ jobs:
             -Configuration "Development"
 
       - name: Upload plugin artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Open3DBroadcast-Test-${{ github.sha }}-UE${{ inputs.ue-version }}
           path: ${{ runner.temp }}/PluginPackage
@@ -116,7 +116,7 @@ jobs:
 
       - name: Upload automation test logs
         if: ${{ !cancelled() && inputs.run_editor_tests }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Open3DBroadcast-AutomationLogs-${{ github.sha }}-UE${{ inputs.ue-version }}
           path: Artifacts/AutomationTests

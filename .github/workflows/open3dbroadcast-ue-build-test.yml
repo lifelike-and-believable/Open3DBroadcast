@@ -61,7 +61,7 @@ jobs:
       # as a clean clone has it, which is WP-F1's acceptance test. The o3ds
       # core is compiled from source by the Open3DStreamCore module.
       - name: Checkout (full)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           lfs: true
@@ -71,7 +71,7 @@ jobs:
       # BC-5), so the package, the tests and the Fab zip all carry it.
       - name: Download the version-stamped .uplugin files
         if: inputs.version != ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.uplugin-artifact }}
           path: ProjectSandbox/Plugins
@@ -90,7 +90,7 @@ jobs:
 
       - name: Post build started comment
         if: github.event_name == 'pull_request' && github.event.pull_request.number != null && inputs.profile == 'full'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
             const runUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
@@ -102,7 +102,7 @@ jobs:
             });
 
       - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3.0.0
 
       - name: Setup UE
         shell: powershell
@@ -144,7 +144,7 @@ jobs:
             -FailOnWarnings
 
       - name: Package artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Open3DBroadcast-Win64-${{ github.sha }}${{ inputs.artifact-suffix }}
           path: ${{ runner.temp }}/PluginPackage
@@ -171,7 +171,7 @@ jobs:
 
       - name: Upload automation test report
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Open3DBroadcast-AutomationTests-${{ github.sha }}${{ inputs.artifact-suffix }}
           path: Artifacts/AutomationTests
@@ -197,7 +197,7 @@ jobs:
 
       - name: Upload WebRTC add-on artifact
         if: ${{ !cancelled() && steps.addon.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Open3DBroadcastWebRTC-Win64-${{ github.sha }}${{ inputs.artifact-suffix }}
           path: ${{ runner.temp }}/AddOnPackage
@@ -222,7 +222,7 @@ jobs:
 
       - name: Upload automation test report (with add-on)
         if: ${{ !cancelled() && steps.addon-tests.outcome != 'skipped' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Open3DBroadcast-AutomationTestsWithAddOn-${{ github.sha }}${{ inputs.artifact-suffix }}
           path: Artifacts/AutomationTestsWithAddOn
@@ -250,7 +250,7 @@ jobs:
       # fab-package job, with nothing added to it (-RequireStandalone, WP-F1).
       - name: Download Fab source zip
         if: inputs.fab-package-result == 'success' && inputs.profile == 'full'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: Open3DBroadcast-Fab-Source-${{ github.sha }}${{ inputs.artifact-suffix }}
           path: ${{ runner.temp }}/FabZip
@@ -267,7 +267,7 @@ jobs:
 
       - name: Upload BuildPlugin logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Open3DBroadcast-BuildPluginLogs-${{ github.sha }}${{ inputs.artifact-suffix }}
           path: |
@@ -279,7 +279,7 @@ jobs:
 
       - name: Post build failed comment
         if: github.event_name == 'pull_request' && github.event.pull_request.number != null && failure()
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
             const runUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;

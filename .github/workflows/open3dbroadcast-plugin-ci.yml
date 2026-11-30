@@ -45,12 +45,12 @@ jobs:
       code: ${{ steps.filter.outputs.code }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Filter paths
         id: filter
-        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           # The plugin build reads nothing outside the plugin folder (WP-F1):
@@ -84,7 +84,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Check copyright headers
         run: python3 Build/Scripts/check-copyright-headers.py
 
@@ -98,7 +98,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Self-test the check
         run: python3 Build/Scripts/check-runtime-editor-deps.py --self-test
       - name: Check runtime modules
@@ -120,7 +120,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Self-test the check
         run: python3 Build/Scripts/check-third-party-binaries.py --self-test
       - name: Check binary inventories
@@ -168,7 +168,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Self-test the check
         run: python3 Build/Scripts/check-markdown-links.py --self-test
       - name: Check Markdown links
@@ -188,7 +188,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Post success comment
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           NEEDS: ${{ toJSON(needs) }}
         with:
