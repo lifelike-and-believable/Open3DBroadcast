@@ -18,7 +18,7 @@ Built by `.github/workflows/build-nng.yml`, which fetches the tag, checks that i
 | Compiler flags | `/DWIN32 /D_WINDOWS /W3 /MD /O2 /Ob2 /DNDEBUG` (CMake's Release defaults; no `/GL`) |
 | TLS | Off. The `nng_tls_*` symbols in the library are NNG's TLS interface with no engine behind it; the library holds no `mbedtls_` symbol |
 
-Why this tag: the headers tracked before said 1.3.0, and the core's `thirdparty/nng` submodule is pinned to `3fe636344e0d09d7194687fa70ff3881476c27af`, an untagged commit between `v1.3.0` and `v1.3.1`. `v1.3.2` is the last 1.3 patch release and contains that commit.
+Why this tag: the headers tracked before said 1.3.0, and the core's `thirdparty/nng` submodule was pinned to `3fe636344e0d09d7194687fa70ff3881476c27af`, an untagged commit between `v1.3.0` and `v1.3.1`. `v1.3.2` is the last 1.3 patch release and contains that commit. The submodule now points at the same `v1.3.2` commit, so the core tests, the Repeater and the plugin use one NNG source; move the two together.
 
 The library is not reproducible byte for byte (MSVC writes timestamps into it), so another run of the workflow gives another SHA256. The workflow runs on every push to a pull request that changes it; only the run named above produced the tracked file.
 
