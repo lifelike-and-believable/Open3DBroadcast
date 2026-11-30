@@ -4,17 +4,23 @@ name: SPIKE UE 5.9 and 6.0 (temporary, not for develop)
 # file exists only on the branch claude/ue-5.9-6.0-spike, which is not merged; it is the template
 # WP-V1 (engine-version-5.8-spike.md) set, run on the runner instead of by hand.
 #
-# One leg per engine, one after the other on the single self-hosted UE runner (max-parallel: 1),
-# 5.9 first. Each leg runs the steps of open3dbroadcast-ue-build-test.yml (profile full, without
-# the Fab zip) with the same scripts and flags, plus a ProjectSandboxEditor build, and keeps going
+# One leg per engine, one after the other on the single self-hosted UE runner (max-parallel: 1).
+# A push runs the 6.0 leg only (5.9 passed in run 46523305034); a manual run picks the legs. Each
+# leg runs the steps of open3dbroadcast-ue-build-test.yml (profile full, without the Fab zip) with
+# the same scripts and flags, plus a ProjectSandboxEditor build, and keeps going
 # after a failed step so that every number is recorded. Steps are not taken from the reusable
 # workflow because it stops at the first failure and has no ProjectSandboxEditor build.
 #
-# 6.0 is a source build at C:\UE6Source\UE6. Setup-UE.ps1 refuses it unless its UnrealEditor
-# target is already built and up to date, so no step here builds the engine. Its leg builds
-# ProjectSandboxEditor twice: with the Target.cs files as committed (expected: UBT refuses V7 next
-# to an engine built with V9), then with a UE_6_0_OR_LATER arm (V9, Unreal6_0) patched in by the
-# workflow, never committed.
+# 6.0 is a source build at C:\UE6Source\UE6, and no step here may build the engine. Setup-UE.ps1
+# refuses it if building UnrealEditor would link an engine binary (Test-NoEngineBuild.ps1; an
+# outdated engine compile makes its link outdated too). Every later UBT build of a project is gated
+# the same way first: the ProjectSandboxEditor builds by their own gate steps, the add-on build by
+# Build-WebRTCAddOn.ps1 -GateEngineBuild. BuildPlugin keeps only the plugin's own outputs, so the
+# Setup-UE gate covers it. Those builds may rewrite engine bookkeeping (.modules, .uclasses,
+# .version, .target), which -NoEngineChanges would refuse; they no longer pass it. The 6.0 leg
+# builds ProjectSandboxEditor twice: with the Target.cs files as committed (expected: UBT refuses V7
+# next to an engine built with V9), then with a UE_6_0_OR_LATER arm (V9, Unreal6_0) patched in by
+# the workflow, never committed.
 #
 # Plugin source code is not changed to fix anything: the spike lists what breaks.
 
@@ -28,6 +34,16 @@ on:
       - 'ProjectSandbox/**'
       - '!**/*.md'
   workflow_dispatch:
+    inputs:
+      legs:
+        description: "Engines to run, one after the other"
+        required: false
+        default: '6.0'
+        type: choice
+        options:
+          - '6.0'
+          - '5.9'
+          - 'both'
 
 permissions:
   contents: read
@@ -46,17 +62,14 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        include:
-          - ue-version: '5.9'
-            source-build: false
-            patch-target: false
-          - ue-version: '6.0'
-            source-build: true
-            patch-target: true
+        # A push runs 6.0 only; a manual run takes the legs input.
+        ue-version: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.legs == 'both' && '["5.9", "6.0"]' || github.event_name == 'workflow_dispatch' && inputs.legs == '5.9' && '["5.9"]' || '["6.0"]') }}
     env:
       # The same mapping as open3dbroadcast-plugin-test.yml and open3dbroadcast-ue-build-test.yml.
       UE_ROOT: ${{ matrix.ue-version == '6.0' && 'C:\UE6Source\UE6' || format('C:\Program Files\Epic Games\UE_{0}', matrix.ue-version) }}
       PLUGIN_UPLUGIN: 'ProjectSandbox\Plugins\Open3DBroadcast\Open3DBroadcast.uplugin'
+      # 'true' for the source build (6.0): engine gates before builds, and the Target.cs patch.
+      SOURCE_BUILD: ${{ matrix.ue-version == '6.0' }}
 
     steps:
       - name: Checkout
@@ -96,6 +109,16 @@ jobs:
             try { $head = & git -C "$env:UE_ROOT" -c 'safe.directory=*' log -1 --format='%H %cI %s' } catch { $head = "unknown ($_)" }
             $info += "- Engine git HEAD: $head"
           }
+          # Bookkeeping that a build may rewrite; compared with the same lines after the leg (engine-after.md).
+          foreach ($name in 'UnrealEditor.modules', 'UnrealEditor.version', 'UnrealEditor.target') {
+            $f = Join-Path $env:UE_ROOT "Engine\Binaries\Win64\$name"
+            if (Test-Path -LiteralPath $f) {
+              # .modules and .version carry BuildId at the top, the .target receipt under Version.
+              $j = Get-Content -LiteralPath $f -Raw | ConvertFrom-Json
+              $buildId = if ($j.BuildId) { $j.BuildId } else { $j.Version.BuildId }
+              $info += "- Before the leg, ${name}: written $((Get-Item -LiteralPath $f).LastWriteTime.ToString('s')), BuildId $buildId"
+            }
+          }
           $info += "- Free space on the runner's drives (GB): " + ((Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Name): $([math]::Round($_.Free / 1GB))" }) -join ', ')
           $info += ""
           $info | Tee-Object -FilePath (Join-Path $env:SPIKE_LOGS 'engine-info.md')
@@ -109,22 +132,32 @@ jobs:
           & .\Build\Scripts\Setup-UE.ps1 -UEPath "$env:UE_ROOT" -EngineVersion "${{ matrix.ue-version }}" -LogDir "$env:SPIKE_LOGS"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # Source engine: no engine binary may be built. With the committed Target.cs on 6.0 this gate is
+      # also where UBT's refusal of the build settings shows (before any action), and the build is skipped.
+      - name: Engine gate for ProjectSandboxEditor (Target.cs as committed)
+        id: sandbox-gate
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && env.SOURCE_BUILD == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 30
+        shell: powershell
+        run: |
+          & .\Build\Scripts\Test-NoEngineBuild.ps1 -UEPath "$env:UE_ROOT" -Target ProjectSandboxEditor -ProjectFile "$PWD\ProjectSandbox\ProjectSandbox.uproject" -LogDir "$env:SPIKE_LOGS" -Label 'Gate-ProjectSandboxEditor-committed'
+          exit $LASTEXITCODE
+
       - name: ProjectSandboxEditor (Target.cs as committed)
         id: sandbox
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && (env.SOURCE_BUILD != 'true' || steps.sandbox-gate.outcome == 'success') }}
         continue-on-error: true
         timeout-minutes: 75
         shell: powershell
         run: |
           $ubtArgs = @("ProjectSandboxEditor", "Win64", "Development", "-Project=$PWD\ProjectSandbox\ProjectSandbox.uproject", "-WaitMutex", "-NoHotReload")
-          # A source engine must not be rebuilt by a project build (Setup-UE.ps1 checked it is up to date).
-          if ('${{ matrix.source-build }}' -eq 'true') { $ubtArgs += "-NoEngineChanges" }
           & "$env:UE_ROOT\Engine\Build\BatchFiles\Build.bat" $ubtArgs | Tee-Object -FilePath (Join-Path $env:SPIKE_LOGS 'ProjectSandboxEditor-committed.log')
           exit $LASTEXITCODE
 
       - name: Patch Target.cs with a UE_6_0_OR_LATER arm (not committed)
         id: patch
-        if: matrix.patch-target && steps.setup.outcome == 'success'
+        if: ${{ !cancelled() && env.SOURCE_BUILD == 'true' && steps.setup.outcome == 'success' }}
         continue-on-error: true
         shell: powershell
         run: |
@@ -141,15 +174,24 @@ jobs:
           if ($patched -ne 2) { throw "Expected to patch 2 Target.cs files, patched $patched." }
           git diff -- ProjectSandbox/Source | Tee-Object -FilePath (Join-Path $env:SPIKE_LOGS 'Target.cs-patch.diff')
 
+      - name: Engine gate for ProjectSandboxEditor (Target.cs with the UE_6_0_OR_LATER arm)
+        id: sandbox-patched-gate
+        if: ${{ !cancelled() && steps.patch.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 30
+        shell: powershell
+        run: |
+          & .\Build\Scripts\Test-NoEngineBuild.ps1 -UEPath "$env:UE_ROOT" -Target ProjectSandboxEditor -ProjectFile "$PWD\ProjectSandbox\ProjectSandbox.uproject" -LogDir "$env:SPIKE_LOGS" -Label 'Gate-ProjectSandboxEditor-patched'
+          exit $LASTEXITCODE
+
       - name: ProjectSandboxEditor (Target.cs with the UE_6_0_OR_LATER arm)
         id: sandbox-patched
-        if: steps.patch.outcome == 'success'
+        if: ${{ !cancelled() && steps.sandbox-patched-gate.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 75
         shell: powershell
         run: |
           $ubtArgs = @("ProjectSandboxEditor", "Win64", "Development", "-Project=$PWD\ProjectSandbox\ProjectSandbox.uproject", "-WaitMutex", "-NoHotReload")
-          if ('${{ matrix.source-build }}' -eq 'true') { $ubtArgs += "-NoEngineChanges" }
           & "$env:UE_ROOT\Engine\Build\BatchFiles\Build.bat" $ubtArgs | Tee-Object -FilePath (Join-Path $env:SPIKE_LOGS 'ProjectSandboxEditor-patched.log')
           exit $LASTEXITCODE
 
@@ -158,7 +200,9 @@ jobs:
         shell: powershell
         run: git checkout -- ProjectSandbox/Source
 
-      # The steps below are those of open3dbroadcast-ue-build-test.yml, with the same flags.
+      # The steps below are those of open3dbroadcast-ue-build-test.yml, with the same flags. On a source
+      # engine, BuildPlugin keeps only the plugin's outputs, so it needs no engine link once the
+      # Setup-UE gate passed; the add-on build checks its own host project first (-GateEngineBuild).
       - name: BuildPlugin Open3DBroadcast (unity, PCH, warnings as errors)
         id: plugin
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -202,7 +246,10 @@ jobs:
             -TestFilter "Open3DBroadcast" `
             -MinTestsKey "plugin"
 
-      - name: Build the WebRTC add-on against the package (strict, warnings as errors)
+      # On the source engine the add-on is built without -StrictIncludes: -NoPCH -NoSharedPCH
+      # -DisableUnity are target-wide, so for a project build they would also apply to every engine
+      # module and need an engine rebuild (the gate would refuse it, and the add-on would not build).
+      - name: Build the WebRTC add-on against the package (warnings as errors; strict on installed engines)
         id: addon
         if: ${{ !cancelled() && steps.pkg.outputs.ok == 'true' }}
         continue-on-error: true
@@ -214,8 +261,9 @@ jobs:
             -HostPluginPackageDir (Join-Path $env:RUNNER_TEMP 'PluginPackage') `
             -HostProjectDir (Join-Path $env:RUNNER_TEMP 'AddOnHost') `
             -OutDir (Join-Path $env:RUNNER_TEMP 'AddOnPackage\Open3DBroadcastWebRTC') `
-            -StrictIncludes `
-            -FailOnWarnings
+            -StrictIncludes:($env:SOURCE_BUILD -ne 'true') `
+            -FailOnWarnings `
+            -GateEngineBuild:($env:SOURCE_BUILD -eq 'true')
 
       # -FailOnWarnings stops the script before it stages the add-on, but the host project is built;
       # its tests run there (the 5.8 spike lost the add-on's tests this way).
@@ -244,9 +292,22 @@ jobs:
             -TestFilter "Open3DBroadcast" `
             -MinTestsKey "plugin-with-webrtc"
 
+      # BuildPlugin -StrictIncludes passes -NoPCH -NoSharedPCH -DisableUnity to UBT. On a source engine
+      # they may make engine links outdated, which BuildPlugin would run as prerequisites of the
+      # plugin's; the gate checks UnrealEditor with the same flags first.
+      - name: Engine gate for the strict BuildPlugin
+        id: strict-gate
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && env.SOURCE_BUILD == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 30
+        shell: powershell
+        run: |
+          & .\Build\Scripts\Test-NoEngineBuild.ps1 -UEPath "$env:UE_ROOT" -Target UnrealEditor -LogDir "$env:SPIKE_LOGS" -Label 'Gate-StrictBuildPlugin' -ExtraArgs @('-NoPCH', '-NoSharedPCH', '-DisableUnity')
+          exit $LASTEXITCODE
+
       - name: BuildPlugin Open3DBroadcast (strict, non-unity, no PCH, warnings as errors)
         id: strict
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && (env.SOURCE_BUILD != 'true' || steps.strict-gate.outcome == 'success') }}
         continue-on-error: true
         timeout-minutes: 90
         shell: powershell
@@ -268,7 +329,7 @@ jobs:
         shell: powershell
         run: |
           $since = [datetime]::Parse($env:SPIKE_START)
-          foreach ($name in @('PluginPackage-BuildPlugin.log', 'PluginPackageStrict-BuildPlugin.log', 'AddOnHost-UBT.log')) {
+          foreach ($name in @('PluginPackage-BuildPlugin.log', 'PluginPackageStrict-BuildPlugin.log', 'AddOnHost-UBT.log', 'AddOnHost-EngineGate.log', 'AddOnHost-EngineGate-OutdatedLinks.json')) {
             $p = Join-Path $env:RUNNER_TEMP $name
             if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination $env:SPIKE_LOGS }
           }
@@ -285,6 +346,19 @@ jobs:
               }
             }
           }
+          # Setup-UE.ps1 and the gate steps write their probe logs and action lists into SPIKE_LOGS directly.
+          $after = @("## UE ${{ matrix.ue-version }}: engine bookkeeping after the leg", "")
+          foreach ($name in 'UnrealEditor.modules', 'UnrealEditor.version', 'UnrealEditor.target') {
+            $f = Join-Path $env:UE_ROOT "Engine\Binaries\Win64\$name"
+            if (Test-Path -LiteralPath $f) {
+              # .modules and .version carry BuildId at the top, the .target receipt under Version.
+              $j = Get-Content -LiteralPath $f -Raw | ConvertFrom-Json
+              $buildId = if ($j.BuildId) { $j.BuildId } else { $j.Version.BuildId }
+              $after += "- After the leg, ${name}: written $((Get-Item -LiteralPath $f).LastWriteTime.ToString('s')), BuildId $buildId"
+            }
+          }
+          $after += ""
+          $after | Out-File -FilePath (Join-Path $env:SPIKE_LOGS 'engine-after.md') -Encoding utf8
           Get-ChildItem -LiteralPath $env:SPIKE_LOGS | ForEach-Object { Write-Host "$($_.Name) ($([math]::Round($_.Length / 1KB)) KB)" }
 
       - name: Summary
@@ -293,24 +367,34 @@ jobs:
         shell: powershell
         env:
           O_SETUP: ${{ steps.setup.outcome }}
+          O_SANDBOX_GATE: ${{ steps.sandbox-gate.outcome }}
+          O_SANDBOX_PATCHED_GATE: ${{ steps.sandbox-patched-gate.outcome }}
           O_SANDBOX: ${{ steps.sandbox.outcome }}
           O_SANDBOX_PATCHED: ${{ steps.sandbox-patched.outcome }}
           O_PLUGIN: ${{ steps.plugin.outcome }}
           O_ADDON: ${{ steps.addon.outcome }}
           O_STRICT: ${{ steps.strict.outcome }}
+          O_STRICT_GATE: ${{ steps.strict-gate.outcome }}
         run: |
           $L = $env:SPIKE_LOGS
           # Windows PowerShell drops an empty argument, which would shift the --log triples.
-          foreach ($n in 'O_SETUP', 'O_SANDBOX', 'O_SANDBOX_PATCHED', 'O_PLUGIN', 'O_ADDON', 'O_STRICT') {
+          foreach ($n in 'O_SETUP', 'O_SANDBOX_GATE', 'O_SANDBOX_PATCHED_GATE', 'O_SANDBOX', 'O_SANDBOX_PATCHED', 'O_PLUGIN', 'O_ADDON', 'O_STRICT', 'O_STRICT_GATE') {
             if (-not [Environment]::GetEnvironmentVariable($n)) { Set-Item -Path "env:$n" -Value 'not run' }
           }
           $summaryArgs = @(
             '--title', 'UE ${{ matrix.ue-version }}: builds and tests',
-            '--log', 'Setup-UE engine probe', $env:O_SETUP, (Join-Path $L 'EngineProbe-UBT.log'),
+            '--probe', 'Engine probe: what building UnrealEditor would change (not a gate)', $env:O_SETUP, (Join-Path $L 'EngineProbe-All.log'), (Join-Path $L 'EngineProbe-All-OutdatedActions.json'),
+            '--probe', 'Engine gate: UnrealEditor links no engine binary', $env:O_SETUP, (Join-Path $L 'EngineProbe-Link.log'), (Join-Path $L 'EngineProbe-Link-OutdatedLinks.json'),
+            '--probe', 'Engine gate: ProjectSandboxEditor, Target.cs as committed', $env:O_SANDBOX_GATE, (Join-Path $L 'Gate-ProjectSandboxEditor-committed.log'), (Join-Path $L 'Gate-ProjectSandboxEditor-committed-OutdatedLinks.json'),
+            '--probe', 'Engine gate: ProjectSandboxEditor, UE_6_0_OR_LATER arm', $env:O_SANDBOX_PATCHED_GATE, (Join-Path $L 'Gate-ProjectSandboxEditor-patched.log'), (Join-Path $L 'Gate-ProjectSandboxEditor-patched-OutdatedLinks.json'),
+            '--probe', 'Engine gate: strict BuildPlugin flags on UnrealEditor', $env:O_STRICT_GATE, (Join-Path $L 'Gate-StrictBuildPlugin.log'), (Join-Path $L 'Gate-StrictBuildPlugin-OutdatedLinks.json'),
+            '--probe', 'Engine gate: WebRTC add-on host project', $env:O_ADDON, (Join-Path $L 'AddOnHost-EngineGate.log'), (Join-Path $L 'AddOnHost-EngineGate-OutdatedLinks.json'),
+            '--log', 'Engine gate for the committed Target.cs (rules and build environment)', $env:O_SANDBOX_GATE, (Join-Path $L 'Gate-ProjectSandboxEditor-committed.log'),
+            '--log', 'Engine gate for the UE_6_0_OR_LATER arm (rules and build environment)', $env:O_SANDBOX_PATCHED_GATE, (Join-Path $L 'Gate-ProjectSandboxEditor-patched.log'),
             '--log', 'ProjectSandboxEditor, Target.cs as committed', $env:O_SANDBOX, (Join-Path $L 'ProjectSandboxEditor-committed.log'),
             '--log', 'ProjectSandboxEditor, UE_6_0_OR_LATER arm', $env:O_SANDBOX_PATCHED, (Join-Path $L 'ProjectSandboxEditor-patched.log'),
             '--log', 'BuildPlugin Open3DBroadcast -FailOnWarnings', $env:O_PLUGIN, (Join-Path $L 'PluginPackage-BuildPlugin.log'),
-            '--log', 'WebRTC add-on -StrictIncludes -FailOnWarnings', $env:O_ADDON, (Join-Path $L 'AddOnHost-UBT.log'),
+            '--log', 'WebRTC add-on -FailOnWarnings (-StrictIncludes on installed engines)', $env:O_ADDON, (Join-Path $L 'AddOnHost-UBT.log'),
             '--log', 'BuildPlugin Open3DBroadcast -StrictIncludes -FailOnWarnings', $env:O_STRICT, (Join-Path $L 'PluginPackageStrict-BuildPlugin.log'),
             '--tests', 'Automation tests, Open3DBroadcast alone', "$PWD\Artifacts\AutomationTests\Open3DBroadcast\index.json", 'plugin',
             '--tests', 'Automation tests, with the WebRTC add-on', "$PWD\Artifacts\AutomationTestsWithAddOn\Open3DBroadcast\index.json", 'plugin-with-webrtc',
@@ -321,7 +405,9 @@ jobs:
           $pyArgs = @('-3')
           if (-not $py) { $py = Get-Command python -ErrorAction SilentlyContinue; $pyArgs = @() }
           $engineInfo = Join-Path $L 'engine-info.md'
-          if (Test-Path -LiteralPath $engineInfo) { Get-Content -LiteralPath $engineInfo | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          foreach ($md in $engineInfo, (Join-Path $L 'engine-after.md')) {
+            if (Test-Path -LiteralPath $md) { Get-Content -LiteralPath $md | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          }
           if ($py) {
             & $py.Source @pyArgs .\Build\Scripts\summarize-ue-logs.py @summaryArgs
           }
@@ -350,11 +436,12 @@ jobs:
         shell: powershell
         env:
           OUTCOMES: >-
-            setup=${{ steps.setup.outcome }} sandbox=${{ steps.sandbox.outcome }}
-            patch=${{ steps.patch.outcome }} sandbox-patched=${{ steps.sandbox-patched.outcome }}
+            setup=${{ steps.setup.outcome }} sandbox-gate=${{ steps.sandbox-gate.outcome }} sandbox=${{ steps.sandbox.outcome }}
+            patch=${{ steps.patch.outcome }} sandbox-patched-gate=${{ steps.sandbox-patched-gate.outcome }}
+            sandbox-patched=${{ steps.sandbox-patched.outcome }}
             plugin=${{ steps.plugin.outcome }} tests=${{ steps.tests.outcome }}
             addon=${{ steps.addon.outcome }} addon-tests=${{ steps.addon-tests.outcome }}
-            strict=${{ steps.strict.outcome }}
+            strict-gate=${{ steps.strict-gate.outcome }} strict=${{ steps.strict.outcome }}
         run: |
           Write-Host $env:OUTCOMES
           if ($env:OUTCOMES -match '=failure') { Write-Host "::error::At least one spike step failed; see the job summary."; exit 1 }
