@@ -131,6 +131,16 @@ namespace MoQHelpers
 	
 	/** Maximum length for track names */
 	constexpr int32 kMaxTrackNameLength = 128;
+
+	/** moq-ffi refuses a namespace with more fields ('/'-separated parts) than this (moq_ffi.h, moq_announce_namespace). */
+	constexpr int32 kMaxNamespaceFields = 32;
+
+	/** moq-ffi refuses a connect URL path longer than this many bytes (moq_ffi.h, moq_connect). */
+	constexpr int32 kMaxConnectPathBytes = 1024;
+
+	// moq-ffi also refuses a namespace plus track name over 4096 bytes. The limits above keep
+	// every name under it: a TCHAR is at most 3 bytes of UTF-8.
+	static_assert((kMaxNamespaceLength + kMaxTrackNameLength) * 3 <= 4096, "A namespace and track name must fit moq-ffi's 4096-byte limit");
 	
 	// ─────────────────────────────────────────────────────────────────────────
 	// Helper Functions
@@ -142,7 +152,8 @@ namespace MoQHelpers
 	/**
 	 * Sanitize a string for use as a track namespace or name component.
 	 * Removes non-alphanumeric characters except underscore and dash.
-	 * Optionally allows forward slashes for namespace paths.
+	 * Optionally allows forward slashes for namespace paths; empty fields (a leading or trailing
+	 * '/', "a//b") are then removed, because moq-ffi refuses a namespace that has one.
 	 * 
 	 * @param Value Input string
 	 * @param bAllowSlash Whether to allow '/' characters
@@ -196,6 +207,13 @@ namespace MoQHelpers
 	 */
 	FString ResolveRelayUrl(const FO3DTransportConfig& Config);
 	
+	/**
+	 * False, with OutError naming the option, when Namespace has more than kMaxNamespaceFields
+	 * fields. TrackLabel ("mocap", "audio", "control") says which track's namespace it is: the
+	 * audio and control namespaces can have one field more than the one the user set.
+	 */
+	bool ValidateNamespaceFields(const FString& Namespace, const TCHAR* TrackLabel, FString& OutError);
+
 	/** The trimmed relay_token secret from Config.Secrets, or empty when it is not set. */
 	FString ResolveRelayToken(const FO3DTransportConfig& Config);
 
@@ -203,8 +221,11 @@ namespace MoQHelpers
 	 * The URL moq_connect receives: RelayUrl, with Token appended as its path when Token is set
 	 * (Cloudflare's draft-18 relays read the relay connection token from the URL path). With a
 	 * token, RelayUrl must be the relay address only (scheme, host, port, at most a trailing '/')
-	 * and Token one path segment (no '/', backslash, '?', '#', whitespace or control characters);
-	 * otherwise returns false and sets OutError, which names neither.
+	 * and Token one path segment. Either way the resulting path must be one moq_connect accepts
+	 * (moq_ffi.h): at most kMaxConnectPathBytes bytes, no empty segment, no '%', and only
+	 * characters a URL path carries unescaped (printable ASCII without '/', backslash, '?', '#',
+	 * '%', '"', '<', '>', '^', '`', '{', '}' inside a segment). Otherwise returns false and sets
+	 * OutError, which names the option and never the token or the URL.
 	 */
 	bool BuildConnectUrl(const FString& RelayUrl, const FString& Token, FString& OutUrl, FString& OutError);
 

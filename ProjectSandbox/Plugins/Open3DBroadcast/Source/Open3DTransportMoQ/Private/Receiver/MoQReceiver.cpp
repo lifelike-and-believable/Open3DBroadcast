@@ -87,6 +87,13 @@ bool FO3DMoQReceiver::ParseOptions(const FO3DTransportConfig& Config, FString& O
 		return false;
 	}
 
+	if (!ValidateNamespaceFields(Options.MocapNamespace, TEXT("mocap"), OutError)
+		|| !ValidateNamespaceFields(Options.AudioNamespace, TEXT("audio"), OutError)
+		|| !ValidateNamespaceFields(Options.ControlNamespace, TEXT("control"), OutError))
+	{
+		return false;
+	}
+
 	Options.ConnectTimeoutSeconds = ResolveConnectTimeoutSeconds(Config);
 
 	Options.StreamId = Config.StreamId;

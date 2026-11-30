@@ -28,6 +28,14 @@ namespace MoQHelpers
 		return O3DTransportOptions::GetString(Config.AdvancedParams, Key);
 	}
 
+	/** Namespace without its empty fields: "/a//b/" gives "a/b". */
+	static FString RemoveEmptyNamespaceFields(const FString& Namespace)
+	{
+		TArray<FString> Fields;
+		Namespace.ParseIntoArray(Fields, TEXT("/"), /*InCullEmpty=*/true);
+		return FString::Join(Fields, TEXT("/"));
+	}
+
 	FString SanitizeComponent(const FString& Value, bool bAllowSlash)
 	{
 		FString Result;
@@ -56,8 +64,9 @@ namespace MoQHelpers
 		{
 			Result.LeftInline(kMaxTrackNameLength);
 		}
-		
-		return Result;
+
+		// After the cut, which can leave a trailing '/', and after the filter, which can empty a field.
+		return bAllowSlash ? RemoveEmptyNamespaceFields(Result) : Result;
 	}
 
 	static FString BuildNamespaceWithPrefix(const FO3DTransportConfig& Config, const TCHAR* Prefix)
@@ -67,6 +76,8 @@ namespace MoQHelpers
 		{
 			Namespace = GetMoQOption(Config, kKeyTrackNamespaceAlt);
 		}
+		// Before the prefix test below, so that "/mocap/x" is still the mocap namespace "mocap/x".
+		Namespace = RemoveEmptyNamespaceFields(Namespace);
 
 		if (Namespace.IsEmpty())
 		{
@@ -108,13 +119,7 @@ namespace MoQHelpers
 			}
 		}
 
-		Namespace = SanitizeComponent(Namespace, true);
-		if (Namespace.EndsWith(TEXT("/")))
-		{
-			Namespace.LeftChopInline(1);
-		}
-
-		return Namespace;
+		return SanitizeComponent(Namespace, true);
 	}
 
 	FString BuildDefaultMocapNamespace(const FO3DTransportConfig& Config)
@@ -196,6 +201,22 @@ namespace MoQHelpers
 		return Relay;
 	}
 
+	bool ValidateNamespaceFields(const FString& Namespace, const TCHAR* TrackLabel, FString& OutError)
+	{
+		int32 NumFields = 1;
+		for (const TCHAR Character : Namespace)
+		{
+			NumFields += Character == TEXT('/') ? 1 : 0;
+		}
+		if (NumFields <= kMaxNamespaceFields)
+		{
+			return true;
+		}
+		OutError = FString::Printf(TEXT("The %s track's namespace has %d '/'-separated fields and the relay accepts at most %d; shorten Track Namespace (track_namespace)"),
+			TrackLabel, NumFields, kMaxNamespaceFields);
+		return false;
+	}
+
 	FString ResolveRelayToken(const FO3DTransportConfig& Config)
 	{
 		return O3DTransportOptions::GetString(Config.Secrets, kKeyRelayToken);
@@ -217,24 +238,115 @@ namespace MoQHelpers
 		return Url.Len();
 	}
 
+	/** The path of Url: from the end of its authority to the query or fragment. Empty when it has none. */
+	static FString ExtractUrlPath(const FString& Url)
+	{
+		FString Path = Url.Mid(FindAuthorityEnd(Url));
+		int32 CutIdx = INDEX_NONE;
+		if (Path.FindChar(TEXT('?'), CutIdx))
+		{
+			Path.LeftInline(CutIdx);
+		}
+		if (Path.FindChar(TEXT('#'), CutIdx))
+		{
+			Path.LeftInline(CutIdx);
+		}
+		return Path;
+	}
+
+	/**
+	 * True when Segment can be one segment of a URL path that reaches moq_connect unchanged and is
+	 * accepted there. moq-ffi parses the URL with the url crate, which percent-encodes control
+	 * characters, space, non-ASCII and '"', '<', '>', '^', '`', '{', '}' in a path and reads a
+	 * backslash as '/'; moq_connect then refuses any path with a '%' or an empty segment.
+	 */
+	static bool IsAcceptablePathSegment(const FString& Segment)
+	{
+		if (Segment.IsEmpty())
+		{
+			return false;
+		}
+		for (const TCHAR Character : Segment)
+		{
+			if (Character < 0x21 || Character > 0x7E)
+			{
+				return false;
+			}
+			switch (Character)
+			{
+			case TEXT('/'):
+			case TEXT('\\'):
+			case TEXT('?'):
+			case TEXT('#'):
+			case TEXT('%'):
+			case TEXT('"'):
+			case TEXT('<'):
+			case TEXT('>'):
+			case TEXT('^'):
+			case TEXT('`'):
+			case TEXT('{'):
+			case TEXT('}'):
+				return false;
+			default:
+				break;
+			}
+		}
+		return true;
+	}
+
+	/** True when Path (as ExtractUrlPath gives it) is one moq_connect accepts; trailing slashes are fine. */
+	static bool IsAcceptableConnectPath(const FString& Path)
+	{
+		// Every accepted character is ASCII, so characters are bytes here.
+		if (Path.Len() > kMaxConnectPathBytes)
+		{
+			return false;
+		}
+		FString Trimmed = Path;
+		while (Trimmed.EndsWith(TEXT("/")))
+		{
+			Trimmed.LeftChopInline(1);
+		}
+		if (Trimmed.IsEmpty())
+		{
+			return true;
+		}
+		TArray<FString> Segments;
+		Trimmed.Mid(1).ParseIntoArray(Segments, TEXT("/"), /*InCullEmpty=*/false);
+		for (const FString& Segment : Segments)
+		{
+			if (!IsAcceptablePathSegment(Segment))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	bool BuildConnectUrl(const FString& RelayUrl, const FString& Token, FString& OutUrl, FString& OutError)
 	{
 		if (Token.IsEmpty())
 		{
+			// moq_connect refuses such a path every time, so retrying it would never end.
+			if (!IsAcceptableConnectPath(ExtractUrlPath(RelayUrl)))
+			{
+				OutError = FString::Printf(TEXT("Relay URL (relay_url) has a path the relay connection does not accept: an empty segment (\"//\"), a '%%', a character that would need escaping, or more than %d bytes"),
+					kMaxConnectPathBytes);
+				return false;
+			}
 			OutUrl = RelayUrl;
 			return true;
 		}
 
-		for (const TCHAR Character : Token)
+		if (!IsAcceptablePathSegment(Token) || Token == TEXT(".") || Token == TEXT(".."))
 		{
-			// The url crate moq-ffi parses with treats a backslash as '/' in an https URL.
-			const bool bControlChar = Character < 0x20 || Character == 0x7F;
-			if (Character == TEXT('/') || Character == TEXT('\\') || Character == TEXT('?') || Character == TEXT('#')
-				|| FChar::IsWhitespace(Character) || bControlChar)
-			{
-				OutError = TEXT("Relay Token must be a single URL path segment (no '/', '\\', '?', '#', spaces or control characters)");
-				return false;
-			}
+			OutError = TEXT("Relay Token (relay_token) must be a single URL path segment of printable ASCII characters, without spaces and without / \\ ? # % \" < > ^ ` { }");
+			return false;
+		}
+		if (Token.Len() + 1 > kMaxConnectPathBytes)
+		{
+			OutError = FString::Printf(TEXT("Relay Token (relay_token) is too long: with it the relay URL path would exceed %d bytes"), kMaxConnectPathBytes);
+			return false;
 		}
 
 		// Replacing or extending a path the user set could reach the wrong relay path, so a URL
@@ -264,12 +376,7 @@ namespace MoQHelpers
 		}
 
 		// A token pasted into the Relay URL is its path; a message may quote the path alone.
-		FString Path = ConnectUrl.Mid(FindAuthorityEnd(ConnectUrl));
-		int32 CutIdx = INDEX_NONE;
-		if (Path.FindChar(TEXT('?'), CutIdx) || Path.FindChar(TEXT('#'), CutIdx))
-		{
-			Path.LeftInline(CutIdx);
-		}
+		const FString Path = ExtractUrlPath(ConnectUrl);
 		if (Path.Len() > 1)
 		{
 			Out.ReplaceInline(*Path, *(FString(TEXT("/")) + O3DRedact::Marker()), ESearchCase::CaseSensitive);

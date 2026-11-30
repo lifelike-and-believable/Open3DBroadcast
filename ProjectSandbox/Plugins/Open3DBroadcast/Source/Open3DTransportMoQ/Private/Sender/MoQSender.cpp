@@ -111,6 +111,13 @@ bool FO3DMoQSender::ParseOptions(const FO3DTransportConfig& Config, FString& Out
 		return false;
 	}
 
+	if (!ValidateNamespaceFields(Options.MocapNamespace, TEXT("mocap"), OutError)
+		|| !ValidateNamespaceFields(Options.AudioNamespace, TEXT("audio"), OutError)
+		|| !ValidateNamespaceFields(Options.ControlNamespace, TEXT("control"), OutError))
+	{
+		return false;
+	}
+
 	Options.DeliveryMode = ResolveDeliveryMode(Config);
 	Options.MaxQueueBytes = ResolveQueueBytes(Config);
 	Options.ConnectTimeoutSeconds = ResolveConnectTimeoutSeconds(Config);
