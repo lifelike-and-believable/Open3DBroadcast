@@ -98,7 +98,7 @@ The rest of this file is about building the plugin from the [Open3DBroadcast rep
 
 Everything the plugin compiles or links is under `Source/`, so `RunUAT BuildPlugin` and the Fab source package need nothing else. `Config/FilterPlugin.ini` only adds the documentation and licence files at the plugin root to the package.
 
-- **Open3DStreamCore** (source, `Source/ThirdParty/`): the part of the Open3DStream core (`src/o3ds` in the repository) that the plugin uses, the generated `o3ds_generated.h` and the FlatBuffers 2.0.6 runtime headers. The `Open3DStreamCore` module compiles it. It is a generated copy: see "Open3DStreamCore: the core compiled from source" below.
+- **Open3DStreamCore** (source, `Source/ThirdParty/`): the part of the Open3DStream core (`src/o3ds` in the repository) that the plugin uses, the generated `o3ds_generated.h` and the FlatBuffers 25.12.19 runtime headers. The `Open3DStreamCore` module compiles it. It is a generated copy: see "Open3DStreamCore: the core compiled from source" below.
 - **opus** (prebuilt Win64 library, `Source/ThirdParty/`): audio codec used by `Open3DShared`. Version and provenance are in `THIRD_PARTY_LICENSES.md`.
 - **nng** (prebuilt Win64 library, in `Source/Open3DTransportNNG/ThirdParty/`): messaging library for the NNG transport.
 - **moq-ffi** (DLL, in `Source/Open3DTransportMoQ/ThirdParty/`). `livekit_ffi` belongs to the WebRTC add-on and is not in this plugin.
