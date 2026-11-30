@@ -256,7 +256,8 @@ O3DS_TEST(Repeater_OversizeMessageClosesOnlyThatSender)
 	std::vector<char> message;
 	O3DS_CHECK(Receive(subscriber, message));
 	O3DS_CHECK(message == Tagged(2, 0)); // the oversize message never arrives; the other sender's does
-	O3DS_CHECK(r.relay.Stats().messagesRelayed.load() == 1);
+	// The relay counts a message after it has sent it, so the subscriber can have it first.
+	O3DS_CHECK(WaitFor([&]() { return r.relay.Stats().messagesRelayed.load() == 1; }));
 }
 
 O3DS_TEST(Repeater_StopWhileTrafficFlows)
