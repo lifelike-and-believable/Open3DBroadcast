@@ -1,0 +1,360 @@
+name: SPIKE UE 5.9 and 6.0 (temporary, not for develop)
+
+# TEMPORARY: the UE 5.9 / 6.0 compile spike (docs/roadmap/engine-version-5.9-6.0-spike.md). This
+# file exists only on the branch claude/ue-5.9-6.0-spike, which is not merged; it is the template
+# WP-V1 (engine-version-5.8-spike.md) set, run on the runner instead of by hand.
+#
+# One leg per engine, one after the other on the single self-hosted UE runner (max-parallel: 1),
+# 5.9 first. Each leg runs the steps of open3dbroadcast-ue-build-test.yml (profile full, without
+# the Fab zip) with the same scripts and flags, plus a ProjectSandboxEditor build, and keeps going
+# after a failed step so that every number is recorded. Steps are not taken from the reusable
+# workflow because it stops at the first failure and has no ProjectSandboxEditor build.
+#
+# 6.0 is a source build at C:\UE6Source\UE6. Setup-UE.ps1 refuses it unless its UnrealEditor
+# target is already built and up to date, so no step here builds the engine. Its leg builds
+# ProjectSandboxEditor twice: with the Target.cs files as committed (expected: UBT refuses V7 next
+# to an engine built with V9), then with a UE_6_0_OR_LATER arm (V9, Unreal6_0) patched in by the
+# workflow, never committed.
+#
+# Plugin source code is not changed to fix anything: the spike lists what breaks.
+
+on:
+  push:
+    branches: [ 'claude/ue-5.9-6.0-spike' ]
+    # A docs-only push (filling in the results) does not start another run.
+    paths:
+      - '.github/workflows/spike-ue-5.9-6.0.yml'
+      - 'Build/**'
+      - 'ProjectSandbox/**'
+      - '!**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One spike run at a time; a newer push waits instead of killing a running UE build.
+concurrency:
+  group: spike-ue-5.9-6.0
+  cancel-in-progress: false
+
+jobs:
+  spike:
+    name: spike (UE ${{ matrix.ue-version }})
+    runs-on: [ self-hosted, ue5, windows ]
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - ue-version: '5.9'
+            source-build: false
+            patch-target: false
+          - ue-version: '6.0'
+            source-build: true
+            patch-target: true
+    env:
+      # The same mapping as open3dbroadcast-plugin-test.yml and open3dbroadcast-ue-build-test.yml.
+      UE_ROOT: ${{ matrix.ue-version == '6.0' && 'C:\UE6Source\UE6' || format('C:\Program Files\Epic Games\UE_{0}', matrix.ue-version) }}
+      PLUGIN_UPLUGIN: 'ProjectSandbox\Plugins\Open3DBroadcast\Open3DBroadcast.uplugin'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          lfs: true
+          submodules: false
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3.0.0
+
+      - name: Prepare the log folder
+        shell: powershell
+        run: |
+          $logs = Join-Path $env:RUNNER_TEMP 'SpikeLogs'
+          New-Item -ItemType Directory -Force -Path $logs | Out-Null
+          "SPIKE_LOGS=$logs" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "SPIKE_START=$((Get-Date).ToString('o'))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Engine info
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $info = @("## UE ${{ matrix.ue-version }}: engine", "", "- Root: ``$env:UE_ROOT``")
+          $buildVersion = Join-Path $env:UE_ROOT 'Engine\Build\Build.version'
+          if (Test-Path -LiteralPath $buildVersion) {
+            $v = Get-Content -LiteralPath $buildVersion -Raw | ConvertFrom-Json
+            $info += "- Build.version: $($v.MajorVersion).$($v.MinorVersion).$($v.PatchVersion), changelist $($v.Changelist), compatible $($v.CompatibleChangelist), branch $($v.BranchName)"
+          } else {
+            $info += "- Build.version: missing"
+          }
+          $installed = Test-Path -LiteralPath (Join-Path $env:UE_ROOT 'Engine\Build\InstalledBuild.txt')
+          $info += "- Installed build: $installed"
+          if (Test-Path -LiteralPath (Join-Path $env:UE_ROOT '.git')) {
+            # The runner's shell stops on stderr output, so git's errors must not end the step.
+            try { $head = & git -C "$env:UE_ROOT" -c 'safe.directory=*' log -1 --format='%H %cI %s' } catch { $head = "unknown ($_)" }
+            $info += "- Engine git HEAD: $head"
+          }
+          $info += "- Free space on the runner's drives (GB): " + ((Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Name): $([math]::Round($_.Free / 1GB))" }) -join ', ')
+          $info += ""
+          $info | Tee-Object -FilePath (Join-Path $env:SPIKE_LOGS 'engine-info.md')
+
+      - name: Setup UE
+        id: setup
+        continue-on-error: true
+        timeout-minutes: 45
+        shell: powershell
+        run: |
+          & .\Build\Scripts\Setup-UE.ps1 -UEPath "$env:UE_ROOT" -EngineVersion "${{ matrix.ue-version }}" -LogDir "$env:SPIKE_LOGS"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: ProjectSandboxEditor (Target.cs as committed)
+        id: sandbox
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 75
+        shell: powershell
+        run: |
+          $ubtArgs = @("ProjectSandboxEditor", "Win64", "Development", "-Project=$PWD\ProjectSandbox\ProjectSandbox.uproject", "-WaitMutex", "-NoHotReload")
+          # A source engine must not be rebuilt by a project build (Setup-UE.ps1 checked it is up to date).
+          if ('${{ matrix.source-build }}' -eq 'true') { $ubtArgs += "-NoEngineChanges" }
+          & "$env:UE_ROOT\Engine\Build\BatchFiles\Build.bat" $ubtArgs | Tee-Object -FilePath (Join-Path $env:SPIKE_LOGS 'ProjectSandboxEditor-committed.log')
+          exit $LASTEXITCODE
+
+      - name: Patch Target.cs with a UE_6_0_OR_LATER arm (not committed)
+        id: patch
+        if: matrix.patch-target && steps.setup.outcome == 'success'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $arm = "#if UE_6_0_OR_LATER`$1`n`t`tDefaultBuildSettings = BuildSettingsVersion.V9;`$1`n`t`tIncludeOrderVersion = EngineIncludeOrderVersion.Unreal6_0;`$1`n#elif UE_5_8_OR_LATER`$1"
+          $patched = 0
+          foreach ($f in Get-ChildItem -LiteralPath 'ProjectSandbox\Source' -Filter '*.Target.cs' -File) {
+            $text = [IO.File]::ReadAllText($f.FullName)
+            $new = [regex]::Replace($text, '(?m)^#if UE_5_8_OR_LATER(\r?)$', $arm)
+            if ($new -ne $text) {
+              [IO.File]::WriteAllText($f.FullName, $new)
+              $patched++
+            }
+          }
+          if ($patched -ne 2) { throw "Expected to patch 2 Target.cs files, patched $patched." }
+          git diff -- ProjectSandbox/Source | Tee-Object -FilePath (Join-Path $env:SPIKE_LOGS 'Target.cs-patch.diff')
+
+      - name: ProjectSandboxEditor (Target.cs with the UE_6_0_OR_LATER arm)
+        id: sandbox-patched
+        if: steps.patch.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 75
+        shell: powershell
+        run: |
+          $ubtArgs = @("ProjectSandboxEditor", "Win64", "Development", "-Project=$PWD\ProjectSandbox\ProjectSandbox.uproject", "-WaitMutex", "-NoHotReload")
+          if ('${{ matrix.source-build }}' -eq 'true') { $ubtArgs += "-NoEngineChanges" }
+          & "$env:UE_ROOT\Engine\Build\BatchFiles\Build.bat" $ubtArgs | Tee-Object -FilePath (Join-Path $env:SPIKE_LOGS 'ProjectSandboxEditor-patched.log')
+          exit $LASTEXITCODE
+
+      - name: Restore Target.cs
+        if: always() && steps.patch.outcome != 'skipped'
+        shell: powershell
+        run: git checkout -- ProjectSandbox/Source
+
+      # The steps below are those of open3dbroadcast-ue-build-test.yml, with the same flags.
+      - name: BuildPlugin Open3DBroadcast (unity, PCH, warnings as errors)
+        id: plugin
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 75
+        shell: powershell
+        run: |
+          & .\Build\Scripts\Build-Plugin.ps1 `
+            -UEPath "$env:UE_ROOT" `
+            -PluginUPluginPath "$env:PLUGIN_UPLUGIN" `
+            -OutDir (Join-Path $env:RUNNER_TEMP 'PluginPackage') `
+            -TargetPlatforms @("Win64") `
+            -Configuration "Development" `
+            -FailOnWarnings
+
+      # -FailOnWarnings fails the step after BuildPlugin wrote the package; the tests still run on it.
+      - name: Is there a package?
+        id: pkg
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        shell: powershell
+        run: |
+          $bin = Join-Path $env:RUNNER_TEMP 'PluginPackage\Binaries\Win64'
+          $ok = (Test-Path -LiteralPath $bin) -and @(Get-ChildItem -LiteralPath $bin -Filter *.dll).Count -gt 0
+          Write-Host "Package binaries: $ok"
+          "ok=$($ok.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Automation tests (Open3DBroadcast alone)
+        id: tests
+        if: ${{ !cancelled() && steps.pkg.outputs.ok == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 30
+        shell: powershell
+        env:
+          O3DB_NETWORK_TESTS: '0'
+        run: |
+          & .\Build\Scripts\Run-AutomationTests.ps1 `
+            -UEPath "$env:UE_ROOT" `
+            -PluginPackageDir (Join-Path $env:RUNNER_TEMP 'PluginPackage') `
+            -HostProjectDir (Join-Path $env:RUNNER_TEMP 'TestHost') `
+            -ResultsDir "$PWD\Artifacts\AutomationTests" `
+            -TestFilter "Open3DBroadcast" `
+            -MinTestsKey "plugin"
+
+      - name: Build the WebRTC add-on against the package (strict, warnings as errors)
+        id: addon
+        if: ${{ !cancelled() && steps.pkg.outputs.ok == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 75
+        shell: powershell
+        run: |
+          & .\Build\Scripts\Build-WebRTCAddOn.ps1 `
+            -UEPath "$env:UE_ROOT" `
+            -HostPluginPackageDir (Join-Path $env:RUNNER_TEMP 'PluginPackage') `
+            -HostProjectDir (Join-Path $env:RUNNER_TEMP 'AddOnHost') `
+            -OutDir (Join-Path $env:RUNNER_TEMP 'AddOnPackage\Open3DBroadcastWebRTC') `
+            -StrictIncludes `
+            -FailOnWarnings
+
+      # -FailOnWarnings stops the script before it stages the add-on, but the host project is built;
+      # its tests run there (the 5.8 spike lost the add-on's tests this way).
+      - name: Is the add-on built?
+        id: addon-bin
+        if: ${{ !cancelled() && steps.addon.outcome != 'skipped' }}
+        shell: powershell
+        run: |
+          $ok = Test-Path -LiteralPath (Join-Path $env:RUNNER_TEMP 'AddOnHost\Plugins\Open3DBroadcastWebRTC\Binaries\Win64\UnrealEditor-Open3DTransportWebRTC.dll')
+          Write-Host "Add-on binaries: $ok"
+          "ok=$($ok.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Automation tests (with the WebRTC add-on)
+        id: addon-tests
+        if: ${{ !cancelled() && steps.addon-bin.outputs.ok == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 30
+        shell: powershell
+        env:
+          O3DB_NETWORK_TESTS: '0'
+        run: |
+          & .\Build\Scripts\Run-AutomationTests.ps1 `
+            -UEPath "$env:UE_ROOT" `
+            -ProjectFile (Join-Path $env:RUNNER_TEMP 'AddOnHost\O3DWebRTCHost.uproject') `
+            -ResultsDir "$PWD\Artifacts\AutomationTestsWithAddOn" `
+            -TestFilter "Open3DBroadcast" `
+            -MinTestsKey "plugin-with-webrtc"
+
+      - name: BuildPlugin Open3DBroadcast (strict, non-unity, no PCH, warnings as errors)
+        id: strict
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 90
+        shell: powershell
+        run: |
+          & .\Build\Scripts\Build-Plugin.ps1 `
+            -UEPath "$env:UE_ROOT" `
+            -PluginUPluginPath "$env:PLUGIN_UPLUGIN" `
+            -OutDir (Join-Path $env:RUNNER_TEMP 'PluginPackageStrict') `
+            -TargetPlatforms @("Win64") `
+            -Configuration "Development" `
+            -StrictIncludes `
+            -FailOnWarnings
+
+      # The full UBT and UAT logs: UAT writes one per UBT run under its log folder, UBT its Log.txt
+      # (installed engines under the user profile, source engines under Engine\Programs).
+      - name: Collect logs
+        if: always()
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $since = [datetime]::Parse($env:SPIKE_START)
+          foreach ($name in @('PluginPackage-BuildPlugin.log', 'PluginPackageStrict-BuildPlugin.log', 'AddOnHost-UBT.log')) {
+            $p = Join-Path $env:RUNNER_TEMP $name
+            if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination $env:SPIKE_LOGS }
+          }
+          $sources = @{
+            'UAT' = @((Join-Path $env:APPDATA 'Unreal Engine\AutomationTool\Logs'), (Join-Path $env:UE_ROOT 'Engine\Programs\AutomationTool\Saved\Logs'))
+            'UBT' = @((Join-Path $env:LOCALAPPDATA 'UnrealBuildTool'), (Join-Path $env:UE_ROOT 'Engine\Programs\UnrealBuildTool'))
+          }
+          foreach ($kind in $sources.Keys) {
+            foreach ($root in $sources[$kind]) {
+              if (!(Test-Path -LiteralPath $root)) { continue }
+              foreach ($f in Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.txt', '.log' -and $_.LastWriteTime -ge $since }) {
+                $rel = $f.FullName.Substring($root.Length).TrimStart('\') -replace '[\\/:]', '_'
+                Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $env:SPIKE_LOGS "$kind-$rel") -ErrorAction SilentlyContinue
+              }
+            }
+          }
+          Get-ChildItem -LiteralPath $env:SPIKE_LOGS | ForEach-Object { Write-Host "$($_.Name) ($([math]::Round($_.Length / 1KB)) KB)" }
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        shell: powershell
+        env:
+          O_SETUP: ${{ steps.setup.outcome }}
+          O_SANDBOX: ${{ steps.sandbox.outcome }}
+          O_SANDBOX_PATCHED: ${{ steps.sandbox-patched.outcome }}
+          O_PLUGIN: ${{ steps.plugin.outcome }}
+          O_ADDON: ${{ steps.addon.outcome }}
+          O_STRICT: ${{ steps.strict.outcome }}
+        run: |
+          $L = $env:SPIKE_LOGS
+          # Windows PowerShell drops an empty argument, which would shift the --log triples.
+          foreach ($n in 'O_SETUP', 'O_SANDBOX', 'O_SANDBOX_PATCHED', 'O_PLUGIN', 'O_ADDON', 'O_STRICT') {
+            if (-not [Environment]::GetEnvironmentVariable($n)) { Set-Item -Path "env:$n" -Value 'not run' }
+          }
+          $summaryArgs = @(
+            '--title', 'UE ${{ matrix.ue-version }}: builds and tests',
+            '--log', 'Setup-UE engine probe', $env:O_SETUP, (Join-Path $L 'EngineProbe-UBT.log'),
+            '--log', 'ProjectSandboxEditor, Target.cs as committed', $env:O_SANDBOX, (Join-Path $L 'ProjectSandboxEditor-committed.log'),
+            '--log', 'ProjectSandboxEditor, UE_6_0_OR_LATER arm', $env:O_SANDBOX_PATCHED, (Join-Path $L 'ProjectSandboxEditor-patched.log'),
+            '--log', 'BuildPlugin Open3DBroadcast -FailOnWarnings', $env:O_PLUGIN, (Join-Path $L 'PluginPackage-BuildPlugin.log'),
+            '--log', 'WebRTC add-on -StrictIncludes -FailOnWarnings', $env:O_ADDON, (Join-Path $L 'AddOnHost-UBT.log'),
+            '--log', 'BuildPlugin Open3DBroadcast -StrictIncludes -FailOnWarnings', $env:O_STRICT, (Join-Path $L 'PluginPackageStrict-BuildPlugin.log'),
+            '--tests', 'Automation tests, Open3DBroadcast alone', "$PWD\Artifacts\AutomationTests\Open3DBroadcast\index.json", 'plugin',
+            '--tests', 'Automation tests, with the WebRTC add-on', "$PWD\Artifacts\AutomationTestsWithAddOn\Open3DBroadcast\index.json", 'plugin-with-webrtc',
+            '--out', (Join-Path $L 'summary.md')
+          )
+          # Python is not set up by this workflow; use the launcher or python on PATH if the runner has one.
+          $py = Get-Command py -ErrorAction SilentlyContinue
+          $pyArgs = @('-3')
+          if (-not $py) { $py = Get-Command python -ErrorAction SilentlyContinue; $pyArgs = @() }
+          $engineInfo = Join-Path $L 'engine-info.md'
+          if (Test-Path -LiteralPath $engineInfo) { Get-Content -LiteralPath $engineInfo | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          if ($py) {
+            & $py.Source @pyArgs .\Build\Scripts\summarize-ue-logs.py @summaryArgs
+          }
+          if ($py -and $LASTEXITCODE -eq 0) {
+            Get-Content -LiteralPath (Join-Path $L 'summary.md') | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } else {
+            "No Python on the runner, or the summary failed: run Build/Scripts/summarize-ue-logs.py on the uploaded logs." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
+
+      - name: Upload logs and reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: spike-UE${{ matrix.ue-version }}-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/SpikeLogs
+            Artifacts/AutomationTests
+            Artifacts/AutomationTestsWithAddOn
+          if-no-files-found: warn
+          retention-days: 30
+
+      # The steps above continue on error so that every number is recorded; the leg is red if any failed.
+      - name: Leg result
+        if: always()
+        shell: powershell
+        env:
+          OUTCOMES: >-
+            setup=${{ steps.setup.outcome }} sandbox=${{ steps.sandbox.outcome }}
+            patch=${{ steps.patch.outcome }} sandbox-patched=${{ steps.sandbox-patched.outcome }}
+            plugin=${{ steps.plugin.outcome }} tests=${{ steps.tests.outcome }}
+            addon=${{ steps.addon.outcome }} addon-tests=${{ steps.addon-tests.outcome }}
+            strict=${{ steps.strict.outcome }}
+        run: |
+          Write-Host $env:OUTCOMES
+          if ($env:OUTCOMES -match '=failure') { Write-Host "::error::At least one spike step failed; see the job summary."; exit 1 }
