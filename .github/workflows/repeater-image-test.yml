@@ -32,7 +32,7 @@ jobs:
       IMAGE: o3ds-repeater-test:${{ github.sha }}
     steps:
       # Only the submodules the image builds, as core-tests.yml does.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check out the image's submodules
         run: git submodule update --init thirdparty/nng thirdparty/flatbuffers thirdparty/crccpp
 
@@ -85,7 +85,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Post success comment
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           NEEDS: ${{ toJSON(needs) }}
         with:

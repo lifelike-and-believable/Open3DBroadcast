@@ -20,7 +20,7 @@ jobs:
       uses: dhkatz/get-version-action@9166b8a614609209809cdef096d62b39287139cb # v3.0.0
 
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         submodules: 'recursive'
 
@@ -74,7 +74,7 @@ jobs:
       run: cp o3ds.tgz "o3ds_${{ steps.get_version.outputs.version-without-v }}.tgz"
 
     - name: Create Release
-      uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+      uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
       with:
         tag_name: ${{ steps.get_version.outputs.version }}-linux
         name: Release ${{ steps.get_version.outputs.version }}-linux
