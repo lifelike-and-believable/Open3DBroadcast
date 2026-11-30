@@ -92,6 +92,15 @@ namespace MoQHelpers
 	constexpr double kMinConnectTimeoutSeconds = 1.0;
 	constexpr double kMaxConnectTimeoutSeconds = 120.0;
 
+	/**
+	 * A session that ends sooner than this after it connected counts as a failed connect: the
+	 * reconnect backoff keeps growing instead of starting over. A relay that refuses the relay
+	 * token accepts the connection and ends the session a fraction of a second later, which
+	 * would otherwise be retried twice a second for ever. As long as the longest backoff, so a
+	 * session has to outlast one full wait before the backoff forgets the failures before it.
+	 */
+	constexpr double kMinStableSessionSeconds = kMaxReconnectDelaySeconds;
+
 	/** Interval between error log messages to avoid spam */
 	constexpr double kErrorLogIntervalSeconds = 5.0;
 	
@@ -208,9 +217,11 @@ namespace MoQHelpers
 	/**
 	 * What a sender or receiver reports when its session ends: "The MoQ session failed" or
 	 * "... disconnected", followed by Reason (moq-ffi's redacted "Session ended: ...") when there
-	 * is one.
+	 * is one. With bEndedEarly (sooner than kMinStableSessionSeconds after connecting, after
+	 * UptimeSeconds) it says that the relay ended the session right after connecting and names
+	 * the usual cause, the Relay Token, without claiming it is the cause.
 	 */
-	FString DescribeSessionLoss(MoqConnectionState State, const FString& Reason);
+	FString DescribeSessionLoss(MoqConnectionState State, const FString& Reason, bool bEndedEarly, double UptimeSeconds);
 
 	/**
 	 * Resolve the delivery mode from config.

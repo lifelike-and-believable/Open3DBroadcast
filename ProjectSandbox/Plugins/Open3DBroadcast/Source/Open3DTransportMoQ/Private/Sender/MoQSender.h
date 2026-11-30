@@ -204,7 +204,13 @@ private:
 
 	TAtomic<MoqConnectionState> CachedState;
 	FThreadSafeBool bConnectInFlight = false;
+	/**
+	 * Failed connects in a row, for the backoff. A session that ends sooner than
+	 * MoQHelpers::kMinStableSessionSeconds after connecting counts as one; a longer one resets it.
+	 */
 	int32 ConsecutiveFailures = 0;
+	/** When the current session reported CONNECTED (NowSeconds). Game thread only. */
+	double SessionConnectedTimeSeconds = 0.0;
 	double LastConnectAttemptTimeSeconds = 0.0;
 	/** Earliest time (NowSeconds) for the next connect attempt; game thread only. */
 	double NextConnectAttemptTimeSeconds = 0.0;

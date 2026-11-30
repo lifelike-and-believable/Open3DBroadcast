@@ -181,7 +181,10 @@ bool FMoQSenderReconnectReannounceTest::RunTest(const FString& Parameters)
 		}
 		TestEqual(TEXT("No extra announces while connected"), Fake->GetAnnounceLog().Num(), 3);
 
-		// Unexpected drop reported by moq-ffi.
+		// Unexpected drop reported by moq-ffi, on a session that had been up for a while: a
+		// session that ends right after connecting counts as a failed connect and waits longer
+		// (SessionEnd.EarlyEndKeepsBackingOff).
+		Clock.Advance(16.0);
 		TestTrue(TEXT("Fake fired DISCONNECTED"), Fake->FireConnectionState(1, MOQ_STATE_DISCONNECTED));
 		MoQFakeTest::Pump();
 		TestEqual(TEXT("All three publishers released on disconnect"), Fake->GetPublishersDestroyed(), 3);
@@ -678,6 +681,8 @@ bool FMoQReceiverSessionLossDropsQueuedTest::RunTest(const FString& Parameters)
 		}
 		MoQFakeTest::Pump(); // data callbacks -> receive queue
 		const int64 DroppedBefore = Receiver.GetStats().DroppedFrames;
+		// A session that had been up for a while (see Sender.ReconnectReannounces).
+		Clock.Advance(16.0);
 		TestTrue(TEXT("Fake fired DISCONNECTED"), Fake->FireConnectionState(1, MOQ_STATE_DISCONNECTED));
 		MoQFakeTest::Pump();
 

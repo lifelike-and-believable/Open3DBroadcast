@@ -351,13 +351,15 @@ void FO3DMoQReceiver::HandleConnectTimeout(double Now)
 
 void FO3DMoQReceiver::HandleConnectionStateChanged(MoqConnectionState NewState)
 {
+	const bool bWasConnected = CachedState.Load() == MOQ_STATE_CONNECTED;
 	CachedState = NewState;
 
 	switch (NewState)
 	{
 	case MOQ_STATE_CONNECTED:
 		bConnectInFlight = false;
-		ConsecutiveFailures = 0;
+		// ConsecutiveFailures is not reset here: only a session that stays up earns that (below).
+		SessionConnectedTimeSeconds = NowSeconds();
 		UE_LOG(LogO3DMoQReceiver, Log, TEXT("Connected to MoQ relay %s"), *O3DRedact::Url(Options.RelayUrl));
 		// A new connection gets an immediate subscribe; retries after that back off (TRF-20).
 		MocapSubscribeRetry.Reset();
@@ -384,10 +386,23 @@ void FO3DMoQReceiver::HandleConnectionStateChanged(MoqConnectionState NewState)
 
 	case MOQ_STATE_FAILED:
 	case MOQ_STATE_DISCONNECTED:
+	{
 		bConnectInFlight = false;
-		if (NewState == MOQ_STATE_FAILED)
+		const double Now = NowSeconds();
+		const double UptimeSeconds = bWasConnected ? Now - SessionConnectedTimeSeconds : 0.0;
+		const bool bEndedEarly = bWasConnected && UptimeSeconds < kMinStableSessionSeconds;
+		if (bWasConnected && !bEndedEarly)
+		{
+			ConsecutiveFailures = 0;
+		}
+		if (NewState == MOQ_STATE_FAILED || bEndedEarly)
 		{
 			ConsecutiveFailures++;
+		}
+		const FString LossText = DescribeSessionLoss(NewState, Session.IsValid() ? Session->GetLastConnectError() : FString(), bEndedEarly, UptimeSeconds);
+		if (bEndedEarly)
+		{
+			UE_LOG(LogO3DMoQReceiver, Warning, TEXT("%s"), *LossText);
 		}
 		DestroySubscriber();
 		DestroyAudioSubscriber();
@@ -396,9 +411,10 @@ void FO3DMoQReceiver::HandleConnectionStateChanged(MoqConnectionState NewState)
 		DropQueued();
 		bMocapSubscribed = false;
 		bAudioSubscribed = false;
-		ScheduleReconnect(NowSeconds());
-		ReportSessionLost(DescribeSessionLoss(NewState, Session.IsValid() ? Session->GetLastConnectError() : FString()));
+		ScheduleReconnect(Now);
+		ReportSessionLost(LossText);
 		break;
+	}
 
 	default:
 		break;

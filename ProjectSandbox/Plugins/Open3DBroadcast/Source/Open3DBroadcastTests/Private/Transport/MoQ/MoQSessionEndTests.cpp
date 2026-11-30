@@ -251,4 +251,120 @@ bool FMoQSessionEndReasonTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// A relay that refuses the relay token accepts the connection and ends the session a moment
+// later. Such a session must not reset the reconnect backoff, or the transport would reconnect
+// about twice a second for as long as the token stays wrong.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoQSessionEndEarlyBackoffTest, "Open3DBroadcast.Transport.MoQ.SessionEnd.EarlyEndKeepsBackingOff", O3DB_TEST_FLAGS)
+bool FMoQSessionEndEarlyBackoffTest::RunTest(const FString& Parameters)
+{
+	using namespace MoQSessionEndTest;
+	AddExpectedError(TEXT("MoQ session state"), EAutomationExpectedMessageFlags::Contains, 3);
+	AddExpectedError(TEXT("after it connected"), EAutomationExpectedMessageFlags::Contains, 2);
+	MoQTesting::InitializeDispatcher();
+
+	const TSharedRef<FMoQFakeFfi, ESPMode::ThreadSafe> Fake = FMoQFakeFfi::Create();
+	MoQFakeTest::FManualClock Clock;
+	FLossRecorder Losses;
+	{
+		const TSharedRef<IOpen3DSender> Sender = MoQTesting::CreateSenderForTest(Fake->MakeApi(), Clock.AsFunction(), /*JitterSeed=*/13);
+		Sender->SetStateChangedCallback(Losses.MakeCallback());
+		TestTrue(TEXT("Initialize"), Sender->Initialize(MakeConfig(true)).IsOk());
+		TestTrue(TEXT("Start"), Sender->Start().IsOk());
+		MoQFakeTest::Pump();
+
+		// Clock steps are exact binary fractions so the comparisons are exact.
+		Clock.Advance(0.25);
+		TestTrue(TEXT("Session 1 ended at once"), MoQFakeTest::EndSessionOnAnotherThread(Fake, 1, MOQ_STATE_FAILED, TEXT("closed by peer: 3 (token refused)")));
+		MoQFakeTest::Pump(); // 1 failure: next attempt in [0.75, 1.0] s
+		if (TestEqual(TEXT("The loss was reported"), Losses.Reasons->Num(), 1))
+		{
+			TestTrue(TEXT("It says the relay ended the session right after connecting"), (*Losses.Reasons)[0].Contains(TEXT("after it connected")));
+			TestTrue(TEXT("It names the usual cause"), (*Losses.Reasons)[0].Contains(TEXT("Relay Token")));
+			TestTrue(TEXT("It carries the relay's reason"), (*Losses.Reasons)[0].Contains(TEXT("token refused")));
+		}
+
+		Clock.Advance(0.5);
+		Sender->Tick(0.0f);
+		TestEqual(TEXT("No retry inside the first backoff"), Fake->GetBlockingLaunches(), 1);
+		Clock.Advance(0.5);
+		Sender->Tick(0.0f);
+		TestEqual(TEXT("Retry after the first backoff"), Fake->GetBlockingLaunches(), 2);
+		MoQFakeTest::Pump(); // CONNECTED again; the failure count stays
+
+		Clock.Advance(0.25);
+		TestTrue(TEXT("Session 2 ended at once"), MoQFakeTest::EndSessionOnAnotherThread(Fake, 2, MOQ_STATE_DISCONNECTED, TEXT("closed")));
+		MoQFakeTest::Pump(); // 2 failures, a clean close counts too: next attempt in [1.5, 2.0] s
+
+		Clock.Advance(1.25);
+		Sender->Tick(0.0f);
+		TestEqual(TEXT("No retry inside the second, longer backoff"), Fake->GetBlockingLaunches(), 2);
+		Clock.Advance(0.75);
+		Sender->Tick(0.0f);
+		TestEqual(TEXT("Retry after the second backoff"), Fake->GetBlockingLaunches(), 3);
+		MoQFakeTest::Pump();
+
+		// A session that stays up clears the count: its loss waits like a first failure.
+		Clock.Advance(LongSessionSeconds);
+		TestTrue(TEXT("Session 3 ended after a long time"), MoQFakeTest::EndSessionOnAnotherThread(Fake, 3, MOQ_STATE_FAILED, TEXT("connection lost")));
+		MoQFakeTest::Pump(); // 1 failure: next attempt in [0.75, 1.0] s
+		if (TestEqual(TEXT("Three losses reported"), Losses.Reasons->Num(), 3))
+		{
+			TestFalse(TEXT("A long session's loss does not point at the token"), (*Losses.Reasons)[2].Contains(TEXT("Relay Token")));
+		}
+		Clock.Advance(0.5);
+		Sender->Tick(0.0f);
+		TestEqual(TEXT("No retry inside the backoff"), Fake->GetBlockingLaunches(), 3);
+		Clock.Advance(0.5);
+		Sender->Tick(0.0f);
+		TestEqual(TEXT("Retry after a first-failure backoff"), Fake->GetBlockingLaunches(), 4);
+		MoQFakeTest::Pump();
+
+		Sender->Stop();
+	}
+	MoQFakeTest::Pump();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoQSessionEndReceiverEarlyBackoffTest, "Open3DBroadcast.Transport.MoQ.SessionEnd.ReceiverEarlyEndKeepsBackingOff", O3DB_TEST_FLAGS)
+bool FMoQSessionEndReceiverEarlyBackoffTest::RunTest(const FString& Parameters)
+{
+	using namespace MoQSessionEndTest;
+	AddExpectedError(TEXT("MoQ session state"), EAutomationExpectedMessageFlags::Contains, 2);
+	AddExpectedError(TEXT("after it connected"), EAutomationExpectedMessageFlags::Contains, 2);
+	MoQTesting::InitializeDispatcher();
+
+	const TSharedRef<FMoQFakeFfi, ESPMode::ThreadSafe> Fake = FMoQFakeFfi::Create();
+	MoQFakeTest::FManualClock Clock;
+	{
+		const TSharedRef<IOpen3DReceiver> Receiver = MoQTesting::CreateReceiverForTest(Fake->MakeApi(), Clock.AsFunction(), /*JitterSeed=*/14);
+		TestTrue(TEXT("Initialize"), Receiver->Initialize(MakeConfig(false)).IsOk());
+		Receiver->SetConsumer(MakeShared<FO3DRecordingFrameConsumer>());
+		TestTrue(TEXT("Start"), Receiver->Start().IsOk());
+		MoQFakeTest::Pump();
+
+		Clock.Advance(0.25);
+		TestTrue(TEXT("Session 1 ended at once"), MoQFakeTest::EndSessionOnAnotherThread(Fake, 1, MOQ_STATE_FAILED, TEXT("closed by peer: 3 (token refused)")));
+		MoQFakeTest::Pump(); // 1 failure: next attempt in [0.75, 1.0] s
+		Clock.Advance(1.0);
+		Receiver->Poll();
+		TestEqual(TEXT("Retry after the first backoff"), Fake->GetBlockingLaunches(), 2);
+		MoQFakeTest::Pump();
+
+		Clock.Advance(0.25);
+		TestTrue(TEXT("Session 2 ended at once"), MoQFakeTest::EndSessionOnAnotherThread(Fake, 2, MOQ_STATE_FAILED, TEXT("closed by peer: 3 (token refused)")));
+		MoQFakeTest::Pump(); // 2 failures: next attempt in [1.5, 2.0] s
+		Clock.Advance(1.25);
+		Receiver->Poll();
+		TestEqual(TEXT("No retry inside the second, longer backoff"), Fake->GetBlockingLaunches(), 2);
+		Clock.Advance(0.75);
+		Receiver->Poll();
+		TestEqual(TEXT("Retry after the second backoff"), Fake->GetBlockingLaunches(), 3);
+		MoQFakeTest::Pump();
+
+		Receiver->Stop();
+	}
+	MoQFakeTest::Pump();
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS && O3D_WITH_TRANSPORT_MOQ

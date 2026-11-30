@@ -348,13 +348,15 @@ void FO3DMoQSender::HandleConnectTimeout(double Now)
 
 void FO3DMoQSender::HandleConnectionStateChanged(MoqConnectionState NewState)
 {
+	const bool bWasConnected = CachedState.Load() == MOQ_STATE_CONNECTED;
 	CachedState = NewState;
 
 	switch (NewState)
 	{
 	case MOQ_STATE_CONNECTED:
 		bConnectInFlight = false;
-		ConsecutiveFailures = 0;
+		// ConsecutiveFailures is not reset here: only a session that stays up earns that (below).
+		SessionConnectedTimeSeconds = NowSeconds();
 		UE_LOG(LogO3DMoQSender, Log, TEXT("Connected to MoQ relay %s"), *O3DRedact::Url(Options.RelayUrl));
 		EnsurePublisher();
 		// Audio publisher is created on-demand when CreateAudioSink is called
@@ -375,19 +377,33 @@ void FO3DMoQSender::HandleConnectionStateChanged(MoqConnectionState NewState)
 
 	case MOQ_STATE_FAILED:
 	case MOQ_STATE_DISCONNECTED:
+	{
 		bConnectInFlight = false;
-		if (NewState == MOQ_STATE_FAILED)
+		const double Now = NowSeconds();
+		const double UptimeSeconds = bWasConnected ? Now - SessionConnectedTimeSeconds : 0.0;
+		const bool bEndedEarly = bWasConnected && UptimeSeconds < kMinStableSessionSeconds;
+		if (bWasConnected && !bEndedEarly)
+		{
+			ConsecutiveFailures = 0;
+		}
+		if (NewState == MOQ_STATE_FAILED || bEndedEarly)
 		{
 			ConsecutiveFailures++;
+		}
+		const FString LossText = DescribeSessionLoss(NewState, Session.IsValid() ? Session->GetLastConnectError() : FString(), bEndedEarly, UptimeSeconds);
+		if (bEndedEarly)
+		{
+			UE_LOG(LogO3DMoQSender, Warning, TEXT("%s"), *LossText);
 		}
 		// The session drops its announce cache with the connection (TRF-8), so the publishers
 		// created on reconnect announce their namespaces again.
 		DestroyPublisher();
 		DestroyAudioPublisher();
 		DestroyControlPublisher();
-		ScheduleReconnect(NowSeconds());
-		ReportSessionLost(DescribeSessionLoss(NewState, Session.IsValid() ? Session->GetLastConnectError() : FString()));
+		ScheduleReconnect(Now);
+		ReportSessionLost(LossText);
 		break;
+	}
 
 	default:
 		break;

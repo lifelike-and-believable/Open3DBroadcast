@@ -277,8 +277,14 @@ namespace MoQHelpers
 		return Out;
 	}
 
-	FString DescribeSessionLoss(MoqConnectionState State, const FString& Reason)
+	FString DescribeSessionLoss(MoqConnectionState State, const FString& Reason, bool bEndedEarly, double UptimeSeconds)
 	{
+		if (bEndedEarly)
+		{
+			const FString Why = Reason.IsEmpty() ? FString() : FString::Printf(TEXT(" (%s)"), *Reason);
+			return FString::Printf(TEXT("The relay ended the MoQ session %.1f s after it connected%s. The usual cause is a missing, wrong or expired Relay Token."),
+				UptimeSeconds, *Why);
+		}
 		const TCHAR* const What = State == MOQ_STATE_FAILED ? TEXT("The MoQ session failed") : TEXT("The MoQ session disconnected");
 		return Reason.IsEmpty() ? FString::Printf(TEXT("%s."), What) : FString::Printf(TEXT("%s: %s."), What, *Reason);
 	}
