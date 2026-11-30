@@ -258,7 +258,8 @@ public:
 				FMemory::Free(const_cast<char*>(Str));
 			}
 		};
-		Api->Version = []() -> const char* { return "moq_ffi fake (IETF Draft 07)"; };
+		// The build the module accepts (FMoQFfiSupport::IsSupportedVersion).
+		Api->Version = []() -> const char* { return "moq_ffi fake (IETF Draft 18)"; };
 		Api->LastError = [Weak]() -> const char*
 		{
 			const TSharedPtr<FMoQFakeFfi, ESPMode::ThreadSafe> Self = Weak.Pin();

@@ -127,6 +127,9 @@ namespace MoQTesting
 	 */
 	OPEN3DTRANSPORTMOQ_API void SenderSetWorkerPaused(IOpen3DSender& Sender, bool bPaused);
 
+	/** FMoQFfiSupport::IsSupportedVersion: whether a moq_version() string names the build this module binds. */
+	OPEN3DTRANSPORTMOQ_API bool IsSupportedFfiVersion(const FString& Version);
+
 	/** FMoQResult::FromCode(ToMoQErrorCode(RawCode), Message), flattened. */
 	OPEN3DTRANSPORTMOQ_API FMoQTestResult MakeResultFromRawCode(MoqResultCode RawCode, const FString& Message);
 }
