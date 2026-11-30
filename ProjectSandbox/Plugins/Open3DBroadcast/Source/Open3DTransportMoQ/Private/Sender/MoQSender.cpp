@@ -189,6 +189,7 @@ FO3DTransportResult FO3DMoQSender::Initialize(const FO3DTransportConfig& Config)
 	bConnectInFlight = false;
 	ConsecutiveFailures = 0;
 	ResetPublisherRecovery();
+	bDatagramRefusalLogged.store(false);
 	LastConnectAttemptTimeSeconds = 0.0;
 	NextConnectAttemptTimeSeconds = 0.0;
 	LastErrorLogTimeSeconds = 0.0;
@@ -857,7 +858,18 @@ bool FO3DMoQSender::PublishItem(const FO3DSendItem& Item)
 			Recovery.bRefused.store(true);
 		}
 		SendErrors.fetch_add(1);
-		if (O3DMoQSenderPrivate::ClaimLogSlot(bControl ? LastControlErrorLogTimeSeconds : LastErrorLogTimeSeconds, kErrorLogIntervalSeconds))
+		if (Wrapped.Code == EMoQErrorCode::InvalidArgument && DeliveryMode == MOQ_DELIVERY_DATAGRAM)
+		{
+			// moq_publish_data refuses a payload that does not fit one datagram (1127 bytes at
+			// most) and the track keeps working (moq_ffi.h). No retry makes the frame fit, so it
+			// is said once, as an Error, instead of as a warning every few seconds.
+			if (!bDatagramRefusalLogged.exchange(true))
+			{
+				UE_LOG(LogO3DMoQSender, Error, TEXT("MoQ datagram delivery refused a %d-byte frame: %s. Frames this large are not sent in datagram mode; set Delivery Mode to Stream (delivery_mode=stream)."),
+					Item.Bytes.Num(), *RedactConnectSecrets(Wrapped.Message, Options.ConnectUrl, Options.RelayToken));
+			}
+		}
+		else if (O3DMoQSenderPrivate::ClaimLogSlot(bControl ? LastControlErrorLogTimeSeconds : LastErrorLogTimeSeconds, kErrorLogIntervalSeconds))
 		{
 			// moq-ffi's text could quote the connect URL; this runs on the worker, which reads Options, not the session.
 			UE_LOG(LogO3DMoQSender, Warning, TEXT("moq_publish_data failed for %s: %s"), O3DMoQSenderPrivate::TrackLabel(Item.Kind),

@@ -258,6 +258,8 @@ private:
 	std::atomic<double> LastControlErrorLogTimeSeconds{ 0.0 };
 	/** Written by any thread that calls SendSerialized. */
 	std::atomic<double> LastDropLogTimeSeconds{ 0.0 };
+	/** The datagram size refusal is logged once per Initialize (worker). */
+	std::atomic<bool> bDatagramRefusalLogged{ false };
 
 	FO3DTransportConfig ActiveConfig;
 

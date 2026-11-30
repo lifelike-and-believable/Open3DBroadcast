@@ -64,7 +64,7 @@ namespace MoQSchema
 		FO3DTransportOptionField Delivery;
 		Delivery.Key = MoQHelpers::kKeyDeliveryMode;
 		Delivery.DisplayName = LOCTEXT("MoQDeliveryLabel", "Delivery Mode");
-		Delivery.Tooltip = LOCTEXT("MoQDeliveryTooltip", "Stream delivers every frame in order. Datagram drops late frames instead of waiting for them.");
+		Delivery.Tooltip = LOCTEXT("MoQDeliveryTooltip", "Stream delivers every frame in order. Datagram drops late frames instead of waiting for them, and carries at most 1127 bytes per frame: larger frames, which most skeletons produce, are refused and not sent.");
 		Delivery.Type = EO3DTransportOptionType::Enum;
 		Delivery.Default = TEXT("stream");
 		{

@@ -515,7 +515,7 @@ Left empty on both ends, the namespace is `mocap/default` and the track `primary
 
 **Delivery Mode** (sender only):
 - **Stream** (default): every frame is delivered, in order.
-- **Datagram**: late frames are dropped instead of waited for.
+- **Datagram**: late frames are dropped instead of waited for. A datagram carries at most 1127 bytes, and a frame is never split: a larger frame is refused and not sent (the sender logs one error naming the frame size and the limit, and counts each as a send error). Most skeletons produce larger frames, so use Datagram only for small payloads and Stream otherwise.
 
 Both are rated unreliable, so residual coding is not used over MoQ.
 
@@ -1284,7 +1284,7 @@ TCP and UDP keep their options apart, so switching between them keeps each one's
 | `relay_token` | **Relay Token** | Sender, receiver | none | Credential. The relay connection token, appended to the relay URL as its path when connecting. The plugin does not write it to its logs, UI or saved settings. Environment variable `O3DB_MOQ_RELAY_TOKEN` |
 | `track_namespace` | **Track Namespace (optional)** | Sender, receiver | `mocap/default` | Namespace of the mocap track |
 | `track_name` | **Track Name (optional)** | Sender, receiver | `primary` | Name of the track |
-| `delivery_mode` | **Delivery Mode** | Sender | `stream` | `stream` (**Stream**) delivers every frame in order. `datagram` (**Datagram**) drops late frames instead of waiting for them |
+| `delivery_mode` | **Delivery Mode** | Sender | `stream` | `stream` (**Stream**) delivers every frame in order. `datagram` (**Datagram**) drops late frames instead of waiting for them, and refuses frames over 1127 bytes |
 | `queue_bytes` | **Queue Capacity (MiB)** | Sender | 8 MiB | Bytes queued for the relay before frames are dropped (1 to 256 MiB in the panel; the key holds bytes) |
 
 Not shown in the panel: `connect_timeout` (sender and receiver; seconds before an unfinished connection attempt is abandoned and retried, 1 to 120, default 15) and `moq.session` (sender and receiver; the `<session>` part of the default namespace).

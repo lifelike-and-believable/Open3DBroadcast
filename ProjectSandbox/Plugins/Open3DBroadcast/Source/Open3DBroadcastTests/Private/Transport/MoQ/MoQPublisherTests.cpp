@@ -178,4 +178,44 @@ bool FMoQPublisherRefusedAtCreateTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Datagram mode: a frame that does not fit one datagram is refused by moq-ffi. The sender says so
+// once, keeps counting, and keeps the track for frames that fit.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoQPublisherDatagramSizeTest, "Open3DBroadcast.Transport.MoQ.Publisher.DatagramSizeRefusalLoggedOnce", O3DB_TEST_FLAGS)
+bool FMoQPublisherDatagramSizeTest::RunTest(const FString& Parameters)
+{
+	using namespace MoQPublisherTest;
+	AddExpectedError(TEXT("MoQ datagram delivery refused"), EAutomationExpectedMessageFlags::Contains, 1);
+	MoQTesting::InitializeDispatcher();
+
+	FO3DLogCapture Capture;
+	const TSharedRef<FMoQFakeFfi, ESPMode::ThreadSafe> Fake = FMoQFakeFfi::Create();
+	FO3DTransportConfig Config = MakeConfig();
+	Config.AdvancedParams.Add(TEXT("delivery_mode"), TEXT("datagram"));
+	{
+		const TSharedRef<IOpen3DSender> Sender = MoQTesting::CreateSenderForTest(Fake->MakeApi(), nullptr, /*JitterSeed=*/23);
+		TestTrue(TEXT("Initialize: datagram mode is allowed"), Sender->Initialize(Config).IsOk());
+		TestTrue(TEXT("Start"), Sender->Start().IsOk());
+		MoQFakeTest::Pump();
+
+		for (int32 Index = 0; Index < 3; ++Index)
+		{
+			TestTrue(TEXT("An oversized frame was handled"), SendAndWait(*Sender, 2000));
+			Sender->Tick(0.0f);
+		}
+		TestEqual(TEXT("Each refused frame is a send error"), Sender->GetStats().SendErrors, static_cast<int64>(3));
+		TestEqual(TEXT("None was sent"), Sender->GetStats().FramesSent, static_cast<int64>(0));
+		TestTrue(TEXT("The error names the frame size"), Capture.AnyLineContains(TEXT("2000-byte frame")));
+		TestTrue(TEXT("...the limit, from moq-ffi's message"), Capture.AnyLineContains(TEXT("1127 bytes")));
+		TestTrue(TEXT("...and the way out"), Capture.AnyLineContains(TEXT("delivery_mode=stream")));
+
+		TestTrue(TEXT("A frame that fits was handled"), SendAndWait(*Sender, 512));
+		TestEqual(TEXT("...and sent: the track still works"), Sender->GetStats().FramesSent, static_cast<int64>(1));
+		TestEqual(TEXT("The publisher was kept"), Fake->GetPublishersDestroyed(), 0);
+
+		Sender->Stop();
+	}
+	MoQFakeTest::Pump();
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS && O3D_WITH_TRANSPORT_MOQ
