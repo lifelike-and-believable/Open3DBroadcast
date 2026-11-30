@@ -9,7 +9,7 @@ This section supersedes the "Start here" line in §0 where they disagree.
 **Mid-project review (2026-10-06):** `docs/roadmap/mid-project-review-2026-10-06.md` records how the plan evolved, learnings, plan-document drift and code defects no finding or WP covers, with suggested work packages WP-R1 to R3. Read it before planning the next batch; its §1 lists the most important items (a CI security setting reported to the maintainer directly, a use-after-free in the receiver source, an incomplete RCV-6 fix).
 
 **2026-11-30 (newest): NNG library provenance and CI housekeeping**
-- **Merged** (all maintainer requests of that day; none has a work package or finding id; #466 added this block and #467's follow-up updated it):
+- **Merged** (all maintainer requests of that day; none has a work package or finding id; #466 added this block; #468 and #470 updated it):
   - **#462, `nng.lib` rebuilt with its provenance recorded.**
     - The library `Open3DTransportNNG` links was an NNG 1.3.0 build with no recorded commit, flags or date. It is now NNG `v1.3.2` (`32b12a31`), Release, `/MD`, TLS off, built by the new `.github/workflows/build-nng.yml`; `ThirdParty/nng/README.md` records the commit, toolchain, flags and workflow run, and the refresh steps.
     - It is built with the MSVC 14.44 toolset (`NNG_MSVC_TOOLSET`), not the runner's default 14.52: a linker is only guaranteed to read libraries from its own or an older compiler, and the development machine links with 14.44.
@@ -24,6 +24,7 @@ This section supersedes the "Start here" line in §0 where they disagree.
     - **No wire change:** the 45 fuzz seed frames (`o3ds_fuzz_make_seeds`) serialize to the same bytes with both versions. Protocol version, `min_reader_version` and `O3DS_VERSION_TAG` (1.1.0, unreleased) are unchanged. That comparison is the way to check the next FlatBuffers move; the repository has no golden frames.
     - Verified in CI: ubuntu-26.04 with GCC 15.2 (31 core tests and the 8 fuzz replays), MSVC on the runner, libFuzzer, and UE 5.7 and 5.8 with no compiler warning (495 and 554 tests).
     - `sync_o3ds_core.py` reads FlatBuffers' licence from `LICENSE` (upstream renamed `LICENSE.txt`; same text). The fuzz and warning jobs stay on `ubuntu-24.04` for their own reasons (clang-18 package names; a stable warning count).
+  - **#469, two leftovers:** `linux.yml` and `windows.yml` lose the `tag` input of their manual trigger, which nothing read. The generated-header checks in `core-tests.yml` compare line endings too: their comment said the committed headers had CRLF, but `.gitattributes` has stored them with LF since BC-11, so `--strip-trailing-cr` hid nothing.
 - **Runner notes (maintainer, 2026-11-30):**
   - The self-hosted runner has two Visual Studio 2026 installs: Build Tools (MSVC 14.52, and 14.44 added that day for `nng.lib`) and Community (14.50, 14.51). There is no Visual Studio 2022 install.
   - UE 5.7 and 5.8 built and passed their tests with the 14.44 toolset installed next to the others.
@@ -37,7 +38,6 @@ This section supersedes the "Start here" line in §0 where they disagree.
   1. Desk check: NNG between two machines with the new `nng.lib` (#462).
   2. The workflows this batch changed but no PR runs: the release (`open3dbroadcast-plugin-release.yml`: `action-gh-release` v3 and four artifact downloads), the nightly, and `windows.yml` and `linux.yml` (tags only: their `get_version` step, `Enter-MsvcEnv.ps1` in `windows.yml`, and FlatBuffers v25's own tests, which both still build). Watch the first run of each; a release dry run covers everything but Publish.
   3. About 80 remote branches whose PR is merged can be deleted (76 listed for the maintainer on 2026-11-30, plus this batch's later ones); "Automatically delete head branches" in the repository settings would keep it that way. Two `copilot/` branches hold work from PRs closed unmerged (#180, #186): decide on their content first.
-  4. Not done, small: `windows.yml` and `linux.yml` declare a `tag` input for manual runs that nothing reads; and a comment in `core-tests.yml` says the committed generated header has CRLF, which it has not (LF in the index).
 
 **2026-10-05 and 2026-10-06:**
 - **Merged:**
