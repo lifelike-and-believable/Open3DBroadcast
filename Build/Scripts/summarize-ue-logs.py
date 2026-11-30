@@ -15,7 +15,10 @@ end, so each engine leg reports the same numbers. For every log it prints
 
 BuildPlugin compiles the editor and two game targets, so one diagnostic appears several times;
 lines are counted once after timestamps are removed. For each automation report (index.json) it
-prints the totals and the floor from Build/automation-test-floors.json.
+prints the totals and the floor from Build/automation-test-floors.json. For each engine probe of
+a source engine (--probe) it prints UBT's result, the existing engine files a build would rewrite
+counted by extension, the outdated actions in the -WriteOutdatedActions list by type and how many
+produce files under an Engine folder, and UBT's -VeryVerbose reasons.
 
 Logs written by Windows PowerShell's Tee-Object are UTF-16; the encoding is taken from the BOM.
 
@@ -51,6 +54,11 @@ OTHER_ERROR = re.compile(r"^(ERROR|Error)\s*:|modifies the values of properties|
 CODED_WARNING = re.compile(r"\bwarning\s+(?P<code>[A-Z]{1,4}\d{3,5})\s*:\s*(?P<msg>.*)$")
 CLANG_WARNING = re.compile(r":\d+(:\d+)?:\s*warning:\s*(?P<msg>.*?)\s*\[(?P<code>-W[^\]]+)\]\s*$")
 PLUGIN_PATH = re.compile(r"[\\/]Plugins[\\/]Open3DBroadcast", re.I)
+# Engine probe logs: the list after "Building would modify ...", UBT's -VeryVerbose reasons for an
+# outdated action, and files under an Engine folder in an -WriteOutdatedActions list.
+PATH_LINE = re.compile(r"^([A-Za-z]:)?[\\/]")
+PROBE_REASON = re.compile(r"is newer than the last execution|doesn't exist\.|produced by outdated attributes")
+ENGINE_PATH = re.compile(r"[\\/]Engine[\\/]", re.I)
 
 
 def read_text(path):
@@ -125,6 +133,73 @@ def summarise_tests(index_path, floor_key, floors_path=FLOORS):
               for test in report.get("tests", []) if test.get("state") not in ("Success", "Skipped")]
     return {"total": total, "ran": ran, "passed": states.get("Success", 0), "skipped": states.get("Skipped", 0),
             "failed": failed, "floor": floors.get(floor_key)}
+
+
+def summarise_probe(text, actions_path):
+    """An engine probe (Setup-UE.ps1, Test-NoEngineBuild.ps1): what UBT would change, and why."""
+    would_modify = collections.Counter()
+    reasons = []
+    makefile = []
+    result = None
+    listing = False
+    for raw in text.splitlines():
+        line = TIMESTAMP.sub("", raw).strip()
+        if line.startswith("Building would modify the following existing engine files"):
+            listing = True
+            continue
+        if listing:
+            if not line:
+                continue
+            if PATH_LINE.match(line):
+                would_modify[os.path.splitext(line)[1].lower() or "(none)"] += 1
+                continue
+            listing = False
+        if PROBE_REASON.search(line) and line not in reasons:
+            reasons.append(line)
+        if line.startswith("Creating makefile for") and line not in makefile:
+            makefile.append(line)
+        if line.startswith("Result:"):
+            result = line
+    actions = by_type = engine_actions = None
+    if actions_path and os.path.isfile(actions_path):
+        listed = json.loads(read_text(actions_path)).get("Actions", [])
+        actions = len(listed)
+        by_type = collections.Counter(a.get("Type", "?") for a in listed)
+        engine_actions = sum(1 for a in listed if any(ENGINE_PATH.search(i) for i in a.get("ProducedItems", [])))
+    return {"would_modify": would_modify, "reasons": reasons, "makefile": makefile, "result": result,
+            "actions": actions, "by_type": by_type, "engine_actions": engine_actions}
+
+
+def render_probe(label, outcome, log_path, actions_path):
+    out = ["### {} ({})".format(label, outcome or "not run"), ""]
+    if not log_path or not os.path.isfile(log_path):
+        out += ["No log at `{}`.".format(log_path), ""]
+        return out
+    p = summarise_probe(read_text(log_path), actions_path)
+    out.append("Log: `{}`".format(log_path))
+    out.append("")
+    if p["result"]:
+        out.append("- UBT: `{}`".format(fence(p["result"])))
+    for line in p["makefile"]:
+        out.append("- `{}`".format(fence(line)))
+    total = sum(p["would_modify"].values())
+    if total:
+        out.append("- Existing engine files a build would rewrite: {} ({})".format(
+            total, ", ".join("`{}` {}".format(ext, n) for ext, n in sorted(p["would_modify"].items()))))
+    else:
+        out.append("- Existing engine files a build would rewrite: none listed")
+    if p["actions"] is None:
+        out.append("- No action list at `{}` (UBT stops before writing it when it refuses).".format(actions_path))
+    else:
+        out.append("- Outdated actions listed: {} ({}); producing files under an Engine folder: {}".format(
+            p["actions"], ", ".join("{} {}".format(k, n) for k, n in sorted(p["by_type"].items())) or "none",
+            p["engine_actions"]))
+    out.append("")
+    if p["reasons"]:
+        out += ["Why UBT considers actions outdated (first {}):".format(min(MAX_ERRORS, len(p["reasons"]))), "", "```"]
+        out += [r[:400] for r in p["reasons"][:MAX_ERRORS]]
+        out += ["```", ""]
+    return out
 
 
 def fence(text):
@@ -212,8 +287,38 @@ def self_test():
     with open(floors_path, "w") as handle:
         json.dump({"plugin": 2}, handle)
 
+    probe_log = "\n".join([
+        "Creating makefile for UnrealEditor (BuildConfiguration.xml is newer)",
+        "UnrealEditor.version: Prerequisite C:\\UE\\Engine\\Binaries\\Win64\\UnrealEditor-Foo.dll is newer than the last execution of the action: 11/30/2026 vs 11/24/2026",
+        "Building would modify the following existing engine files:",
+        "",
+        "C:\\UE\\Engine\\Binaries\\Win64\\UnrealEditor.modules",
+        "",
+        "C:\\UE\\Engine\\Binaries\\Win64\\UnrealEditor.uclasses",
+        "C:\\UE\\Engine\\Plugins\\Animation\\LiveLink\\Binaries\\Win64\\UnrealEditor.modules",
+        "C:\\UE\\Engine\\Binaries\\Win64\\UnrealEditor.version",
+        "C:\\UE\\Engine\\Binaries\\Win64\\UnrealEditor.target",
+        "",
+        "Please build from an IDE instead.",
+        "Result: Failed (FailedDueToEngineChange)",
+    ])
+    probe_log_path = os.path.join(root, "probe.log")
+    with open(probe_log_path, "wb") as handle:
+        handle.write(b"\xff\xfe" + probe_log.encode("utf-16-le"))
+    probe_json = {"Environment": {}, "Actions": [
+        {"Type": "Link", "StatusDescription": "UnrealEditor-Foo.dll", "ProducedItems": ["C:\\UE\\Engine\\Binaries\\Win64\\UnrealEditor-Foo.dll"]},
+        {"Type": "Link", "StatusDescription": "UnrealEditor-Open3DSender.dll", "ProducedItems": ["C:\\w\\Plugins\\Open3DBroadcast\\Binaries\\Win64\\UnrealEditor-Open3DSender.dll"]},
+        {"Type": "WriteMetadata", "StatusDescription": "UnrealEditor.version", "ProducedItems": ["C:\\UE\\Engine\\Binaries\\Win64\\UnrealEditor.version"]},
+    ]}
+    probe_json_path = os.path.join(root, "probe.json")
+    with open(probe_json_path, "w") as handle:
+        json.dump(probe_json, handle)
+
     s = summarise_log(read_text(log_path))
     t = summarise_tests(index_path, "plugin", floors_path)
+    p = summarise_probe(read_text(probe_log_path), probe_json_path)
+    probe_text = "\n".join(render_probe("probe", "failure", probe_log_path, probe_json_path)
+                            + render_probe("missing", "skipped", os.path.join(root, "none.log"), os.path.join(root, "none.json")))
     text = "\n".join(render_log("sample", "failure", log_path) + render_tests("tests", index_path, "plugin", floors_path))
     checks = [
         ("toolchain line", len(s["toolchains"]) == 1 and "14.50.35738" in s["toolchains"][0]),
@@ -229,6 +334,15 @@ def self_test():
         ("test totals", (t["total"], t["ran"], t["passed"], t["skipped"], t["failed"], t["floor"])
          == (3, 2, 1, 1, ["Open3DBroadcast.A.B.D"], 2)),
         ("rendered", "| `DeprecatedLog` | 2 | 2 |" in text and "floor 2 `plugin`" in text),
+        ("probe: files to rewrite by extension", p["would_modify"] == collections.Counter(
+            {".modules": 2, ".uclasses": 1, ".version": 1, ".target": 1})),
+        ("probe: result", p["result"] == "Result: Failed (FailedDueToEngineChange)"),
+        ("probe: reasons", len(p["reasons"]) == 1 and "UnrealEditor-Foo.dll is newer" in p["reasons"][0]),
+        ("probe: makefile line", p["makefile"] == ["Creating makefile for UnrealEditor (BuildConfiguration.xml is newer)"]),
+        ("probe: actions", (p["actions"], p["by_type"], p["engine_actions"])
+         == (3, collections.Counter({"Link": 2, "WriteMetadata": 1}), 2)),
+        ("probe rendered", "rewrite: 5 (`.modules` 2," in probe_text and "Link 2, WriteMetadata 1); producing files under an Engine folder: 2" in probe_text
+         and "No log at" in probe_text),
     ]
     failed = [name for name, ok in checks if not ok]
     for name in failed:
@@ -244,14 +358,18 @@ def main(argv=None):
                         help="a build log and the outcome of the step that wrote it (repeatable)")
     parser.add_argument("--tests", nargs=3, action="append", default=[], metavar=("LABEL", "INDEX_JSON", "FLOOR_KEY"),
                         help="an automation report and its floor key (repeatable)")
+    parser.add_argument("--probe", nargs=4, action="append", default=[], metavar=("LABEL", "OUTCOME", "LOG", "ACTIONS_JSON"),
+                        help="an engine probe log and its -WriteOutdatedActions list (repeatable)")
     parser.add_argument("--out", help="write the Markdown here (UTF-8) instead of stdout")
     parser.add_argument("--self-test", action="store_true", help="parse a generated sample log and report")
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
-    if not args.log and not args.tests:
-        parser.error("pass at least one --log or --tests")
+    if not args.log and not args.tests and not args.probe:
+        parser.error("pass at least one --log, --tests or --probe")
     lines = ["## " + args.title, ""]
+    for label, outcome, log_path, actions_path in args.probe:
+        lines += render_probe(label, outcome, log_path, actions_path)
     for label, outcome, path in args.log:
         lines += render_log(label, outcome, path)
     for label, index_path, floor_key in args.tests:
