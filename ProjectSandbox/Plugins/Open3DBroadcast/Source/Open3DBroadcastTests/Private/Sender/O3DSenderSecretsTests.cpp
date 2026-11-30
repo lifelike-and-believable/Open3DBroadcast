@@ -17,9 +17,7 @@
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
-#include "Misc/OutputDevice.h"
 #include "Misc/Paths.h"
-#include "Misc/ScopeLock.h"
 #include "Serialization/ObjectWriter.h"
 #include "UObject/Package.h"
 #if WITH_EDITOR
@@ -27,6 +25,7 @@
 #endif
 
 #include "O3DSecretStore.h"
+#include "O3DTestHarness.h"
 #include "O3DSenderComponent.h"
 #include "O3DTestFakes.h"
 #include "Transport/O3DTransportRegistry.h"
@@ -89,50 +88,6 @@ namespace O3DSenderSecretsTestUtil
 			FO3DSecretStore::Get().Clear(TransportName, TEXT("default"), SecretKey);
 			FO3DSecretStore::Get().Clear(TransportName, TEXT("stage"), SecretKey);
 		}
-	};
-
-	/** Captures every log line while alive, so a test can assert a value was never logged. */
-	class FSecretsTestLogCapture final : public FOutputDevice
-	{
-	public:
-		FSecretsTestLogCapture()
-		{
-			GLog->AddOutputDevice(this);
-		}
-
-		virtual ~FSecretsTestLogCapture() override
-		{
-			GLog->RemoveOutputDevice(this);
-		}
-
-		virtual void Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity, const FName& Category) override
-		{
-			FScopeLock Lock(&Mutex);
-			Lines.Add(FString(V));
-		}
-
-		virtual bool CanBeUsedOnAnyThread() const override
-		{
-			return true;
-		}
-
-		bool AnyLineContains(const FString& Needle)
-		{
-			GLog->Flush();
-			FScopeLock Lock(&Mutex);
-			for (const FString& Line : Lines)
-			{
-				if (Line.Contains(Needle, ESearchCase::CaseSensitive))
-				{
-					return true;
-				}
-			}
-			return false;
-		}
-
-	private:
-		FCriticalSection Mutex;
-		TArray<FString> Lines;
 	};
 
 	static bool ContainsSequence(const TArray<uint8>& Haystack, const TArray<uint8>& Needle)
@@ -277,7 +232,7 @@ bool FO3DSenderSecretsMigrationTest::RunTest(const FString& Parameters)
 
 	int32 Moved = 0;
 	{
-		FSecretsTestLogCapture Capture;
+		FO3DLogCapture Capture;
 		Moved = FO3DSenderSecretsTestAccess::MigrateLegacySecretOptions(*Component);
 		TestFalse(TEXT("The Warning does not contain the value"), Capture.AnyLineContains(LegacyToken));
 		TestTrue(TEXT("The Warning names the key"), Capture.AnyLineContains(SecretKey));
