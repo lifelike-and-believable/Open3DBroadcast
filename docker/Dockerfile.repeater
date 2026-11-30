@@ -24,7 +24,6 @@ RUN cmake -S thirdparty/nng -B /tmp/nng -G Ninja -DCMAKE_INSTALL_PREFIX=/opt/o3d
  && cmake --build /tmp/crccpp && cmake --install /tmp/crccpp \
  && cmake -S thirdparty/flatbuffers -B /tmp/flatbuffers -G Ninja -DCMAKE_INSTALL_PREFIX=/opt/o3ds \
       -DCMAKE_BUILD_TYPE=Release -DFLATBUFFERS_BUILD_TESTS=OFF \
-      -DCMAKE_CXX_FLAGS="-Wno-stringop-overflow -Wno-stringop-overread -Wno-array-bounds -Wno-restrict" \
  && cmake --build /tmp/flatbuffers && cmake --install /tmp/flatbuffers
 
 # Only the Repeater target; no tests, no WebRTC.

@@ -50,7 +50,7 @@ binaries. License texts are in
 
 | Component | Version | License | Text |
 | --- | --- | --- | --- |
-| Google FlatBuffers (runtime headers) | 2.0.6, submodule `615616c` | Apache-2.0 | [`FlatBuffers_LICENSE.txt`](Source/ThirdParty/Open3DStreamCore/LICENSES/FlatBuffers_LICENSE.txt) |
+| Google FlatBuffers (runtime headers) | 25.12.19, submodule `7e16302` | Apache-2.0 | [`FlatBuffers_LICENSE.txt`](Source/ThirdParty/Open3DStreamCore/LICENSES/FlatBuffers_LICENSE.txt) |
 
 No FlatBuffers library is linked: the core uses only its header-only runtime.
 CML is no longer listed: nothing in the plugin uses it. CRC++ is no longer listed

@@ -77,14 +77,14 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           lfs: true
           submodules: 'recursive'
 
       - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3.0.0
 
       - name: Setup UE
         shell: pwsh
@@ -124,7 +124,7 @@ jobs:
             -FailOnWarnings
 
       - name: Upload plugin package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Open3DBroadcast-Nightly-${{ github.sha }}${{ matrix.artifact-suffix }}
           path: ${{ runner.temp }}/PluginPackage
@@ -157,7 +157,7 @@ jobs:
 
       - name: Upload automation artifacts
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Open3DBroadcast-NightlyTests-${{ github.sha }}${{ matrix.artifact-suffix }}
           path: Artifacts/NightlyAutomation
@@ -198,7 +198,7 @@ jobs:
 
       - name: Upload automation artifacts (with add-on)
         if: ${{ !cancelled() && steps.addon-tests.outcome != 'skipped' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Open3DBroadcast-NightlyTestsWithAddOn-${{ github.sha }}${{ matrix.artifact-suffix }}
           path: Artifacts/NightlyAutomationWithAddOn
@@ -270,7 +270,7 @@ jobs:
 
       - name: Download Fab source zip
         if: ${{ !cancelled() && needs.fab-package.result == 'success' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: Open3DBroadcast-Fab-Source-${{ github.sha }}${{ matrix.artifact-suffix }}
           path: ${{ runner.temp }}/FabZip
@@ -287,7 +287,7 @@ jobs:
 
       - name: Upload BuildPlugin logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Open3DBroadcast-NightlyBuildPluginLogs-${{ github.sha }}${{ matrix.artifact-suffix }}
           path: |
@@ -310,7 +310,7 @@ jobs:
       issues: write
     steps:
       - name: Open, update or close the nightly-failure issue
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           NEEDS: ${{ toJSON(needs) }}
         with:

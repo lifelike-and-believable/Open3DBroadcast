@@ -5,10 +5,10 @@
 # generated translation units in Source/Open3DStreamCore/Private/Core, differ.
 # See docs/adr/0003-core-library-delivery-to-plugin.md.
 o3ds-version-tag: 1.1.0
-flatbuffers-version: 2.0.6
-flatbuffers-submodule: 615616cb5549a34bdf288c04bc1b94bd7a65c396
+flatbuffers-version: 25.12.19
+flatbuffers-submodule: 7e163021e59cca4f8e1e35a7c828b5c6b7915953
 crccpp-submodule: 71f2152b639f8fc0efa3d1fec01c7c0dbb96dc76
 manifest-sha256: c4de5ee99f5f2cd8b9e3d4db77be348c065dd5edec8a4f28f84782f01b31be0b
-content-sha256: 6393e75a813129aced8290f93ef9c08a17c36dd933dc16560816b11579946847
+content-sha256: dbcef51bc5c128d74f4b75abd2ffd60cde27ac619ce3987e70947703ed626e65
 core-files: 53 (24 .cpp)
-mirrored-files: 74
+mirrored-files: 73

@@ -4,10 +4,6 @@ on:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'  # Trigger the workflow on version tags
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Specify the tag for manual run'
-        required: false
 
 jobs:
   build:
@@ -15,7 +11,7 @@ jobs:
     # (open3dbroadcast-plugin-ci.yml) - a known-good, curated MSVC toolchain.
     # GitHub-hosted windows-latest's generic image bundles Strawberry Perl's
     # MinGW gcc.exe, which CMake's default Ninja generator picks up ahead of
-    # cl.exe regardless of PATH order or msvc-dev-cmd, and has no full Visual
+    # cl.exe regardless of PATH order, and has no full Visual
     # Studio IDE install for the VS project generator to discover either -
     # this workflow was apparently only ever exercised on a self-hosted
     # runner in the past, which is why none of that surfaced before.
@@ -25,11 +21,16 @@ jobs:
       CXX: cl
 
     steps:
+      # The tag that started the run (vX.Y.Z), with and without the "v".
       - id: get_version
-        uses: dhkatz/get-version-action@9166b8a614609209809cdef096d62b39287139cb # v3.0.0
+        shell: powershell
+        run: |
+          $version = $env:GITHUB_REF_NAME
+          # Not Out-File: Windows PowerShell would write UTF-16 or a byte order mark.
+          [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "version=$version`nversion-without-v=$($version -replace '^v', '')`n")
 
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: 'recursive'
 
@@ -50,13 +51,13 @@ jobs:
       # above to actually resolve to something. Deliberately NOT using
       # `-G "Visual Studio 17 2022"`: that generator requires vswhere to find
       # a full Visual Studio IDE installation, which windows-latest doesn't
-      # have (only a standalone toolset via msvc-dev-cmd). Ninja + an
+      # have (only a standalone toolset). Ninja + an
       # explicit CC/CXX needs no such discovery and is the standard
       # combination for this.
       - name: Setup MSVC
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
-        with:
-          arch: x64
+        shell: powershell
+        run: |
+          & .\Build\Scripts\Enter-MsvcEnv.ps1
 
       - name: NNG
         working-directory: thirdparty/nng
@@ -82,7 +83,7 @@ jobs:
       - name: FlatBuffers
         working-directory: thirdparty/flatbuffers
         run: |
-          cmake -S . -B build -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=%GITHUB_WORKSPACE%/usr
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=%GITHUB_WORKSPACE%/usr
           cmake --build build --config Release && cmake --install build --config Release
         shell: cmd
 
@@ -123,7 +124,7 @@ jobs:
       # the build output is retrievable even if release creation fails (e.g.
       # tag_name already exists from a prior run).
       - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: o3ds-windows-build
           path: o3ds.zip
@@ -133,7 +134,7 @@ jobs:
         shell: powershell
 
       - name: Create Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ steps.get_version.outputs.version-without-v }}-win-${{ github.run_number }}
           name: Release ${{ github.ref }}-win (run ${{ github.run_number }})

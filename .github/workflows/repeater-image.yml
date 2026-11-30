@@ -41,16 +41,16 @@ jobs:
       IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/open3dstream-repeater
     steps:
       - name: Checkout repository (with submodules)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: recursive
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR (for pushes and pulls)
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -59,7 +59,7 @@ jobs:
       # Build for PRs (no push), load to local Docker for smoke test
       - name: Build (PR)
         if: github.event_name == 'pull_request' && (github.event.pull_request.draft == false)
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: docker/Dockerfile.repeater
@@ -88,7 +88,7 @@ jobs:
       # Build and push on main branch pushes
       - name: Build and push (main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: docker/Dockerfile.repeater
@@ -117,7 +117,7 @@ jobs:
       # Develop branch push publishes an :edge tag for immediate testing
       - name: Build and push (develop)
         if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: docker/Dockerfile.repeater
@@ -146,7 +146,7 @@ jobs:
       # Nightly scheduled build to 'nightly' tag
       - name: Build and push (nightly)
         if: github.event_name == 'schedule'
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: docker/Dockerfile.repeater
@@ -186,7 +186,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Post success comment
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           NEEDS: ${{ toJSON(needs) }}
         with:

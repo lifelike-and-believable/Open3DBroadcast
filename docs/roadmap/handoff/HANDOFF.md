@@ -2,13 +2,44 @@
 
 Written 2026-09-30 by the cloud session that drove M1, M2 and the start of M3 of the plugin hardening roadmap. Updated 2026-10-01 with the control-channel work (ADR 0011, CTL-1..5) that landed afterwards; ADR 0011 accepted and WP-CTL added to the roadmap the same day. Updated 2026-10-03 when the cloud session finished WP-A1 (#305–#314) and WP-A2a to A2c (#316–#318) and handed the work over to Claude on desktop (§0); updated the same day when Claude on desktop finished WP-A2d (#319) and WP-A2e. Read this first, then the files it points to.
 
-## 0a. State at the end of the desktop session (2026-10-04, updated 2026-10-06; read this first)
+## 0a. State at the end of the desktop session (2026-10-04, updated 2026-11-30; read this first)
 
 This section supersedes the "Start here" line in §0 where they disagree.
 
 **Mid-project review (2026-10-06):** `docs/roadmap/mid-project-review-2026-10-06.md` records how the plan evolved, learnings, plan-document drift and code defects no finding or WP covers, with suggested work packages WP-R1 to R3. Read it before planning the next batch; its §1 lists the most important items (a CI security setting reported to the maintainer directly, a use-after-free in the receiver source, an incomplete RCV-6 fix).
 
-**2026-10-05 and 2026-10-06 (newest):**
+**2026-11-30 (newest): NNG library provenance and CI housekeeping**
+- **Merged** (all maintainer requests of that day; none has a work package or finding id; #466 added this block; #468 and #470 updated it):
+  - **#462, `nng.lib` rebuilt with its provenance recorded.**
+    - The library `Open3DTransportNNG` links was an NNG 1.3.0 build with no recorded commit, flags or date. It is now NNG `v1.3.2` (`32b12a31`), Release, `/MD`, TLS off, built by the new `.github/workflows/build-nng.yml`; `ThirdParty/nng/README.md` records the commit, toolchain, flags and workflow run, and the refresh steps.
+    - It is built with the MSVC 14.44 toolset (`NNG_MSVC_TOOLSET`), not the runner's default 14.52: a linker is only guaranteed to read libraries from its own or an older compiler, and the development machine links with 14.44.
+    - The `thirdparty/nng` submodule (core tests, Repeater) moved from an untagged commit to the same `v1.3.2` commit, so the repository has one NNG pin. Move the two together.
+    - The library is not reproducible byte for byte, and `build-nng.yml` runs on every push to a PR that touches it; only the run named in the README produced the tracked file.
+    - The core tests' Linux ASan/UBSan job was pinned to `ubuntu-24.04`: `ubuntu-latest` became ubuntu-26.04, whose CMake 4 and GCC 15 do not build FlatBuffers v2.0.6. #467 moved the pin and removed this one.
+  - **#463, no Windows job on a GitHub-hosted runner.** The MSVC job of `core-tests.yml` runs on the self-hosted runner (31 tests, with the runner's default toolset); `build-webrtc.yml` (manual) keeps only its self-hosted Windows job. The MSVC job cleans the submodules and passes `safe.directory` to that step: the runner keeps its workspace, and git outside `actions/checkout` refuses it ("dubious ownership").
+  - **#464, workflow actions on their Node 24 releases:** `checkout` v7, `upload-artifact` v7, `download-artifact` v8, `github-script` v8 (not v9, which changes how scripts get their client), `setup-python` v7, `build-push-action` v7.4.0, `setup-buildx-action` v4.4.1, `login-action` v4.8.0, `action-gh-release` v3.0.5, `setup-msbuild` v3.0.0, `paths-filter` v4.0.3. Its description lists the breaking changes of those majors and why none applies here.
+  - **#465, scripts for the two actions with no Node 24 release:** `Build/Scripts/Enter-MsvcEnv.ps1` replaces `ilammy/msvc-dev-cmd` (it runs `vcvarsall.bat` and writes the changed variables to `GITHUB_ENV`; `-Toolset` picks the newest Visual Studio install that holds that toolset), and a `get_version` step in `linux.yml` and `windows.yml` replaces `dhkatz/get-version-action`. No workflow action declares Node 20 or older.
+  - **#467, FlatBuffers v25.12.19** (from v2.0.6; submodule `7e163021`), so the core tests' Linux job runs on `ubuntu-latest` again.
+    - `src/o3ds_generated.h` and `src/o3ds_control_generated.h` are regenerated with flatc 25.12.19 (schemas unchanged) and the plugin's core mirror is re-synced; `flatbuffers/util.h` left the mirror because `flatbuffers.h` no longer includes it. The generated headers now `static_assert` the FlatBuffers version, as `Open3DStreamCoreModule.cpp` does, so headers of another version on the include path fail the build.
+    - **No wire change:** the 45 fuzz seed frames (`o3ds_fuzz_make_seeds`) serialize to the same bytes with both versions. Protocol version, `min_reader_version` and `O3DS_VERSION_TAG` (1.1.0, unreleased) are unchanged. That comparison is the way to check the next FlatBuffers move; the repository has no golden frames.
+    - Verified in CI: ubuntu-26.04 with GCC 15.2 (31 core tests and the 8 fuzz replays), MSVC on the runner, libFuzzer, and UE 5.7 and 5.8 with no compiler warning (495 and 554 tests).
+    - `sync_o3ds_core.py` reads FlatBuffers' licence from `LICENSE` (upstream renamed `LICENSE.txt`; same text). The fuzz and warning jobs stay on `ubuntu-24.04` for their own reasons (clang-18 package names; a stable warning count).
+  - **#469, two leftovers:** `linux.yml` and `windows.yml` lose the `tag` input of their manual trigger, which nothing read. The generated-header checks in `core-tests.yml` compare line endings too: their comment said the committed headers had CRLF, but `.gitattributes` has stored them with LF since BC-11, so `--strip-trailing-cr` hid nothing.
+- **Runner notes (maintainer, 2026-11-30):**
+  - The self-hosted runner has two Visual Studio 2026 installs: Build Tools (MSVC 14.52, and 14.44 added that day for `nng.lib`) and Community (14.50, 14.51). There is no Visual Studio 2022 install.
+  - UE 5.7 and 5.8 built and passed their tests with the 14.44 toolset installed next to the others.
+  - Every Windows job now waits for that one runner. The core tests run on every PR push, drafts included, so "Core tests result" can stay pending for the length of a UE build (mid-project review BC-6).
+- **Working practice learned:**
+  - A superseded PR run is cancelled, and "Plugin CI result" and "Core tests result" then report **failure** for the old commit. Look at the jobs before treating one as real: cancelled jobs on a commit that is no longer the head are not failures.
+  - Pushing and marking a PR ready within a second of each other can leave the head with a green plugin CI whose UE job was **skipped** (the run for the new commit still saw a draft). Check that "UE build and tests" ran before merging; if it did not, start the workflow by hand on the branch (`workflow_dispatch` always runs the UE job).
+  - A cloud session cannot delete branches (the API and `git push --delete` both return 403). The maintainer prunes them.
+  - A PR that touches `Build/**` starts a full UE build once it is out of draft, even when no plugin file changed.
+- **Next:**
+  1. Desk check: NNG between two machines with the new `nng.lib` (#462).
+  2. The workflows this batch changed but no PR runs: the release (`open3dbroadcast-plugin-release.yml`: `action-gh-release` v3 and four artifact downloads), the nightly, and `windows.yml` and `linux.yml` (tags only: their `get_version` step, `Enter-MsvcEnv.ps1` in `windows.yml`, and FlatBuffers v25's own tests, which both still build). Watch the first run of each; a release dry run covers everything but Publish.
+  3. About 80 remote branches whose PR is merged can be deleted (76 listed for the maintainer on 2026-11-30, plus this batch's later ones); "Automatically delete head branches" in the repository settings would keep it that way. Two `copilot/` branches hold work from PRs closed unmerged (#180, #186): decide on their content first.
+
+**2026-10-05 and 2026-10-06:**
 - **Merged:**
   - #383 (HANDOFF) and #384 (issue cleanup).
   - **WP-U1:** #385, project settings (UX-2, RCV-18).
@@ -442,8 +473,8 @@ With UE 5.7 installed locally you can also run the real build and tests: `Build/
   4. automation tests with both plugins;
   5. a strict build (non-unity, no PCH, warnings as errors);
   6. BuildPlugin on the Fab zip.
-- **Draft PRs skip the UE job**; mark the PR ready to get it.
-- `core-tests.yml`: Linux ASan/UBSan, MSVC, libFuzzer, warning ratchet (baseline 8), core mirror sync check.
+- **Draft PRs skip the UE job**; mark the PR ready to get it, and check that it ran (see "Working practice learned" in §0a).
+- `core-tests.yml`: Linux ASan/UBSan (on `ubuntu-latest`, ubuntu-26.04 with GCC 15, since #467), MSVC (on the self-hosted runner since #463), libFuzzer and the warning ratchet (baseline 8), both pinned to `ubuntu-24.04`, core mirror sync check.
 - `repeater-image-test.yml` (PRs touching the Repeater image's files): builds `docker/Dockerfile.repeater`, pushes through the relay with `nngcat`, checks `docker stop` exits 0; never pushes to a registry. `repeater-image.yml` (publish to GHCR) is disabled.
 - PR CI's UE job runs twice (ADR 0014): the full job on UE 5.7 and a reduced one on UE 5.8 (no strict build, no Fab zip build); 5.8 artifacts end in `-UE5.8`.
 - Nightly (`open3dbroadcast-plugin-nightly.yml`): once per engine, UE 5.7 and 5.8; flag-combination builds, Linux exclusion check and Shipping game build on 5.7 only. PR CI builds with every transport on, so only the nightly's flag builds catch code that needs an `O3D_WITH_TRANSPORT_*` guard (#453).

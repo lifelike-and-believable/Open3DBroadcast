@@ -6,6 +6,13 @@
 
 #include "flatbuffers/flatbuffers.h"
 
+// Ensure the included flatbuffers.h is the same version as when this file was
+// generated, otherwise it may not be compatible.
+static_assert(FLATBUFFERS_VERSION_MAJOR == 25 &&
+              FLATBUFFERS_VERSION_MINOR == 12 &&
+              FLATBUFFERS_VERSION_REVISION == 19,
+             "Non-compatible flatbuffers version included");
+
 namespace O3DS {
 namespace Data {
 
@@ -94,7 +101,7 @@ inline const char * const *EnumNamesDirection() {
 }
 
 inline const char *EnumNameDirection(Direction e) {
-  if (flatbuffers::IsOutRange(e, Direction_None, Direction_Down)) return "";
+  if (::flatbuffers::IsOutRange(e, Direction_None, Direction_Down)) return "";
   const size_t index = static_cast<size_t>(e);
   return EnumNamesDirection()[index];
 }
@@ -130,7 +137,7 @@ inline const char * const *EnumNamesComponent() {
 }
 
 inline const char *EnumNameComponent(Component e) {
-  if (flatbuffers::IsOutRange(e, Component_Translation, Component_Matrix)) return "";
+  if (::flatbuffers::IsOutRange(e, Component_Translation, Component_Matrix)) return "";
   const size_t index = static_cast<size_t>(e);
   return EnumNamesComponent()[index];
 }
@@ -174,70 +181,70 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) Matrix FLATBUFFERS_FINAL_CLASS {
         m33_(0) {
   }
   Matrix(float _m00, float _m01, float _m02, float _m03, float _m10, float _m11, float _m12, float _m13, float _m20, float _m21, float _m22, float _m23, float _m30, float _m31, float _m32, float _m33)
-      : m00_(flatbuffers::EndianScalar(_m00)),
-        m01_(flatbuffers::EndianScalar(_m01)),
-        m02_(flatbuffers::EndianScalar(_m02)),
-        m03_(flatbuffers::EndianScalar(_m03)),
-        m10_(flatbuffers::EndianScalar(_m10)),
-        m11_(flatbuffers::EndianScalar(_m11)),
-        m12_(flatbuffers::EndianScalar(_m12)),
-        m13_(flatbuffers::EndianScalar(_m13)),
-        m20_(flatbuffers::EndianScalar(_m20)),
-        m21_(flatbuffers::EndianScalar(_m21)),
-        m22_(flatbuffers::EndianScalar(_m22)),
-        m23_(flatbuffers::EndianScalar(_m23)),
-        m30_(flatbuffers::EndianScalar(_m30)),
-        m31_(flatbuffers::EndianScalar(_m31)),
-        m32_(flatbuffers::EndianScalar(_m32)),
-        m33_(flatbuffers::EndianScalar(_m33)) {
+      : m00_(::flatbuffers::EndianScalar(_m00)),
+        m01_(::flatbuffers::EndianScalar(_m01)),
+        m02_(::flatbuffers::EndianScalar(_m02)),
+        m03_(::flatbuffers::EndianScalar(_m03)),
+        m10_(::flatbuffers::EndianScalar(_m10)),
+        m11_(::flatbuffers::EndianScalar(_m11)),
+        m12_(::flatbuffers::EndianScalar(_m12)),
+        m13_(::flatbuffers::EndianScalar(_m13)),
+        m20_(::flatbuffers::EndianScalar(_m20)),
+        m21_(::flatbuffers::EndianScalar(_m21)),
+        m22_(::flatbuffers::EndianScalar(_m22)),
+        m23_(::flatbuffers::EndianScalar(_m23)),
+        m30_(::flatbuffers::EndianScalar(_m30)),
+        m31_(::flatbuffers::EndianScalar(_m31)),
+        m32_(::flatbuffers::EndianScalar(_m32)),
+        m33_(::flatbuffers::EndianScalar(_m33)) {
   }
   float m00() const {
-    return flatbuffers::EndianScalar(m00_);
+    return ::flatbuffers::EndianScalar(m00_);
   }
   float m01() const {
-    return flatbuffers::EndianScalar(m01_);
+    return ::flatbuffers::EndianScalar(m01_);
   }
   float m02() const {
-    return flatbuffers::EndianScalar(m02_);
+    return ::flatbuffers::EndianScalar(m02_);
   }
   float m03() const {
-    return flatbuffers::EndianScalar(m03_);
+    return ::flatbuffers::EndianScalar(m03_);
   }
   float m10() const {
-    return flatbuffers::EndianScalar(m10_);
+    return ::flatbuffers::EndianScalar(m10_);
   }
   float m11() const {
-    return flatbuffers::EndianScalar(m11_);
+    return ::flatbuffers::EndianScalar(m11_);
   }
   float m12() const {
-    return flatbuffers::EndianScalar(m12_);
+    return ::flatbuffers::EndianScalar(m12_);
   }
   float m13() const {
-    return flatbuffers::EndianScalar(m13_);
+    return ::flatbuffers::EndianScalar(m13_);
   }
   float m20() const {
-    return flatbuffers::EndianScalar(m20_);
+    return ::flatbuffers::EndianScalar(m20_);
   }
   float m21() const {
-    return flatbuffers::EndianScalar(m21_);
+    return ::flatbuffers::EndianScalar(m21_);
   }
   float m22() const {
-    return flatbuffers::EndianScalar(m22_);
+    return ::flatbuffers::EndianScalar(m22_);
   }
   float m23() const {
-    return flatbuffers::EndianScalar(m23_);
+    return ::flatbuffers::EndianScalar(m23_);
   }
   float m30() const {
-    return flatbuffers::EndianScalar(m30_);
+    return ::flatbuffers::EndianScalar(m30_);
   }
   float m31() const {
-    return flatbuffers::EndianScalar(m31_);
+    return ::flatbuffers::EndianScalar(m31_);
   }
   float m32() const {
-    return flatbuffers::EndianScalar(m32_);
+    return ::flatbuffers::EndianScalar(m32_);
   }
   float m33() const {
-    return flatbuffers::EndianScalar(m33_);
+    return ::flatbuffers::EndianScalar(m33_);
   }
 };
 FLATBUFFERS_STRUCT_END(Matrix, 64);
@@ -255,18 +262,18 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) Translation FLATBUFFERS_FINAL_CLASS {
         z_(0) {
   }
   Translation(float _x, float _y, float _z)
-      : x_(flatbuffers::EndianScalar(_x)),
-        y_(flatbuffers::EndianScalar(_y)),
-        z_(flatbuffers::EndianScalar(_z)) {
+      : x_(::flatbuffers::EndianScalar(_x)),
+        y_(::flatbuffers::EndianScalar(_y)),
+        z_(::flatbuffers::EndianScalar(_z)) {
   }
   float x() const {
-    return flatbuffers::EndianScalar(x_);
+    return ::flatbuffers::EndianScalar(x_);
   }
   float y() const {
-    return flatbuffers::EndianScalar(y_);
+    return ::flatbuffers::EndianScalar(y_);
   }
   float z() const {
-    return flatbuffers::EndianScalar(z_);
+    return ::flatbuffers::EndianScalar(z_);
   }
 };
 FLATBUFFERS_STRUCT_END(Translation, 12);
@@ -286,22 +293,22 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) Rotation FLATBUFFERS_FINAL_CLASS {
         w_(0) {
   }
   Rotation(float _x, float _y, float _z, float _w)
-      : x_(flatbuffers::EndianScalar(_x)),
-        y_(flatbuffers::EndianScalar(_y)),
-        z_(flatbuffers::EndianScalar(_z)),
-        w_(flatbuffers::EndianScalar(_w)) {
+      : x_(::flatbuffers::EndianScalar(_x)),
+        y_(::flatbuffers::EndianScalar(_y)),
+        z_(::flatbuffers::EndianScalar(_z)),
+        w_(::flatbuffers::EndianScalar(_w)) {
   }
   float x() const {
-    return flatbuffers::EndianScalar(x_);
+    return ::flatbuffers::EndianScalar(x_);
   }
   float y() const {
-    return flatbuffers::EndianScalar(y_);
+    return ::flatbuffers::EndianScalar(y_);
   }
   float z() const {
-    return flatbuffers::EndianScalar(z_);
+    return ::flatbuffers::EndianScalar(z_);
   }
   float w() const {
-    return flatbuffers::EndianScalar(w_);
+    return ::flatbuffers::EndianScalar(w_);
   }
 };
 FLATBUFFERS_STRUCT_END(Rotation, 16);
@@ -319,18 +326,18 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) Scale FLATBUFFERS_FINAL_CLASS {
         z_(0) {
   }
   Scale(float _x, float _y, float _z)
-      : x_(flatbuffers::EndianScalar(_x)),
-        y_(flatbuffers::EndianScalar(_y)),
-        z_(flatbuffers::EndianScalar(_z)) {
+      : x_(::flatbuffers::EndianScalar(_x)),
+        y_(::flatbuffers::EndianScalar(_y)),
+        z_(::flatbuffers::EndianScalar(_z)) {
   }
   float x() const {
-    return flatbuffers::EndianScalar(x_);
+    return ::flatbuffers::EndianScalar(x_);
   }
   float y() const {
-    return flatbuffers::EndianScalar(y_);
+    return ::flatbuffers::EndianScalar(y_);
   }
   float z() const {
-    return flatbuffers::EndianScalar(z_);
+    return ::flatbuffers::EndianScalar(z_);
   }
 };
 FLATBUFFERS_STRUCT_END(Scale, 12);
@@ -350,22 +357,22 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) TranslationUpdate FLATBUFFERS_FINAL_CLASS
         i_(0) {
   }
   TranslationUpdate(float _x, float _y, float _z, int32_t _i)
-      : x_(flatbuffers::EndianScalar(_x)),
-        y_(flatbuffers::EndianScalar(_y)),
-        z_(flatbuffers::EndianScalar(_z)),
-        i_(flatbuffers::EndianScalar(_i)) {
+      : x_(::flatbuffers::EndianScalar(_x)),
+        y_(::flatbuffers::EndianScalar(_y)),
+        z_(::flatbuffers::EndianScalar(_z)),
+        i_(::flatbuffers::EndianScalar(_i)) {
   }
   float x() const {
-    return flatbuffers::EndianScalar(x_);
+    return ::flatbuffers::EndianScalar(x_);
   }
   float y() const {
-    return flatbuffers::EndianScalar(y_);
+    return ::flatbuffers::EndianScalar(y_);
   }
   float z() const {
-    return flatbuffers::EndianScalar(z_);
+    return ::flatbuffers::EndianScalar(z_);
   }
   int32_t i() const {
-    return flatbuffers::EndianScalar(i_);
+    return ::flatbuffers::EndianScalar(i_);
   }
 };
 FLATBUFFERS_STRUCT_END(TranslationUpdate, 16);
@@ -387,26 +394,26 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) RotationUpdate FLATBUFFERS_FINAL_CLASS {
         i_(0) {
   }
   RotationUpdate(float _x, float _y, float _z, float _w, int32_t _i)
-      : x_(flatbuffers::EndianScalar(_x)),
-        y_(flatbuffers::EndianScalar(_y)),
-        z_(flatbuffers::EndianScalar(_z)),
-        w_(flatbuffers::EndianScalar(_w)),
-        i_(flatbuffers::EndianScalar(_i)) {
+      : x_(::flatbuffers::EndianScalar(_x)),
+        y_(::flatbuffers::EndianScalar(_y)),
+        z_(::flatbuffers::EndianScalar(_z)),
+        w_(::flatbuffers::EndianScalar(_w)),
+        i_(::flatbuffers::EndianScalar(_i)) {
   }
   float x() const {
-    return flatbuffers::EndianScalar(x_);
+    return ::flatbuffers::EndianScalar(x_);
   }
   float y() const {
-    return flatbuffers::EndianScalar(y_);
+    return ::flatbuffers::EndianScalar(y_);
   }
   float z() const {
-    return flatbuffers::EndianScalar(z_);
+    return ::flatbuffers::EndianScalar(z_);
   }
   float w() const {
-    return flatbuffers::EndianScalar(w_);
+    return ::flatbuffers::EndianScalar(w_);
   }
   int32_t i() const {
-    return flatbuffers::EndianScalar(i_);
+    return ::flatbuffers::EndianScalar(i_);
   }
 };
 FLATBUFFERS_STRUCT_END(RotationUpdate, 20);
@@ -426,22 +433,22 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) ScaleUpdate FLATBUFFERS_FINAL_CLASS {
         i_(0) {
   }
   ScaleUpdate(float _x, float _y, float _z, int32_t _i)
-      : x_(flatbuffers::EndianScalar(_x)),
-        y_(flatbuffers::EndianScalar(_y)),
-        z_(flatbuffers::EndianScalar(_z)),
-        i_(flatbuffers::EndianScalar(_i)) {
+      : x_(::flatbuffers::EndianScalar(_x)),
+        y_(::flatbuffers::EndianScalar(_y)),
+        z_(::flatbuffers::EndianScalar(_z)),
+        i_(::flatbuffers::EndianScalar(_i)) {
   }
   float x() const {
-    return flatbuffers::EndianScalar(x_);
+    return ::flatbuffers::EndianScalar(x_);
   }
   float y() const {
-    return flatbuffers::EndianScalar(y_);
+    return ::flatbuffers::EndianScalar(y_);
   }
   float z() const {
-    return flatbuffers::EndianScalar(z_);
+    return ::flatbuffers::EndianScalar(z_);
   }
   int32_t i() const {
-    return flatbuffers::EndianScalar(i_);
+    return ::flatbuffers::EndianScalar(i_);
   }
 };
 FLATBUFFERS_STRUCT_END(ScaleUpdate, 16);
@@ -464,24 +471,24 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) TranslationUpdateQ8 FLATBUFFERS_FINAL_CLA
     (void)padding0__;
   }
   TranslationUpdateQ8(int8_t _dx, int8_t _dy, int8_t _dz, int32_t _i)
-      : dx_(flatbuffers::EndianScalar(_dx)),
-        dy_(flatbuffers::EndianScalar(_dy)),
-        dz_(flatbuffers::EndianScalar(_dz)),
+      : dx_(::flatbuffers::EndianScalar(_dx)),
+        dy_(::flatbuffers::EndianScalar(_dy)),
+        dz_(::flatbuffers::EndianScalar(_dz)),
         padding0__(0),
-        i_(flatbuffers::EndianScalar(_i)) {
+        i_(::flatbuffers::EndianScalar(_i)) {
     (void)padding0__;
   }
   int8_t dx() const {
-    return flatbuffers::EndianScalar(dx_);
+    return ::flatbuffers::EndianScalar(dx_);
   }
   int8_t dy() const {
-    return flatbuffers::EndianScalar(dy_);
+    return ::flatbuffers::EndianScalar(dy_);
   }
   int8_t dz() const {
-    return flatbuffers::EndianScalar(dz_);
+    return ::flatbuffers::EndianScalar(dz_);
   }
   int32_t i() const {
-    return flatbuffers::EndianScalar(i_);
+    return ::flatbuffers::EndianScalar(i_);
   }
 };
 FLATBUFFERS_STRUCT_END(TranslationUpdateQ8, 8);
@@ -504,24 +511,24 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) TranslationUpdateQ16 FLATBUFFERS_FINAL_CL
     (void)padding0__;
   }
   TranslationUpdateQ16(int16_t _dx, int16_t _dy, int16_t _dz, int32_t _i)
-      : dx_(flatbuffers::EndianScalar(_dx)),
-        dy_(flatbuffers::EndianScalar(_dy)),
-        dz_(flatbuffers::EndianScalar(_dz)),
+      : dx_(::flatbuffers::EndianScalar(_dx)),
+        dy_(::flatbuffers::EndianScalar(_dy)),
+        dz_(::flatbuffers::EndianScalar(_dz)),
         padding0__(0),
-        i_(flatbuffers::EndianScalar(_i)) {
+        i_(::flatbuffers::EndianScalar(_i)) {
     (void)padding0__;
   }
   int16_t dx() const {
-    return flatbuffers::EndianScalar(dx_);
+    return ::flatbuffers::EndianScalar(dx_);
   }
   int16_t dy() const {
-    return flatbuffers::EndianScalar(dy_);
+    return ::flatbuffers::EndianScalar(dy_);
   }
   int16_t dz() const {
-    return flatbuffers::EndianScalar(dz_);
+    return ::flatbuffers::EndianScalar(dz_);
   }
   int32_t i() const {
-    return flatbuffers::EndianScalar(i_);
+    return ::flatbuffers::EndianScalar(i_);
   }
 };
 FLATBUFFERS_STRUCT_END(TranslationUpdateQ16, 12);
@@ -542,18 +549,18 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) CurveUpdateQ8 FLATBUFFERS_FINAL_CLASS {
     (void)padding1__;
   }
   CurveUpdateQ8(int8_t _dv, int32_t _i)
-      : dv_(flatbuffers::EndianScalar(_dv)),
+      : dv_(::flatbuffers::EndianScalar(_dv)),
         padding0__(0),
         padding1__(0),
-        i_(flatbuffers::EndianScalar(_i)) {
+        i_(::flatbuffers::EndianScalar(_i)) {
     (void)padding0__;
     (void)padding1__;
   }
   int8_t dv() const {
-    return flatbuffers::EndianScalar(dv_);
+    return ::flatbuffers::EndianScalar(dv_);
   }
   int32_t i() const {
-    return flatbuffers::EndianScalar(i_);
+    return ::flatbuffers::EndianScalar(i_);
   }
 };
 FLATBUFFERS_STRUCT_END(CurveUpdateQ8, 8);
@@ -572,16 +579,16 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) CurveUpdateQ16 FLATBUFFERS_FINAL_CLASS {
     (void)padding0__;
   }
   CurveUpdateQ16(int16_t _dv, int32_t _i)
-      : dv_(flatbuffers::EndianScalar(_dv)),
+      : dv_(::flatbuffers::EndianScalar(_dv)),
         padding0__(0),
-        i_(flatbuffers::EndianScalar(_i)) {
+        i_(::flatbuffers::EndianScalar(_i)) {
     (void)padding0__;
   }
   int16_t dv() const {
-    return flatbuffers::EndianScalar(dv_);
+    return ::flatbuffers::EndianScalar(dv_);
   }
   int32_t i() const {
-    return flatbuffers::EndianScalar(i_);
+    return ::flatbuffers::EndianScalar(i_);
   }
 };
 FLATBUFFERS_STRUCT_END(CurveUpdateQ16, 8);
@@ -603,26 +610,26 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) RotationUpdateQ8 FLATBUFFERS_FINAL_CLASS 
         i_(0) {
   }
   RotationUpdateQ8(uint8_t _dropped, int8_t _a, int8_t _b, int8_t _c, int32_t _i)
-      : dropped_(flatbuffers::EndianScalar(_dropped)),
-        a_(flatbuffers::EndianScalar(_a)),
-        b_(flatbuffers::EndianScalar(_b)),
-        c_(flatbuffers::EndianScalar(_c)),
-        i_(flatbuffers::EndianScalar(_i)) {
+      : dropped_(::flatbuffers::EndianScalar(_dropped)),
+        a_(::flatbuffers::EndianScalar(_a)),
+        b_(::flatbuffers::EndianScalar(_b)),
+        c_(::flatbuffers::EndianScalar(_c)),
+        i_(::flatbuffers::EndianScalar(_i)) {
   }
   uint8_t dropped() const {
-    return flatbuffers::EndianScalar(dropped_);
+    return ::flatbuffers::EndianScalar(dropped_);
   }
   int8_t a() const {
-    return flatbuffers::EndianScalar(a_);
+    return ::flatbuffers::EndianScalar(a_);
   }
   int8_t b() const {
-    return flatbuffers::EndianScalar(b_);
+    return ::flatbuffers::EndianScalar(b_);
   }
   int8_t c() const {
-    return flatbuffers::EndianScalar(c_);
+    return ::flatbuffers::EndianScalar(c_);
   }
   int32_t i() const {
-    return flatbuffers::EndianScalar(i_);
+    return ::flatbuffers::EndianScalar(i_);
   }
 };
 FLATBUFFERS_STRUCT_END(RotationUpdateQ8, 8);
@@ -647,28 +654,28 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) RotationUpdateQ16 FLATBUFFERS_FINAL_CLASS
     (void)padding0__;
   }
   RotationUpdateQ16(uint8_t _dropped, int16_t _a, int16_t _b, int16_t _c, int32_t _i)
-      : dropped_(flatbuffers::EndianScalar(_dropped)),
+      : dropped_(::flatbuffers::EndianScalar(_dropped)),
         padding0__(0),
-        a_(flatbuffers::EndianScalar(_a)),
-        b_(flatbuffers::EndianScalar(_b)),
-        c_(flatbuffers::EndianScalar(_c)),
-        i_(flatbuffers::EndianScalar(_i)) {
+        a_(::flatbuffers::EndianScalar(_a)),
+        b_(::flatbuffers::EndianScalar(_b)),
+        c_(::flatbuffers::EndianScalar(_c)),
+        i_(::flatbuffers::EndianScalar(_i)) {
     (void)padding0__;
   }
   uint8_t dropped() const {
-    return flatbuffers::EndianScalar(dropped_);
+    return ::flatbuffers::EndianScalar(dropped_);
   }
   int16_t a() const {
-    return flatbuffers::EndianScalar(a_);
+    return ::flatbuffers::EndianScalar(a_);
   }
   int16_t b() const {
-    return flatbuffers::EndianScalar(b_);
+    return ::flatbuffers::EndianScalar(b_);
   }
   int16_t c() const {
-    return flatbuffers::EndianScalar(c_);
+    return ::flatbuffers::EndianScalar(c_);
   }
   int32_t i() const {
-    return flatbuffers::EndianScalar(i_);
+    return ::flatbuffers::EndianScalar(i_);
   }
 };
 FLATBUFFERS_STRUCT_END(RotationUpdateQ16, 12);
@@ -688,22 +695,22 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) SceneTime FLATBUFFERS_FINAL_CLASS {
         rate_denominator_(0) {
   }
   SceneTime(int32_t _frame, float _subframe, int32_t _rate_numerator, int32_t _rate_denominator)
-      : frame_(flatbuffers::EndianScalar(_frame)),
-        subframe_(flatbuffers::EndianScalar(_subframe)),
-        rate_numerator_(flatbuffers::EndianScalar(_rate_numerator)),
-        rate_denominator_(flatbuffers::EndianScalar(_rate_denominator)) {
+      : frame_(::flatbuffers::EndianScalar(_frame)),
+        subframe_(::flatbuffers::EndianScalar(_subframe)),
+        rate_numerator_(::flatbuffers::EndianScalar(_rate_numerator)),
+        rate_denominator_(::flatbuffers::EndianScalar(_rate_denominator)) {
   }
   int32_t frame() const {
-    return flatbuffers::EndianScalar(frame_);
+    return ::flatbuffers::EndianScalar(frame_);
   }
   float subframe() const {
-    return flatbuffers::EndianScalar(subframe_);
+    return ::flatbuffers::EndianScalar(subframe_);
   }
   int32_t rate_numerator() const {
-    return flatbuffers::EndianScalar(rate_numerator_);
+    return ::flatbuffers::EndianScalar(rate_numerator_);
   }
   int32_t rate_denominator() const {
-    return flatbuffers::EndianScalar(rate_denominator_);
+    return ::flatbuffers::EndianScalar(rate_denominator_);
   }
 };
 FLATBUFFERS_STRUCT_END(SceneTime, 16);
@@ -719,19 +726,19 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) CurveUpdate FLATBUFFERS_FINAL_CLASS {
         i_(0) {
   }
   CurveUpdate(float _value, int32_t _i)
-      : value_(flatbuffers::EndianScalar(_value)),
-        i_(flatbuffers::EndianScalar(_i)) {
+      : value_(::flatbuffers::EndianScalar(_value)),
+        i_(::flatbuffers::EndianScalar(_i)) {
   }
   float value() const {
-    return flatbuffers::EndianScalar(value_);
+    return ::flatbuffers::EndianScalar(value_);
   }
   int32_t i() const {
-    return flatbuffers::EndianScalar(i_);
+    return ::flatbuffers::EndianScalar(i_);
   }
 };
 FLATBUFFERS_STRUCT_END(CurveUpdate, 8);
 
-struct Transform FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct Transform FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef TransformBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_PARENT = 4,
@@ -745,8 +752,8 @@ struct Transform FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   int32_t parent() const {
     return GetField<int32_t>(VT_PARENT, 0);
   }
-  const flatbuffers::String *name() const {
-    return GetPointer<const flatbuffers::String *>(VT_NAME);
+  const ::flatbuffers::String *name() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_NAME);
   }
   const O3DS::Data::Translation *translation() const {
     return GetStruct<const O3DS::Data::Translation *>(VT_TRANSLATION);
@@ -757,13 +764,14 @@ struct Transform FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   const O3DS::Data::Scale *scale() const {
     return GetStruct<const O3DS::Data::Scale *>(VT_SCALE);
   }
-  const flatbuffers::Vector<const O3DS::Data::Matrix *> *matrix() const {
-    return GetPointer<const flatbuffers::Vector<const O3DS::Data::Matrix *> *>(VT_MATRIX);
+  const ::flatbuffers::Vector<const O3DS::Data::Matrix *> *matrix() const {
+    return GetPointer<const ::flatbuffers::Vector<const O3DS::Data::Matrix *> *>(VT_MATRIX);
   }
-  const flatbuffers::Vector<int8_t> *components() const {
-    return GetPointer<const flatbuffers::Vector<int8_t> *>(VT_COMPONENTS);
+  const ::flatbuffers::Vector<int8_t> *components() const {
+    return GetPointer<const ::flatbuffers::Vector<int8_t> *>(VT_COMPONENTS);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyField<int32_t>(verifier, VT_PARENT, 4) &&
            VerifyOffset(verifier, VT_NAME) &&
@@ -781,12 +789,12 @@ struct Transform FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct TransformBuilder {
   typedef Transform Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
   void add_parent(int32_t parent) {
     fbb_.AddElement<int32_t>(Transform::VT_PARENT, parent, 0);
   }
-  void add_name(flatbuffers::Offset<flatbuffers::String> name) {
+  void add_name(::flatbuffers::Offset<::flatbuffers::String> name) {
     fbb_.AddOffset(Transform::VT_NAME, name);
   }
   void add_translation(const O3DS::Data::Translation *translation) {
@@ -798,32 +806,32 @@ struct TransformBuilder {
   void add_scale(const O3DS::Data::Scale *scale) {
     fbb_.AddStruct(Transform::VT_SCALE, scale);
   }
-  void add_matrix(flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::Matrix *>> matrix) {
+  void add_matrix(::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::Matrix *>> matrix) {
     fbb_.AddOffset(Transform::VT_MATRIX, matrix);
   }
-  void add_components(flatbuffers::Offset<flatbuffers::Vector<int8_t>> components) {
+  void add_components(::flatbuffers::Offset<::flatbuffers::Vector<int8_t>> components) {
     fbb_.AddOffset(Transform::VT_COMPONENTS, components);
   }
-  explicit TransformBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit TransformBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<Transform> Finish() {
+  ::flatbuffers::Offset<Transform> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<Transform>(end);
+    auto o = ::flatbuffers::Offset<Transform>(end);
     return o;
   }
 };
 
-inline flatbuffers::Offset<Transform> CreateTransform(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<Transform> CreateTransform(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     int32_t parent = 0,
-    flatbuffers::Offset<flatbuffers::String> name = 0,
+    ::flatbuffers::Offset<::flatbuffers::String> name = 0,
     const O3DS::Data::Translation *translation = nullptr,
     const O3DS::Data::Rotation *rotation = nullptr,
     const O3DS::Data::Scale *scale = nullptr,
-    flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::Matrix *>> matrix = 0,
-    flatbuffers::Offset<flatbuffers::Vector<int8_t>> components = 0) {
+    ::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::Matrix *>> matrix = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<int8_t>> components = 0) {
   TransformBuilder builder_(_fbb);
   builder_.add_components(components);
   builder_.add_matrix(matrix);
@@ -835,8 +843,8 @@ inline flatbuffers::Offset<Transform> CreateTransform(
   return builder_.Finish();
 }
 
-inline flatbuffers::Offset<Transform> CreateTransformDirect(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<Transform> CreateTransformDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     int32_t parent = 0,
     const char *name = nullptr,
     const O3DS::Data::Translation *translation = nullptr,
@@ -858,7 +866,7 @@ inline flatbuffers::Offset<Transform> CreateTransformDirect(
       components__);
 }
 
-struct Subject FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct Subject FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef SubjectBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_NODES = 4,
@@ -869,11 +877,11 @@ struct Subject FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
     VT_FORMAT = 14,
     VT_CURVES = 16
   };
-  const flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::Transform>> *nodes() const {
-    return GetPointer<const flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::Transform>> *>(VT_NODES);
+  const ::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::Transform>> *nodes() const {
+    return GetPointer<const ::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::Transform>> *>(VT_NODES);
   }
-  const flatbuffers::String *name() const {
-    return GetPointer<const flatbuffers::String *>(VT_NAME);
+  const ::flatbuffers::String *name() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_NAME);
   }
   O3DS::Data::Direction x_axis() const {
     return static_cast<O3DS::Data::Direction>(GetField<int8_t>(VT_X_AXIS, 0));
@@ -884,13 +892,14 @@ struct Subject FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   O3DS::Data::Direction z_axis() const {
     return static_cast<O3DS::Data::Direction>(GetField<int8_t>(VT_Z_AXIS, 0));
   }
-  const flatbuffers::String *format() const {
-    return GetPointer<const flatbuffers::String *>(VT_FORMAT);
+  const ::flatbuffers::String *format() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_FORMAT);
   }
-  const flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::Curve>> *curves() const {
-    return GetPointer<const flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::Curve>> *>(VT_CURVES);
+  const ::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::Curve>> *curves() const {
+    return GetPointer<const ::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::Curve>> *>(VT_CURVES);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyOffset(verifier, VT_NODES) &&
            verifier.VerifyVector(nodes()) &&
@@ -911,12 +920,12 @@ struct Subject FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct SubjectBuilder {
   typedef Subject Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
-  void add_nodes(flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::Transform>>> nodes) {
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
+  void add_nodes(::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::Transform>>> nodes) {
     fbb_.AddOffset(Subject::VT_NODES, nodes);
   }
-  void add_name(flatbuffers::Offset<flatbuffers::String> name) {
+  void add_name(::flatbuffers::Offset<::flatbuffers::String> name) {
     fbb_.AddOffset(Subject::VT_NAME, name);
   }
   void add_x_axis(O3DS::Data::Direction x_axis) {
@@ -928,32 +937,32 @@ struct SubjectBuilder {
   void add_z_axis(O3DS::Data::Direction z_axis) {
     fbb_.AddElement<int8_t>(Subject::VT_Z_AXIS, static_cast<int8_t>(z_axis), 0);
   }
-  void add_format(flatbuffers::Offset<flatbuffers::String> format) {
+  void add_format(::flatbuffers::Offset<::flatbuffers::String> format) {
     fbb_.AddOffset(Subject::VT_FORMAT, format);
   }
-  void add_curves(flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::Curve>>> curves) {
+  void add_curves(::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::Curve>>> curves) {
     fbb_.AddOffset(Subject::VT_CURVES, curves);
   }
-  explicit SubjectBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit SubjectBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<Subject> Finish() {
+  ::flatbuffers::Offset<Subject> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<Subject>(end);
+    auto o = ::flatbuffers::Offset<Subject>(end);
     return o;
   }
 };
 
-inline flatbuffers::Offset<Subject> CreateSubject(
-    flatbuffers::FlatBufferBuilder &_fbb,
-    flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::Transform>>> nodes = 0,
-    flatbuffers::Offset<flatbuffers::String> name = 0,
+inline ::flatbuffers::Offset<Subject> CreateSubject(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    ::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::Transform>>> nodes = 0,
+    ::flatbuffers::Offset<::flatbuffers::String> name = 0,
     O3DS::Data::Direction x_axis = O3DS::Data::Direction_None,
     O3DS::Data::Direction y_axis = O3DS::Data::Direction_None,
     O3DS::Data::Direction z_axis = O3DS::Data::Direction_None,
-    flatbuffers::Offset<flatbuffers::String> format = 0,
-    flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::Curve>>> curves = 0) {
+    ::flatbuffers::Offset<::flatbuffers::String> format = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::Curve>>> curves = 0) {
   SubjectBuilder builder_(_fbb);
   builder_.add_curves(curves);
   builder_.add_format(format);
@@ -965,19 +974,19 @@ inline flatbuffers::Offset<Subject> CreateSubject(
   return builder_.Finish();
 }
 
-inline flatbuffers::Offset<Subject> CreateSubjectDirect(
-    flatbuffers::FlatBufferBuilder &_fbb,
-    const std::vector<flatbuffers::Offset<O3DS::Data::Transform>> *nodes = nullptr,
+inline ::flatbuffers::Offset<Subject> CreateSubjectDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    const std::vector<::flatbuffers::Offset<O3DS::Data::Transform>> *nodes = nullptr,
     const char *name = nullptr,
     O3DS::Data::Direction x_axis = O3DS::Data::Direction_None,
     O3DS::Data::Direction y_axis = O3DS::Data::Direction_None,
     O3DS::Data::Direction z_axis = O3DS::Data::Direction_None,
     const char *format = nullptr,
-    const std::vector<flatbuffers::Offset<O3DS::Data::Curve>> *curves = nullptr) {
-  auto nodes__ = nodes ? _fbb.CreateVector<flatbuffers::Offset<O3DS::Data::Transform>>(*nodes) : 0;
+    const std::vector<::flatbuffers::Offset<O3DS::Data::Curve>> *curves = nullptr) {
+  auto nodes__ = nodes ? _fbb.CreateVector<::flatbuffers::Offset<O3DS::Data::Transform>>(*nodes) : 0;
   auto name__ = name ? _fbb.CreateString(name) : 0;
   auto format__ = format ? _fbb.CreateString(format) : 0;
-  auto curves__ = curves ? _fbb.CreateVector<flatbuffers::Offset<O3DS::Data::Curve>>(*curves) : 0;
+  auto curves__ = curves ? _fbb.CreateVector<::flatbuffers::Offset<O3DS::Data::Curve>>(*curves) : 0;
   return O3DS::Data::CreateSubject(
       _fbb,
       nodes__,
@@ -989,7 +998,7 @@ inline flatbuffers::Offset<Subject> CreateSubjectDirect(
       curves__);
 }
 
-struct SubjectUpdate FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct SubjectUpdate FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef SubjectUpdateBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_NAME = 4,
@@ -1009,20 +1018,20 @@ struct SubjectUpdate FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
     VT_CURVES_Q16 = 32,
     VT_REF_SEQ = 34
   };
-  const flatbuffers::String *name() const {
-    return GetPointer<const flatbuffers::String *>(VT_NAME);
+  const ::flatbuffers::String *name() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_NAME);
   }
-  const flatbuffers::Vector<const O3DS::Data::TranslationUpdate *> *translations() const {
-    return GetPointer<const flatbuffers::Vector<const O3DS::Data::TranslationUpdate *> *>(VT_TRANSLATIONS);
+  const ::flatbuffers::Vector<const O3DS::Data::TranslationUpdate *> *translations() const {
+    return GetPointer<const ::flatbuffers::Vector<const O3DS::Data::TranslationUpdate *> *>(VT_TRANSLATIONS);
   }
-  const flatbuffers::Vector<const O3DS::Data::RotationUpdate *> *rotation() const {
-    return GetPointer<const flatbuffers::Vector<const O3DS::Data::RotationUpdate *> *>(VT_ROTATION);
+  const ::flatbuffers::Vector<const O3DS::Data::RotationUpdate *> *rotation() const {
+    return GetPointer<const ::flatbuffers::Vector<const O3DS::Data::RotationUpdate *> *>(VT_ROTATION);
   }
-  const flatbuffers::Vector<const O3DS::Data::ScaleUpdate *> *scale() const {
-    return GetPointer<const flatbuffers::Vector<const O3DS::Data::ScaleUpdate *> *>(VT_SCALE);
+  const ::flatbuffers::Vector<const O3DS::Data::ScaleUpdate *> *scale() const {
+    return GetPointer<const ::flatbuffers::Vector<const O3DS::Data::ScaleUpdate *> *>(VT_SCALE);
   }
-  const flatbuffers::Vector<const O3DS::Data::CurveUpdate *> *curves() const {
-    return GetPointer<const flatbuffers::Vector<const O3DS::Data::CurveUpdate *> *>(VT_CURVES);
+  const ::flatbuffers::Vector<const O3DS::Data::CurveUpdate *> *curves() const {
+    return GetPointer<const ::flatbuffers::Vector<const O3DS::Data::CurveUpdate *> *>(VT_CURVES);
   }
   uint32_t predictor_id() const {
     return GetField<uint32_t>(VT_PREDICTOR_ID, 0);
@@ -1036,28 +1045,29 @@ struct SubjectUpdate FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   float quant_half_range() const {
     return GetField<float>(VT_QUANT_HALF_RANGE, 0.0f);
   }
-  const flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ8 *> *translations_q8() const {
-    return GetPointer<const flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ8 *> *>(VT_TRANSLATIONS_Q8);
+  const ::flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ8 *> *translations_q8() const {
+    return GetPointer<const ::flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ8 *> *>(VT_TRANSLATIONS_Q8);
   }
-  const flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ16 *> *translations_q16() const {
-    return GetPointer<const flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ16 *> *>(VT_TRANSLATIONS_Q16);
+  const ::flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ16 *> *translations_q16() const {
+    return GetPointer<const ::flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ16 *> *>(VT_TRANSLATIONS_Q16);
   }
-  const flatbuffers::Vector<const O3DS::Data::RotationUpdateQ8 *> *rotations_q8() const {
-    return GetPointer<const flatbuffers::Vector<const O3DS::Data::RotationUpdateQ8 *> *>(VT_ROTATIONS_Q8);
+  const ::flatbuffers::Vector<const O3DS::Data::RotationUpdateQ8 *> *rotations_q8() const {
+    return GetPointer<const ::flatbuffers::Vector<const O3DS::Data::RotationUpdateQ8 *> *>(VT_ROTATIONS_Q8);
   }
-  const flatbuffers::Vector<const O3DS::Data::RotationUpdateQ16 *> *rotations_q16() const {
-    return GetPointer<const flatbuffers::Vector<const O3DS::Data::RotationUpdateQ16 *> *>(VT_ROTATIONS_Q16);
+  const ::flatbuffers::Vector<const O3DS::Data::RotationUpdateQ16 *> *rotations_q16() const {
+    return GetPointer<const ::flatbuffers::Vector<const O3DS::Data::RotationUpdateQ16 *> *>(VT_ROTATIONS_Q16);
   }
-  const flatbuffers::Vector<const O3DS::Data::CurveUpdateQ8 *> *curves_q8() const {
-    return GetPointer<const flatbuffers::Vector<const O3DS::Data::CurveUpdateQ8 *> *>(VT_CURVES_Q8);
+  const ::flatbuffers::Vector<const O3DS::Data::CurveUpdateQ8 *> *curves_q8() const {
+    return GetPointer<const ::flatbuffers::Vector<const O3DS::Data::CurveUpdateQ8 *> *>(VT_CURVES_Q8);
   }
-  const flatbuffers::Vector<const O3DS::Data::CurveUpdateQ16 *> *curves_q16() const {
-    return GetPointer<const flatbuffers::Vector<const O3DS::Data::CurveUpdateQ16 *> *>(VT_CURVES_Q16);
+  const ::flatbuffers::Vector<const O3DS::Data::CurveUpdateQ16 *> *curves_q16() const {
+    return GetPointer<const ::flatbuffers::Vector<const O3DS::Data::CurveUpdateQ16 *> *>(VT_CURVES_Q16);
   }
   uint64_t ref_seq() const {
     return GetField<uint64_t>(VT_REF_SEQ, 0);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyOffset(verifier, VT_NAME) &&
            verifier.VerifyString(name()) &&
@@ -1092,21 +1102,21 @@ struct SubjectUpdate FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct SubjectUpdateBuilder {
   typedef SubjectUpdate Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
-  void add_name(flatbuffers::Offset<flatbuffers::String> name) {
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
+  void add_name(::flatbuffers::Offset<::flatbuffers::String> name) {
     fbb_.AddOffset(SubjectUpdate::VT_NAME, name);
   }
-  void add_translations(flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::TranslationUpdate *>> translations) {
+  void add_translations(::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::TranslationUpdate *>> translations) {
     fbb_.AddOffset(SubjectUpdate::VT_TRANSLATIONS, translations);
   }
-  void add_rotation(flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::RotationUpdate *>> rotation) {
+  void add_rotation(::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::RotationUpdate *>> rotation) {
     fbb_.AddOffset(SubjectUpdate::VT_ROTATION, rotation);
   }
-  void add_scale(flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::ScaleUpdate *>> scale) {
+  void add_scale(::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::ScaleUpdate *>> scale) {
     fbb_.AddOffset(SubjectUpdate::VT_SCALE, scale);
   }
-  void add_curves(flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::CurveUpdate *>> curves) {
+  void add_curves(::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::CurveUpdate *>> curves) {
     fbb_.AddOffset(SubjectUpdate::VT_CURVES, curves);
   }
   void add_predictor_id(uint32_t predictor_id) {
@@ -1121,55 +1131,55 @@ struct SubjectUpdateBuilder {
   void add_quant_half_range(float quant_half_range) {
     fbb_.AddElement<float>(SubjectUpdate::VT_QUANT_HALF_RANGE, quant_half_range, 0.0f);
   }
-  void add_translations_q8(flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ8 *>> translations_q8) {
+  void add_translations_q8(::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ8 *>> translations_q8) {
     fbb_.AddOffset(SubjectUpdate::VT_TRANSLATIONS_Q8, translations_q8);
   }
-  void add_translations_q16(flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ16 *>> translations_q16) {
+  void add_translations_q16(::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ16 *>> translations_q16) {
     fbb_.AddOffset(SubjectUpdate::VT_TRANSLATIONS_Q16, translations_q16);
   }
-  void add_rotations_q8(flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::RotationUpdateQ8 *>> rotations_q8) {
+  void add_rotations_q8(::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::RotationUpdateQ8 *>> rotations_q8) {
     fbb_.AddOffset(SubjectUpdate::VT_ROTATIONS_Q8, rotations_q8);
   }
-  void add_rotations_q16(flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::RotationUpdateQ16 *>> rotations_q16) {
+  void add_rotations_q16(::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::RotationUpdateQ16 *>> rotations_q16) {
     fbb_.AddOffset(SubjectUpdate::VT_ROTATIONS_Q16, rotations_q16);
   }
-  void add_curves_q8(flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::CurveUpdateQ8 *>> curves_q8) {
+  void add_curves_q8(::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::CurveUpdateQ8 *>> curves_q8) {
     fbb_.AddOffset(SubjectUpdate::VT_CURVES_Q8, curves_q8);
   }
-  void add_curves_q16(flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::CurveUpdateQ16 *>> curves_q16) {
+  void add_curves_q16(::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::CurveUpdateQ16 *>> curves_q16) {
     fbb_.AddOffset(SubjectUpdate::VT_CURVES_Q16, curves_q16);
   }
   void add_ref_seq(uint64_t ref_seq) {
     fbb_.AddElement<uint64_t>(SubjectUpdate::VT_REF_SEQ, ref_seq, 0);
   }
-  explicit SubjectUpdateBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit SubjectUpdateBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<SubjectUpdate> Finish() {
+  ::flatbuffers::Offset<SubjectUpdate> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<SubjectUpdate>(end);
+    auto o = ::flatbuffers::Offset<SubjectUpdate>(end);
     return o;
   }
 };
 
-inline flatbuffers::Offset<SubjectUpdate> CreateSubjectUpdate(
-    flatbuffers::FlatBufferBuilder &_fbb,
-    flatbuffers::Offset<flatbuffers::String> name = 0,
-    flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::TranslationUpdate *>> translations = 0,
-    flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::RotationUpdate *>> rotation = 0,
-    flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::ScaleUpdate *>> scale = 0,
-    flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::CurveUpdate *>> curves = 0,
+inline ::flatbuffers::Offset<SubjectUpdate> CreateSubjectUpdate(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    ::flatbuffers::Offset<::flatbuffers::String> name = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::TranslationUpdate *>> translations = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::RotationUpdate *>> rotation = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::ScaleUpdate *>> scale = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::CurveUpdate *>> curves = 0,
     uint32_t predictor_id = 0,
     bool is_keyframe = false,
     float quant_byte_range = 0.0f,
     float quant_half_range = 0.0f,
-    flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ8 *>> translations_q8 = 0,
-    flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ16 *>> translations_q16 = 0,
-    flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::RotationUpdateQ8 *>> rotations_q8 = 0,
-    flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::RotationUpdateQ16 *>> rotations_q16 = 0,
-    flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::CurveUpdateQ8 *>> curves_q8 = 0,
-    flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::CurveUpdateQ16 *>> curves_q16 = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ8 *>> translations_q8 = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::TranslationUpdateQ16 *>> translations_q16 = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::RotationUpdateQ8 *>> rotations_q8 = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::RotationUpdateQ16 *>> rotations_q16 = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::CurveUpdateQ8 *>> curves_q8 = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<const O3DS::Data::CurveUpdateQ16 *>> curves_q16 = 0,
     uint64_t ref_seq = 0) {
   SubjectUpdateBuilder builder_(_fbb);
   builder_.add_ref_seq(ref_seq);
@@ -1191,8 +1201,8 @@ inline flatbuffers::Offset<SubjectUpdate> CreateSubjectUpdate(
   return builder_.Finish();
 }
 
-inline flatbuffers::Offset<SubjectUpdate> CreateSubjectUpdateDirect(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<SubjectUpdate> CreateSubjectUpdateDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     const char *name = nullptr,
     const std::vector<O3DS::Data::TranslationUpdate> *translations = nullptr,
     const std::vector<O3DS::Data::RotationUpdate> *rotation = nullptr,
@@ -1240,7 +1250,7 @@ inline flatbuffers::Offset<SubjectUpdate> CreateSubjectUpdateDirect(
       ref_seq);
 }
 
-struct SubjectList FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct SubjectList FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef SubjectListBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_SUBJECTS = 4,
@@ -1252,11 +1262,11 @@ struct SubjectList FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
     VT_PROTOCOL_VERSION = 16,
     VT_SCENE_TIME = 18
   };
-  const flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::Subject>> *subjects() const {
-    return GetPointer<const flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::Subject>> *>(VT_SUBJECTS);
+  const ::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::Subject>> *subjects() const {
+    return GetPointer<const ::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::Subject>> *>(VT_SUBJECTS);
   }
-  const flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::SubjectUpdate>> *updates() const {
-    return GetPointer<const flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::SubjectUpdate>> *>(VT_UPDATES);
+  const ::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::SubjectUpdate>> *updates() const {
+    return GetPointer<const ::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::SubjectUpdate>> *>(VT_UPDATES);
   }
   double time() const {
     return GetField<double>(VT_TIME, 0.0);
@@ -1276,7 +1286,8 @@ struct SubjectList FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   const O3DS::Data::SceneTime *scene_time() const {
     return GetStruct<const O3DS::Data::SceneTime *>(VT_SCENE_TIME);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyOffset(verifier, VT_SUBJECTS) &&
            verifier.VerifyVector(subjects()) &&
@@ -1296,12 +1307,12 @@ struct SubjectList FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct SubjectListBuilder {
   typedef SubjectList Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
-  void add_subjects(flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::Subject>>> subjects) {
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
+  void add_subjects(::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::Subject>>> subjects) {
     fbb_.AddOffset(SubjectList::VT_SUBJECTS, subjects);
   }
-  void add_updates(flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::SubjectUpdate>>> updates) {
+  void add_updates(::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::SubjectUpdate>>> updates) {
     fbb_.AddOffset(SubjectList::VT_UPDATES, updates);
   }
   void add_time(double time) {
@@ -1322,21 +1333,21 @@ struct SubjectListBuilder {
   void add_scene_time(const O3DS::Data::SceneTime *scene_time) {
     fbb_.AddStruct(SubjectList::VT_SCENE_TIME, scene_time);
   }
-  explicit SubjectListBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit SubjectListBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<SubjectList> Finish() {
+  ::flatbuffers::Offset<SubjectList> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<SubjectList>(end);
+    auto o = ::flatbuffers::Offset<SubjectList>(end);
     return o;
   }
 };
 
-inline flatbuffers::Offset<SubjectList> CreateSubjectList(
-    flatbuffers::FlatBufferBuilder &_fbb,
-    flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::Subject>>> subjects = 0,
-    flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<O3DS::Data::SubjectUpdate>>> updates = 0,
+inline ::flatbuffers::Offset<SubjectList> CreateSubjectList(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    ::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::Subject>>> subjects = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<O3DS::Data::SubjectUpdate>>> updates = 0,
     double time = 0.0,
     uint64_t tx_seq = 0,
     uint64_t tx_wallclock_us = 0,
@@ -1355,18 +1366,18 @@ inline flatbuffers::Offset<SubjectList> CreateSubjectList(
   return builder_.Finish();
 }
 
-inline flatbuffers::Offset<SubjectList> CreateSubjectListDirect(
-    flatbuffers::FlatBufferBuilder &_fbb,
-    const std::vector<flatbuffers::Offset<O3DS::Data::Subject>> *subjects = nullptr,
-    const std::vector<flatbuffers::Offset<O3DS::Data::SubjectUpdate>> *updates = nullptr,
+inline ::flatbuffers::Offset<SubjectList> CreateSubjectListDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    const std::vector<::flatbuffers::Offset<O3DS::Data::Subject>> *subjects = nullptr,
+    const std::vector<::flatbuffers::Offset<O3DS::Data::SubjectUpdate>> *updates = nullptr,
     double time = 0.0,
     uint64_t tx_seq = 0,
     uint64_t tx_wallclock_us = 0,
     uint32_t frame_epoch = 0,
     uint16_t protocol_version = 0,
     const O3DS::Data::SceneTime *scene_time = nullptr) {
-  auto subjects__ = subjects ? _fbb.CreateVector<flatbuffers::Offset<O3DS::Data::Subject>>(*subjects) : 0;
-  auto updates__ = updates ? _fbb.CreateVector<flatbuffers::Offset<O3DS::Data::SubjectUpdate>>(*updates) : 0;
+  auto subjects__ = subjects ? _fbb.CreateVector<::flatbuffers::Offset<O3DS::Data::Subject>>(*subjects) : 0;
+  auto updates__ = updates ? _fbb.CreateVector<::flatbuffers::Offset<O3DS::Data::SubjectUpdate>>(*updates) : 0;
   return O3DS::Data::CreateSubjectList(
       _fbb,
       subjects__,
@@ -1379,19 +1390,20 @@ inline flatbuffers::Offset<SubjectList> CreateSubjectListDirect(
       scene_time);
 }
 
-struct Curve FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct Curve FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef CurveBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_NAME = 4,
     VT_VALUE = 6
   };
-  const flatbuffers::String *name() const {
-    return GetPointer<const flatbuffers::String *>(VT_NAME);
+  const ::flatbuffers::String *name() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_NAME);
   }
   float value() const {
     return GetField<float>(VT_VALUE, 0.0f);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyOffset(verifier, VT_NAME) &&
            verifier.VerifyString(name()) &&
@@ -1402,28 +1414,28 @@ struct Curve FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct CurveBuilder {
   typedef Curve Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
-  void add_name(flatbuffers::Offset<flatbuffers::String> name) {
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
+  void add_name(::flatbuffers::Offset<::flatbuffers::String> name) {
     fbb_.AddOffset(Curve::VT_NAME, name);
   }
   void add_value(float value) {
     fbb_.AddElement<float>(Curve::VT_VALUE, value, 0.0f);
   }
-  explicit CurveBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit CurveBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<Curve> Finish() {
+  ::flatbuffers::Offset<Curve> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<Curve>(end);
+    auto o = ::flatbuffers::Offset<Curve>(end);
     return o;
   }
 };
 
-inline flatbuffers::Offset<Curve> CreateCurve(
-    flatbuffers::FlatBufferBuilder &_fbb,
-    flatbuffers::Offset<flatbuffers::String> name = 0,
+inline ::flatbuffers::Offset<Curve> CreateCurve(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    ::flatbuffers::Offset<::flatbuffers::String> name = 0,
     float value = 0.0f) {
   CurveBuilder builder_(_fbb);
   builder_.add_value(value);
@@ -1431,8 +1443,8 @@ inline flatbuffers::Offset<Curve> CreateCurve(
   return builder_.Finish();
 }
 
-inline flatbuffers::Offset<Curve> CreateCurveDirect(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<Curve> CreateCurveDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     const char *name = nullptr,
     float value = 0.0f) {
   auto name__ = name ? _fbb.CreateString(name) : 0;
@@ -1443,11 +1455,11 @@ inline flatbuffers::Offset<Curve> CreateCurveDirect(
 }
 
 inline const O3DS::Data::SubjectList *GetSubjectList(const void *buf) {
-  return flatbuffers::GetRoot<O3DS::Data::SubjectList>(buf);
+  return ::flatbuffers::GetRoot<O3DS::Data::SubjectList>(buf);
 }
 
 inline const O3DS::Data::SubjectList *GetSizePrefixedSubjectList(const void *buf) {
-  return flatbuffers::GetSizePrefixedRoot<O3DS::Data::SubjectList>(buf);
+  return ::flatbuffers::GetSizePrefixedRoot<O3DS::Data::SubjectList>(buf);
 }
 
 inline const char *SubjectListIdentifier() {
@@ -1455,34 +1467,36 @@ inline const char *SubjectListIdentifier() {
 }
 
 inline bool SubjectListBufferHasIdentifier(const void *buf) {
-  return flatbuffers::BufferHasIdentifier(
+  return ::flatbuffers::BufferHasIdentifier(
       buf, SubjectListIdentifier());
 }
 
 inline bool SizePrefixedSubjectListBufferHasIdentifier(const void *buf) {
-  return flatbuffers::BufferHasIdentifier(
+  return ::flatbuffers::BufferHasIdentifier(
       buf, SubjectListIdentifier(), true);
 }
 
+template <bool B = false>
 inline bool VerifySubjectListBuffer(
-    flatbuffers::Verifier &verifier) {
-  return verifier.VerifyBuffer<O3DS::Data::SubjectList>(SubjectListIdentifier());
+    ::flatbuffers::VerifierTemplate<B> &verifier) {
+  return verifier.template VerifyBuffer<O3DS::Data::SubjectList>(SubjectListIdentifier());
 }
 
+template <bool B = false>
 inline bool VerifySizePrefixedSubjectListBuffer(
-    flatbuffers::Verifier &verifier) {
-  return verifier.VerifySizePrefixedBuffer<O3DS::Data::SubjectList>(SubjectListIdentifier());
+    ::flatbuffers::VerifierTemplate<B> &verifier) {
+  return verifier.template VerifySizePrefixedBuffer<O3DS::Data::SubjectList>(SubjectListIdentifier());
 }
 
 inline void FinishSubjectListBuffer(
-    flatbuffers::FlatBufferBuilder &fbb,
-    flatbuffers::Offset<O3DS::Data::SubjectList> root) {
+    ::flatbuffers::FlatBufferBuilder &fbb,
+    ::flatbuffers::Offset<O3DS::Data::SubjectList> root) {
   fbb.Finish(root, SubjectListIdentifier());
 }
 
 inline void FinishSizePrefixedSubjectListBuffer(
-    flatbuffers::FlatBufferBuilder &fbb,
-    flatbuffers::Offset<O3DS::Data::SubjectList> root) {
+    ::flatbuffers::FlatBufferBuilder &fbb,
+    ::flatbuffers::Offset<O3DS::Data::SubjectList> root) {
   fbb.FinishSizePrefixed(root, SubjectListIdentifier());
 }
 

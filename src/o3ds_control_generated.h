@@ -6,6 +6,13 @@
 
 #include "flatbuffers/flatbuffers.h"
 
+// Ensure the included flatbuffers.h is the same version as when this file was
+// generated, otherwise it may not be compatible.
+static_assert(FLATBUFFERS_VERSION_MAJOR == 25 &&
+              FLATBUFFERS_VERSION_MINOR == 12 &&
+              FLATBUFFERS_VERSION_REVISION == 19,
+             "Non-compatible flatbuffers version included");
+
 namespace O3DS {
 namespace ControlData {
 
@@ -109,7 +116,7 @@ inline const char * const *EnumNamesValue() {
 }
 
 inline const char *EnumNameValue(Value e) {
-  if (flatbuffers::IsOutRange(e, Value_NONE, Value_BytesV)) return "";
+  if (::flatbuffers::IsOutRange(e, Value_NONE, Value_BytesV)) return "";
   const size_t index = static_cast<size_t>(e);
   return EnumNamesValue()[index];
 }
@@ -158,8 +165,10 @@ template<> struct ValueTraits<O3DS::ControlData::BytesV> {
   static const Value enum_value = Value_BytesV;
 };
 
-bool VerifyValue(flatbuffers::Verifier &verifier, const void *obj, Value type);
-bool VerifyValueVector(flatbuffers::Verifier &verifier, const flatbuffers::Vector<flatbuffers::Offset<void>> *values, const flatbuffers::Vector<uint8_t> *types);
+template <bool B = false>
+bool VerifyValue(::flatbuffers::VerifierTemplate<B> &verifier, const void *obj, Value type);
+template <bool B = false>
+bool VerifyValueVector(::flatbuffers::VerifierTemplate<B> &verifier, const ::flatbuffers::Vector<::flatbuffers::Offset<void>> *values, const ::flatbuffers::Vector<uint8_t> *types);
 
 FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(8) Vec3 FLATBUFFERS_FINAL_CLASS {
  private:
@@ -174,18 +183,18 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(8) Vec3 FLATBUFFERS_FINAL_CLASS {
         z_(0) {
   }
   Vec3(double _x, double _y, double _z)
-      : x_(flatbuffers::EndianScalar(_x)),
-        y_(flatbuffers::EndianScalar(_y)),
-        z_(flatbuffers::EndianScalar(_z)) {
+      : x_(::flatbuffers::EndianScalar(_x)),
+        y_(::flatbuffers::EndianScalar(_y)),
+        z_(::flatbuffers::EndianScalar(_z)) {
   }
   double x() const {
-    return flatbuffers::EndianScalar(x_);
+    return ::flatbuffers::EndianScalar(x_);
   }
   double y() const {
-    return flatbuffers::EndianScalar(y_);
+    return ::flatbuffers::EndianScalar(y_);
   }
   double z() const {
-    return flatbuffers::EndianScalar(z_);
+    return ::flatbuffers::EndianScalar(z_);
   }
 };
 FLATBUFFERS_STRUCT_END(Vec3, 24);
@@ -205,22 +214,22 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(8) Quat FLATBUFFERS_FINAL_CLASS {
         w_(0) {
   }
   Quat(double _x, double _y, double _z, double _w)
-      : x_(flatbuffers::EndianScalar(_x)),
-        y_(flatbuffers::EndianScalar(_y)),
-        z_(flatbuffers::EndianScalar(_z)),
-        w_(flatbuffers::EndianScalar(_w)) {
+      : x_(::flatbuffers::EndianScalar(_x)),
+        y_(::flatbuffers::EndianScalar(_y)),
+        z_(::flatbuffers::EndianScalar(_z)),
+        w_(::flatbuffers::EndianScalar(_w)) {
   }
   double x() const {
-    return flatbuffers::EndianScalar(x_);
+    return ::flatbuffers::EndianScalar(x_);
   }
   double y() const {
-    return flatbuffers::EndianScalar(y_);
+    return ::flatbuffers::EndianScalar(y_);
   }
   double z() const {
-    return flatbuffers::EndianScalar(z_);
+    return ::flatbuffers::EndianScalar(z_);
   }
   double w() const {
-    return flatbuffers::EndianScalar(w_);
+    return ::flatbuffers::EndianScalar(w_);
   }
 };
 FLATBUFFERS_STRUCT_END(Quat, 32);
@@ -240,27 +249,27 @@ FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) Color FLATBUFFERS_FINAL_CLASS {
         a_(0) {
   }
   Color(float _r, float _g, float _b, float _a)
-      : r_(flatbuffers::EndianScalar(_r)),
-        g_(flatbuffers::EndianScalar(_g)),
-        b_(flatbuffers::EndianScalar(_b)),
-        a_(flatbuffers::EndianScalar(_a)) {
+      : r_(::flatbuffers::EndianScalar(_r)),
+        g_(::flatbuffers::EndianScalar(_g)),
+        b_(::flatbuffers::EndianScalar(_b)),
+        a_(::flatbuffers::EndianScalar(_a)) {
   }
   float r() const {
-    return flatbuffers::EndianScalar(r_);
+    return ::flatbuffers::EndianScalar(r_);
   }
   float g() const {
-    return flatbuffers::EndianScalar(g_);
+    return ::flatbuffers::EndianScalar(g_);
   }
   float b() const {
-    return flatbuffers::EndianScalar(b_);
+    return ::flatbuffers::EndianScalar(b_);
   }
   float a() const {
-    return flatbuffers::EndianScalar(a_);
+    return ::flatbuffers::EndianScalar(a_);
   }
 };
 FLATBUFFERS_STRUCT_END(Color, 16);
 
-struct BoolV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct BoolV FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef BoolVBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_V = 4
@@ -268,7 +277,8 @@ struct BoolV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   bool v() const {
     return GetField<uint8_t>(VT_V, 0) != 0;
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyField<uint8_t>(verifier, VT_V, 1) &&
            verifier.EndTable();
@@ -277,31 +287,31 @@ struct BoolV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct BoolVBuilder {
   typedef BoolV Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
   void add_v(bool v) {
     fbb_.AddElement<uint8_t>(BoolV::VT_V, static_cast<uint8_t>(v), 0);
   }
-  explicit BoolVBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit BoolVBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<BoolV> Finish() {
+  ::flatbuffers::Offset<BoolV> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<BoolV>(end);
+    auto o = ::flatbuffers::Offset<BoolV>(end);
     return o;
   }
 };
 
-inline flatbuffers::Offset<BoolV> CreateBoolV(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<BoolV> CreateBoolV(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     bool v = false) {
   BoolVBuilder builder_(_fbb);
   builder_.add_v(v);
   return builder_.Finish();
 }
 
-struct IntV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct IntV FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef IntVBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_V = 4
@@ -309,7 +319,8 @@ struct IntV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   int64_t v() const {
     return GetField<int64_t>(VT_V, 0);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyField<int64_t>(verifier, VT_V, 8) &&
            verifier.EndTable();
@@ -318,31 +329,31 @@ struct IntV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct IntVBuilder {
   typedef IntV Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
   void add_v(int64_t v) {
     fbb_.AddElement<int64_t>(IntV::VT_V, v, 0);
   }
-  explicit IntVBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit IntVBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<IntV> Finish() {
+  ::flatbuffers::Offset<IntV> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<IntV>(end);
+    auto o = ::flatbuffers::Offset<IntV>(end);
     return o;
   }
 };
 
-inline flatbuffers::Offset<IntV> CreateIntV(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<IntV> CreateIntV(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     int64_t v = 0) {
   IntVBuilder builder_(_fbb);
   builder_.add_v(v);
   return builder_.Finish();
 }
 
-struct DoubleV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct DoubleV FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef DoubleVBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_V = 4
@@ -350,7 +361,8 @@ struct DoubleV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   double v() const {
     return GetField<double>(VT_V, 0.0);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyField<double>(verifier, VT_V, 8) &&
            verifier.EndTable();
@@ -359,39 +371,40 @@ struct DoubleV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct DoubleVBuilder {
   typedef DoubleV Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
   void add_v(double v) {
     fbb_.AddElement<double>(DoubleV::VT_V, v, 0.0);
   }
-  explicit DoubleVBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit DoubleVBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<DoubleV> Finish() {
+  ::flatbuffers::Offset<DoubleV> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<DoubleV>(end);
+    auto o = ::flatbuffers::Offset<DoubleV>(end);
     return o;
   }
 };
 
-inline flatbuffers::Offset<DoubleV> CreateDoubleV(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<DoubleV> CreateDoubleV(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     double v = 0.0) {
   DoubleVBuilder builder_(_fbb);
   builder_.add_v(v);
   return builder_.Finish();
 }
 
-struct StringV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct StringV FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef StringVBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_V = 4
   };
-  const flatbuffers::String *v() const {
-    return GetPointer<const flatbuffers::String *>(VT_V);
+  const ::flatbuffers::String *v() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_V);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyOffset(verifier, VT_V) &&
            verifier.VerifyString(v()) &&
@@ -401,32 +414,32 @@ struct StringV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct StringVBuilder {
   typedef StringV Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
-  void add_v(flatbuffers::Offset<flatbuffers::String> v) {
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
+  void add_v(::flatbuffers::Offset<::flatbuffers::String> v) {
     fbb_.AddOffset(StringV::VT_V, v);
   }
-  explicit StringVBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit StringVBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<StringV> Finish() {
+  ::flatbuffers::Offset<StringV> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<StringV>(end);
+    auto o = ::flatbuffers::Offset<StringV>(end);
     return o;
   }
 };
 
-inline flatbuffers::Offset<StringV> CreateStringV(
-    flatbuffers::FlatBufferBuilder &_fbb,
-    flatbuffers::Offset<flatbuffers::String> v = 0) {
+inline ::flatbuffers::Offset<StringV> CreateStringV(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    ::flatbuffers::Offset<::flatbuffers::String> v = 0) {
   StringVBuilder builder_(_fbb);
   builder_.add_v(v);
   return builder_.Finish();
 }
 
-inline flatbuffers::Offset<StringV> CreateStringVDirect(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<StringV> CreateStringVDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     const char *v = nullptr) {
   auto v__ = v ? _fbb.CreateString(v) : 0;
   return O3DS::ControlData::CreateStringV(
@@ -434,15 +447,16 @@ inline flatbuffers::Offset<StringV> CreateStringVDirect(
       v__);
 }
 
-struct NameV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct NameV FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef NameVBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_V = 4
   };
-  const flatbuffers::String *v() const {
-    return GetPointer<const flatbuffers::String *>(VT_V);
+  const ::flatbuffers::String *v() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_V);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyOffset(verifier, VT_V) &&
            verifier.VerifyString(v()) &&
@@ -452,32 +466,32 @@ struct NameV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct NameVBuilder {
   typedef NameV Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
-  void add_v(flatbuffers::Offset<flatbuffers::String> v) {
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
+  void add_v(::flatbuffers::Offset<::flatbuffers::String> v) {
     fbb_.AddOffset(NameV::VT_V, v);
   }
-  explicit NameVBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit NameVBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<NameV> Finish() {
+  ::flatbuffers::Offset<NameV> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<NameV>(end);
+    auto o = ::flatbuffers::Offset<NameV>(end);
     return o;
   }
 };
 
-inline flatbuffers::Offset<NameV> CreateNameV(
-    flatbuffers::FlatBufferBuilder &_fbb,
-    flatbuffers::Offset<flatbuffers::String> v = 0) {
+inline ::flatbuffers::Offset<NameV> CreateNameV(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    ::flatbuffers::Offset<::flatbuffers::String> v = 0) {
   NameVBuilder builder_(_fbb);
   builder_.add_v(v);
   return builder_.Finish();
 }
 
-inline flatbuffers::Offset<NameV> CreateNameVDirect(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<NameV> CreateNameVDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     const char *v = nullptr) {
   auto v__ = v ? _fbb.CreateString(v) : 0;
   return O3DS::ControlData::CreateNameV(
@@ -485,7 +499,7 @@ inline flatbuffers::Offset<NameV> CreateNameVDirect(
       v__);
 }
 
-struct Vec3V FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct Vec3V FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef Vec3VBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_V = 4
@@ -493,7 +507,8 @@ struct Vec3V FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   const O3DS::ControlData::Vec3 *v() const {
     return GetStruct<const O3DS::ControlData::Vec3 *>(VT_V);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyField<O3DS::ControlData::Vec3>(verifier, VT_V, 8) &&
            verifier.EndTable();
@@ -502,31 +517,31 @@ struct Vec3V FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct Vec3VBuilder {
   typedef Vec3V Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
   void add_v(const O3DS::ControlData::Vec3 *v) {
     fbb_.AddStruct(Vec3V::VT_V, v);
   }
-  explicit Vec3VBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit Vec3VBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<Vec3V> Finish() {
+  ::flatbuffers::Offset<Vec3V> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<Vec3V>(end);
+    auto o = ::flatbuffers::Offset<Vec3V>(end);
     return o;
   }
 };
 
-inline flatbuffers::Offset<Vec3V> CreateVec3V(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<Vec3V> CreateVec3V(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     const O3DS::ControlData::Vec3 *v = nullptr) {
   Vec3VBuilder builder_(_fbb);
   builder_.add_v(v);
   return builder_.Finish();
 }
 
-struct QuatV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct QuatV FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef QuatVBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_V = 4
@@ -534,7 +549,8 @@ struct QuatV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   const O3DS::ControlData::Quat *v() const {
     return GetStruct<const O3DS::ControlData::Quat *>(VT_V);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyField<O3DS::ControlData::Quat>(verifier, VT_V, 8) &&
            verifier.EndTable();
@@ -543,31 +559,31 @@ struct QuatV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct QuatVBuilder {
   typedef QuatV Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
   void add_v(const O3DS::ControlData::Quat *v) {
     fbb_.AddStruct(QuatV::VT_V, v);
   }
-  explicit QuatVBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit QuatVBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<QuatV> Finish() {
+  ::flatbuffers::Offset<QuatV> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<QuatV>(end);
+    auto o = ::flatbuffers::Offset<QuatV>(end);
     return o;
   }
 };
 
-inline flatbuffers::Offset<QuatV> CreateQuatV(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<QuatV> CreateQuatV(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     const O3DS::ControlData::Quat *v = nullptr) {
   QuatVBuilder builder_(_fbb);
   builder_.add_v(v);
   return builder_.Finish();
 }
 
-struct TransformV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct TransformV FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef TransformVBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_T = 4,
@@ -583,7 +599,8 @@ struct TransformV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   const O3DS::ControlData::Vec3 *s() const {
     return GetStruct<const O3DS::ControlData::Vec3 *>(VT_S);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyField<O3DS::ControlData::Vec3>(verifier, VT_T, 8) &&
            VerifyField<O3DS::ControlData::Quat>(verifier, VT_R, 8) &&
@@ -594,8 +611,8 @@ struct TransformV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct TransformVBuilder {
   typedef TransformV Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
   void add_t(const O3DS::ControlData::Vec3 *t) {
     fbb_.AddStruct(TransformV::VT_T, t);
   }
@@ -605,19 +622,19 @@ struct TransformVBuilder {
   void add_s(const O3DS::ControlData::Vec3 *s) {
     fbb_.AddStruct(TransformV::VT_S, s);
   }
-  explicit TransformVBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit TransformVBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<TransformV> Finish() {
+  ::flatbuffers::Offset<TransformV> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<TransformV>(end);
+    auto o = ::flatbuffers::Offset<TransformV>(end);
     return o;
   }
 };
 
-inline flatbuffers::Offset<TransformV> CreateTransformV(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<TransformV> CreateTransformV(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     const O3DS::ControlData::Vec3 *t = nullptr,
     const O3DS::ControlData::Quat *r = nullptr,
     const O3DS::ControlData::Vec3 *s = nullptr) {
@@ -628,7 +645,7 @@ inline flatbuffers::Offset<TransformV> CreateTransformV(
   return builder_.Finish();
 }
 
-struct ColorV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct ColorV FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef ColorVBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_V = 4
@@ -636,7 +653,8 @@ struct ColorV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   const O3DS::ControlData::Color *v() const {
     return GetStruct<const O3DS::ControlData::Color *>(VT_V);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyField<O3DS::ControlData::Color>(verifier, VT_V, 4) &&
            verifier.EndTable();
@@ -645,39 +663,40 @@ struct ColorV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct ColorVBuilder {
   typedef ColorV Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
   void add_v(const O3DS::ControlData::Color *v) {
     fbb_.AddStruct(ColorV::VT_V, v);
   }
-  explicit ColorVBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit ColorVBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<ColorV> Finish() {
+  ::flatbuffers::Offset<ColorV> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<ColorV>(end);
+    auto o = ::flatbuffers::Offset<ColorV>(end);
     return o;
   }
 };
 
-inline flatbuffers::Offset<ColorV> CreateColorV(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<ColorV> CreateColorV(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     const O3DS::ControlData::Color *v = nullptr) {
   ColorVBuilder builder_(_fbb);
   builder_.add_v(v);
   return builder_.Finish();
 }
 
-struct BytesV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct BytesV FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef BytesVBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_V = 4
   };
-  const flatbuffers::Vector<uint8_t> *v() const {
-    return GetPointer<const flatbuffers::Vector<uint8_t> *>(VT_V);
+  const ::flatbuffers::Vector<uint8_t> *v() const {
+    return GetPointer<const ::flatbuffers::Vector<uint8_t> *>(VT_V);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyOffset(verifier, VT_V) &&
            verifier.VerifyVector(v()) &&
@@ -687,32 +706,32 @@ struct BytesV FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct BytesVBuilder {
   typedef BytesV Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
-  void add_v(flatbuffers::Offset<flatbuffers::Vector<uint8_t>> v) {
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
+  void add_v(::flatbuffers::Offset<::flatbuffers::Vector<uint8_t>> v) {
     fbb_.AddOffset(BytesV::VT_V, v);
   }
-  explicit BytesVBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit BytesVBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<BytesV> Finish() {
+  ::flatbuffers::Offset<BytesV> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<BytesV>(end);
+    auto o = ::flatbuffers::Offset<BytesV>(end);
     return o;
   }
 };
 
-inline flatbuffers::Offset<BytesV> CreateBytesV(
-    flatbuffers::FlatBufferBuilder &_fbb,
-    flatbuffers::Offset<flatbuffers::Vector<uint8_t>> v = 0) {
+inline ::flatbuffers::Offset<BytesV> CreateBytesV(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    ::flatbuffers::Offset<::flatbuffers::Vector<uint8_t>> v = 0) {
   BytesVBuilder builder_(_fbb);
   builder_.add_v(v);
   return builder_.Finish();
 }
 
-inline flatbuffers::Offset<BytesV> CreateBytesVDirect(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<BytesV> CreateBytesVDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     const std::vector<uint8_t> *v = nullptr) {
   auto v__ = v ? _fbb.CreateVector<uint8_t>(*v) : 0;
   return O3DS::ControlData::CreateBytesV(
@@ -720,7 +739,7 @@ inline flatbuffers::Offset<BytesV> CreateBytesVDirect(
       v__);
 }
 
-struct Entry FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct Entry FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef EntryBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_KEY = 4,
@@ -729,11 +748,11 @@ struct Entry FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
     VT_VALUE = 10,
     VT_VERSION = 12
   };
-  const flatbuffers::String *key() const {
-    return GetPointer<const flatbuffers::String *>(VT_KEY);
+  const ::flatbuffers::String *key() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_KEY);
   }
-  const flatbuffers::String *target() const {
-    return GetPointer<const flatbuffers::String *>(VT_TARGET);
+  const ::flatbuffers::String *target() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_TARGET);
   }
   O3DS::ControlData::Value value_type() const {
     return static_cast<O3DS::ControlData::Value>(GetField<uint8_t>(VT_VALUE_TYPE, 0));
@@ -775,7 +794,8 @@ struct Entry FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   uint64_t version() const {
     return GetField<uint64_t>(VT_VERSION, 0);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyOffsetRequired(verifier, VT_KEY) &&
            verifier.VerifyString(key()) &&
@@ -831,41 +851,41 @@ template<> inline const O3DS::ControlData::BytesV *Entry::value_as<O3DS::Control
 
 struct EntryBuilder {
   typedef Entry Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
-  void add_key(flatbuffers::Offset<flatbuffers::String> key) {
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
+  void add_key(::flatbuffers::Offset<::flatbuffers::String> key) {
     fbb_.AddOffset(Entry::VT_KEY, key);
   }
-  void add_target(flatbuffers::Offset<flatbuffers::String> target) {
+  void add_target(::flatbuffers::Offset<::flatbuffers::String> target) {
     fbb_.AddOffset(Entry::VT_TARGET, target);
   }
   void add_value_type(O3DS::ControlData::Value value_type) {
     fbb_.AddElement<uint8_t>(Entry::VT_VALUE_TYPE, static_cast<uint8_t>(value_type), 0);
   }
-  void add_value(flatbuffers::Offset<void> value) {
+  void add_value(::flatbuffers::Offset<void> value) {
     fbb_.AddOffset(Entry::VT_VALUE, value);
   }
   void add_version(uint64_t version) {
     fbb_.AddElement<uint64_t>(Entry::VT_VERSION, version, 0);
   }
-  explicit EntryBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit EntryBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<Entry> Finish() {
+  ::flatbuffers::Offset<Entry> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<Entry>(end);
+    auto o = ::flatbuffers::Offset<Entry>(end);
     fbb_.Required(o, Entry::VT_KEY);
     return o;
   }
 };
 
-inline flatbuffers::Offset<Entry> CreateEntry(
-    flatbuffers::FlatBufferBuilder &_fbb,
-    flatbuffers::Offset<flatbuffers::String> key = 0,
-    flatbuffers::Offset<flatbuffers::String> target = 0,
+inline ::flatbuffers::Offset<Entry> CreateEntry(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    ::flatbuffers::Offset<::flatbuffers::String> key = 0,
+    ::flatbuffers::Offset<::flatbuffers::String> target = 0,
     O3DS::ControlData::Value value_type = O3DS::ControlData::Value_NONE,
-    flatbuffers::Offset<void> value = 0,
+    ::flatbuffers::Offset<void> value = 0,
     uint64_t version = 0) {
   EntryBuilder builder_(_fbb);
   builder_.add_version(version);
@@ -876,12 +896,12 @@ inline flatbuffers::Offset<Entry> CreateEntry(
   return builder_.Finish();
 }
 
-inline flatbuffers::Offset<Entry> CreateEntryDirect(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<Entry> CreateEntryDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     const char *key = nullptr,
     const char *target = nullptr,
     O3DS::ControlData::Value value_type = O3DS::ControlData::Value_NONE,
-    flatbuffers::Offset<void> value = 0,
+    ::flatbuffers::Offset<void> value = 0,
     uint64_t version = 0) {
   auto key__ = key ? _fbb.CreateString(key) : 0;
   auto target__ = target ? _fbb.CreateString(target) : 0;
@@ -894,23 +914,24 @@ inline flatbuffers::Offset<Entry> CreateEntryDirect(
       version);
 }
 
-struct Clear FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct Clear FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef ClearBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_KEY = 4,
     VT_TARGET = 6,
     VT_VERSION = 8
   };
-  const flatbuffers::String *key() const {
-    return GetPointer<const flatbuffers::String *>(VT_KEY);
+  const ::flatbuffers::String *key() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_KEY);
   }
-  const flatbuffers::String *target() const {
-    return GetPointer<const flatbuffers::String *>(VT_TARGET);
+  const ::flatbuffers::String *target() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_TARGET);
   }
   uint64_t version() const {
     return GetField<uint64_t>(VT_VERSION, 0);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyOffsetRequired(verifier, VT_KEY) &&
            verifier.VerifyString(key()) &&
@@ -923,33 +944,33 @@ struct Clear FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct ClearBuilder {
   typedef Clear Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
-  void add_key(flatbuffers::Offset<flatbuffers::String> key) {
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
+  void add_key(::flatbuffers::Offset<::flatbuffers::String> key) {
     fbb_.AddOffset(Clear::VT_KEY, key);
   }
-  void add_target(flatbuffers::Offset<flatbuffers::String> target) {
+  void add_target(::flatbuffers::Offset<::flatbuffers::String> target) {
     fbb_.AddOffset(Clear::VT_TARGET, target);
   }
   void add_version(uint64_t version) {
     fbb_.AddElement<uint64_t>(Clear::VT_VERSION, version, 0);
   }
-  explicit ClearBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit ClearBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<Clear> Finish() {
+  ::flatbuffers::Offset<Clear> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<Clear>(end);
+    auto o = ::flatbuffers::Offset<Clear>(end);
     fbb_.Required(o, Clear::VT_KEY);
     return o;
   }
 };
 
-inline flatbuffers::Offset<Clear> CreateClear(
-    flatbuffers::FlatBufferBuilder &_fbb,
-    flatbuffers::Offset<flatbuffers::String> key = 0,
-    flatbuffers::Offset<flatbuffers::String> target = 0,
+inline ::flatbuffers::Offset<Clear> CreateClear(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    ::flatbuffers::Offset<::flatbuffers::String> key = 0,
+    ::flatbuffers::Offset<::flatbuffers::String> target = 0,
     uint64_t version = 0) {
   ClearBuilder builder_(_fbb);
   builder_.add_version(version);
@@ -958,8 +979,8 @@ inline flatbuffers::Offset<Clear> CreateClear(
   return builder_.Finish();
 }
 
-inline flatbuffers::Offset<Clear> CreateClearDirect(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<Clear> CreateClearDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     const char *key = nullptr,
     const char *target = nullptr,
     uint64_t version = 0) {
@@ -972,7 +993,7 @@ inline flatbuffers::Offset<Clear> CreateClearDirect(
       version);
 }
 
-struct Event FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct Event FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef EventBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_EVENT_ID = 4,
@@ -986,11 +1007,11 @@ struct Event FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   uint64_t event_id() const {
     return GetField<uint64_t>(VT_EVENT_ID, 0);
   }
-  const flatbuffers::String *name() const {
-    return GetPointer<const flatbuffers::String *>(VT_NAME);
+  const ::flatbuffers::String *name() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_NAME);
   }
-  const flatbuffers::String *target() const {
-    return GetPointer<const flatbuffers::String *>(VT_TARGET);
+  const ::flatbuffers::String *target() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_TARGET);
   }
   O3DS::ControlData::Value value_type() const {
     return static_cast<O3DS::ControlData::Value>(GetField<uint8_t>(VT_VALUE_TYPE, 0));
@@ -1035,7 +1056,8 @@ struct Event FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   uint64_t time_us() const {
     return GetField<uint64_t>(VT_TIME_US, 0);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyField<uint64_t>(verifier, VT_EVENT_ID, 8) &&
            VerifyOffsetRequired(verifier, VT_NAME) &&
@@ -1093,21 +1115,21 @@ template<> inline const O3DS::ControlData::BytesV *Event::value_as<O3DS::Control
 
 struct EventBuilder {
   typedef Event Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
   void add_event_id(uint64_t event_id) {
     fbb_.AddElement<uint64_t>(Event::VT_EVENT_ID, event_id, 0);
   }
-  void add_name(flatbuffers::Offset<flatbuffers::String> name) {
+  void add_name(::flatbuffers::Offset<::flatbuffers::String> name) {
     fbb_.AddOffset(Event::VT_NAME, name);
   }
-  void add_target(flatbuffers::Offset<flatbuffers::String> target) {
+  void add_target(::flatbuffers::Offset<::flatbuffers::String> target) {
     fbb_.AddOffset(Event::VT_TARGET, target);
   }
   void add_value_type(O3DS::ControlData::Value value_type) {
     fbb_.AddElement<uint8_t>(Event::VT_VALUE_TYPE, static_cast<uint8_t>(value_type), 0);
   }
-  void add_value(flatbuffers::Offset<void> value) {
+  void add_value(::flatbuffers::Offset<void> value) {
     fbb_.AddOffset(Event::VT_VALUE, value);
   }
   void add_ttl_ms(uint32_t ttl_ms) {
@@ -1116,25 +1138,25 @@ struct EventBuilder {
   void add_time_us(uint64_t time_us) {
     fbb_.AddElement<uint64_t>(Event::VT_TIME_US, time_us, 0);
   }
-  explicit EventBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit EventBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<Event> Finish() {
+  ::flatbuffers::Offset<Event> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<Event>(end);
+    auto o = ::flatbuffers::Offset<Event>(end);
     fbb_.Required(o, Event::VT_NAME);
     return o;
   }
 };
 
-inline flatbuffers::Offset<Event> CreateEvent(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<Event> CreateEvent(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     uint64_t event_id = 0,
-    flatbuffers::Offset<flatbuffers::String> name = 0,
-    flatbuffers::Offset<flatbuffers::String> target = 0,
+    ::flatbuffers::Offset<::flatbuffers::String> name = 0,
+    ::flatbuffers::Offset<::flatbuffers::String> target = 0,
     O3DS::ControlData::Value value_type = O3DS::ControlData::Value_NONE,
-    flatbuffers::Offset<void> value = 0,
+    ::flatbuffers::Offset<void> value = 0,
     uint32_t ttl_ms = 2000,
     uint64_t time_us = 0) {
   EventBuilder builder_(_fbb);
@@ -1148,13 +1170,13 @@ inline flatbuffers::Offset<Event> CreateEvent(
   return builder_.Finish();
 }
 
-inline flatbuffers::Offset<Event> CreateEventDirect(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<Event> CreateEventDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     uint64_t event_id = 0,
     const char *name = nullptr,
     const char *target = nullptr,
     O3DS::ControlData::Value value_type = O3DS::ControlData::Value_NONE,
-    flatbuffers::Offset<void> value = 0,
+    ::flatbuffers::Offset<void> value = 0,
     uint32_t ttl_ms = 2000,
     uint64_t time_us = 0) {
   auto name__ = name ? _fbb.CreateString(name) : 0;
@@ -1170,7 +1192,7 @@ inline flatbuffers::Offset<Event> CreateEventDirect(
       time_us);
 }
 
-struct ControlMessage FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
+struct ControlMessage FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
   typedef ControlMessageBuilder Builder;
   enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
     VT_PROTOCOL_VERSION = 4,
@@ -1192,11 +1214,11 @@ struct ControlMessage FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   uint16_t protocol_version() const {
     return GetField<uint16_t>(VT_PROTOCOL_VERSION, 1);
   }
-  const flatbuffers::String *source_id() const {
-    return GetPointer<const flatbuffers::String *>(VT_SOURCE_ID);
+  const ::flatbuffers::String *source_id() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_SOURCE_ID);
   }
-  const flatbuffers::String *source_name() const {
-    return GetPointer<const flatbuffers::String *>(VT_SOURCE_NAME);
+  const ::flatbuffers::String *source_name() const {
+    return GetPointer<const ::flatbuffers::String *>(VT_SOURCE_NAME);
   }
   uint32_t epoch() const {
     return GetField<uint32_t>(VT_EPOCH, 0);
@@ -1210,17 +1232,17 @@ struct ControlMessage FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   uint64_t tx_wallclock_us() const {
     return GetField<uint64_t>(VT_TX_WALLCLOCK_US, 0);
   }
-  const flatbuffers::Vector<flatbuffers::Offset<flatbuffers::String>> *mocap_subjects() const {
-    return GetPointer<const flatbuffers::Vector<flatbuffers::Offset<flatbuffers::String>> *>(VT_MOCAP_SUBJECTS);
+  const ::flatbuffers::Vector<::flatbuffers::Offset<::flatbuffers::String>> *mocap_subjects() const {
+    return GetPointer<const ::flatbuffers::Vector<::flatbuffers::Offset<::flatbuffers::String>> *>(VT_MOCAP_SUBJECTS);
   }
-  const flatbuffers::Vector<flatbuffers::Offset<O3DS::ControlData::Entry>> *set() const {
-    return GetPointer<const flatbuffers::Vector<flatbuffers::Offset<O3DS::ControlData::Entry>> *>(VT_SET);
+  const ::flatbuffers::Vector<::flatbuffers::Offset<O3DS::ControlData::Entry>> *set() const {
+    return GetPointer<const ::flatbuffers::Vector<::flatbuffers::Offset<O3DS::ControlData::Entry>> *>(VT_SET);
   }
-  const flatbuffers::Vector<flatbuffers::Offset<O3DS::ControlData::Clear>> *clear() const {
-    return GetPointer<const flatbuffers::Vector<flatbuffers::Offset<O3DS::ControlData::Clear>> *>(VT_CLEAR);
+  const ::flatbuffers::Vector<::flatbuffers::Offset<O3DS::ControlData::Clear>> *clear() const {
+    return GetPointer<const ::flatbuffers::Vector<::flatbuffers::Offset<O3DS::ControlData::Clear>> *>(VT_CLEAR);
   }
-  const flatbuffers::Vector<flatbuffers::Offset<O3DS::ControlData::Event>> *events() const {
-    return GetPointer<const flatbuffers::Vector<flatbuffers::Offset<O3DS::ControlData::Event>> *>(VT_EVENTS);
+  const ::flatbuffers::Vector<::flatbuffers::Offset<O3DS::ControlData::Event>> *events() const {
+    return GetPointer<const ::flatbuffers::Vector<::flatbuffers::Offset<O3DS::ControlData::Event>> *>(VT_EVENTS);
   }
   uint32_t snapshot_id() const {
     return GetField<uint32_t>(VT_SNAPSHOT_ID, 0);
@@ -1234,7 +1256,8 @@ struct ControlMessage FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   uint64_t snapshot_seq() const {
     return GetField<uint64_t>(VT_SNAPSHOT_SEQ, 0);
   }
-  bool Verify(flatbuffers::Verifier &verifier) const {
+  template <bool B = false>
+  bool Verify(::flatbuffers::VerifierTemplate<B> &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyField<uint16_t>(verifier, VT_PROTOCOL_VERSION, 2) &&
            VerifyOffsetRequired(verifier, VT_SOURCE_ID) &&
@@ -1267,15 +1290,15 @@ struct ControlMessage FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
 
 struct ControlMessageBuilder {
   typedef ControlMessage Table;
-  flatbuffers::FlatBufferBuilder &fbb_;
-  flatbuffers::uoffset_t start_;
+  ::flatbuffers::FlatBufferBuilder &fbb_;
+  ::flatbuffers::uoffset_t start_;
   void add_protocol_version(uint16_t protocol_version) {
     fbb_.AddElement<uint16_t>(ControlMessage::VT_PROTOCOL_VERSION, protocol_version, 1);
   }
-  void add_source_id(flatbuffers::Offset<flatbuffers::String> source_id) {
+  void add_source_id(::flatbuffers::Offset<::flatbuffers::String> source_id) {
     fbb_.AddOffset(ControlMessage::VT_SOURCE_ID, source_id);
   }
-  void add_source_name(flatbuffers::Offset<flatbuffers::String> source_name) {
+  void add_source_name(::flatbuffers::Offset<::flatbuffers::String> source_name) {
     fbb_.AddOffset(ControlMessage::VT_SOURCE_NAME, source_name);
   }
   void add_epoch(uint32_t epoch) {
@@ -1290,16 +1313,16 @@ struct ControlMessageBuilder {
   void add_tx_wallclock_us(uint64_t tx_wallclock_us) {
     fbb_.AddElement<uint64_t>(ControlMessage::VT_TX_WALLCLOCK_US, tx_wallclock_us, 0);
   }
-  void add_mocap_subjects(flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<flatbuffers::String>>> mocap_subjects) {
+  void add_mocap_subjects(::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<::flatbuffers::String>>> mocap_subjects) {
     fbb_.AddOffset(ControlMessage::VT_MOCAP_SUBJECTS, mocap_subjects);
   }
-  void add_set(flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<O3DS::ControlData::Entry>>> set) {
+  void add_set(::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<O3DS::ControlData::Entry>>> set) {
     fbb_.AddOffset(ControlMessage::VT_SET, set);
   }
-  void add_clear(flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<O3DS::ControlData::Clear>>> clear) {
+  void add_clear(::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<O3DS::ControlData::Clear>>> clear) {
     fbb_.AddOffset(ControlMessage::VT_CLEAR, clear);
   }
-  void add_events(flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<O3DS::ControlData::Event>>> events) {
+  void add_events(::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<O3DS::ControlData::Event>>> events) {
     fbb_.AddOffset(ControlMessage::VT_EVENTS, events);
   }
   void add_snapshot_id(uint32_t snapshot_id) {
@@ -1314,31 +1337,31 @@ struct ControlMessageBuilder {
   void add_snapshot_seq(uint64_t snapshot_seq) {
     fbb_.AddElement<uint64_t>(ControlMessage::VT_SNAPSHOT_SEQ, snapshot_seq, 0);
   }
-  explicit ControlMessageBuilder(flatbuffers::FlatBufferBuilder &_fbb)
+  explicit ControlMessageBuilder(::flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
   }
-  flatbuffers::Offset<ControlMessage> Finish() {
+  ::flatbuffers::Offset<ControlMessage> Finish() {
     const auto end = fbb_.EndTable(start_);
-    auto o = flatbuffers::Offset<ControlMessage>(end);
+    auto o = ::flatbuffers::Offset<ControlMessage>(end);
     fbb_.Required(o, ControlMessage::VT_SOURCE_ID);
     return o;
   }
 };
 
-inline flatbuffers::Offset<ControlMessage> CreateControlMessage(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<ControlMessage> CreateControlMessage(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     uint16_t protocol_version = 1,
-    flatbuffers::Offset<flatbuffers::String> source_id = 0,
-    flatbuffers::Offset<flatbuffers::String> source_name = 0,
+    ::flatbuffers::Offset<::flatbuffers::String> source_id = 0,
+    ::flatbuffers::Offset<::flatbuffers::String> source_name = 0,
     uint32_t epoch = 0,
     uint64_t seq = 0,
     uint64_t sender_time_us = 0,
     uint64_t tx_wallclock_us = 0,
-    flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<flatbuffers::String>>> mocap_subjects = 0,
-    flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<O3DS::ControlData::Entry>>> set = 0,
-    flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<O3DS::ControlData::Clear>>> clear = 0,
-    flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<O3DS::ControlData::Event>>> events = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<::flatbuffers::String>>> mocap_subjects = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<O3DS::ControlData::Entry>>> set = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<O3DS::ControlData::Clear>>> clear = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<::flatbuffers::Offset<O3DS::ControlData::Event>>> events = 0,
     uint32_t snapshot_id = 0,
     uint16_t snapshot_part = 0,
     uint16_t snapshot_parts = 0,
@@ -1362,8 +1385,8 @@ inline flatbuffers::Offset<ControlMessage> CreateControlMessage(
   return builder_.Finish();
 }
 
-inline flatbuffers::Offset<ControlMessage> CreateControlMessageDirect(
-    flatbuffers::FlatBufferBuilder &_fbb,
+inline ::flatbuffers::Offset<ControlMessage> CreateControlMessageDirect(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
     uint16_t protocol_version = 1,
     const char *source_id = nullptr,
     const char *source_name = nullptr,
@@ -1371,20 +1394,20 @@ inline flatbuffers::Offset<ControlMessage> CreateControlMessageDirect(
     uint64_t seq = 0,
     uint64_t sender_time_us = 0,
     uint64_t tx_wallclock_us = 0,
-    const std::vector<flatbuffers::Offset<flatbuffers::String>> *mocap_subjects = nullptr,
-    const std::vector<flatbuffers::Offset<O3DS::ControlData::Entry>> *set = nullptr,
-    const std::vector<flatbuffers::Offset<O3DS::ControlData::Clear>> *clear = nullptr,
-    const std::vector<flatbuffers::Offset<O3DS::ControlData::Event>> *events = nullptr,
+    const std::vector<::flatbuffers::Offset<::flatbuffers::String>> *mocap_subjects = nullptr,
+    const std::vector<::flatbuffers::Offset<O3DS::ControlData::Entry>> *set = nullptr,
+    const std::vector<::flatbuffers::Offset<O3DS::ControlData::Clear>> *clear = nullptr,
+    const std::vector<::flatbuffers::Offset<O3DS::ControlData::Event>> *events = nullptr,
     uint32_t snapshot_id = 0,
     uint16_t snapshot_part = 0,
     uint16_t snapshot_parts = 0,
     uint64_t snapshot_seq = 0) {
   auto source_id__ = source_id ? _fbb.CreateString(source_id) : 0;
   auto source_name__ = source_name ? _fbb.CreateString(source_name) : 0;
-  auto mocap_subjects__ = mocap_subjects ? _fbb.CreateVector<flatbuffers::Offset<flatbuffers::String>>(*mocap_subjects) : 0;
-  auto set__ = set ? _fbb.CreateVector<flatbuffers::Offset<O3DS::ControlData::Entry>>(*set) : 0;
-  auto clear__ = clear ? _fbb.CreateVector<flatbuffers::Offset<O3DS::ControlData::Clear>>(*clear) : 0;
-  auto events__ = events ? _fbb.CreateVector<flatbuffers::Offset<O3DS::ControlData::Event>>(*events) : 0;
+  auto mocap_subjects__ = mocap_subjects ? _fbb.CreateVector<::flatbuffers::Offset<::flatbuffers::String>>(*mocap_subjects) : 0;
+  auto set__ = set ? _fbb.CreateVector<::flatbuffers::Offset<O3DS::ControlData::Entry>>(*set) : 0;
+  auto clear__ = clear ? _fbb.CreateVector<::flatbuffers::Offset<O3DS::ControlData::Clear>>(*clear) : 0;
+  auto events__ = events ? _fbb.CreateVector<::flatbuffers::Offset<O3DS::ControlData::Event>>(*events) : 0;
   return O3DS::ControlData::CreateControlMessage(
       _fbb,
       protocol_version,
@@ -1404,7 +1427,8 @@ inline flatbuffers::Offset<ControlMessage> CreateControlMessageDirect(
       snapshot_seq);
 }
 
-inline bool VerifyValue(flatbuffers::Verifier &verifier, const void *obj, Value type) {
+template <bool B>
+inline bool VerifyValue(::flatbuffers::VerifierTemplate<B> &verifier, const void *obj, Value type) {
   switch (type) {
     case Value_NONE: {
       return true;
@@ -1453,10 +1477,11 @@ inline bool VerifyValue(flatbuffers::Verifier &verifier, const void *obj, Value 
   }
 }
 
-inline bool VerifyValueVector(flatbuffers::Verifier &verifier, const flatbuffers::Vector<flatbuffers::Offset<void>> *values, const flatbuffers::Vector<uint8_t> *types) {
+template <bool B>
+inline bool VerifyValueVector(::flatbuffers::VerifierTemplate<B> &verifier, const ::flatbuffers::Vector<::flatbuffers::Offset<void>> *values, const ::flatbuffers::Vector<uint8_t> *types) {
   if (!values || !types) return !values && !types;
   if (values->size() != types->size()) return false;
-  for (flatbuffers::uoffset_t i = 0; i < values->size(); ++i) {
+  for (::flatbuffers::uoffset_t i = 0; i < values->size(); ++i) {
     if (!VerifyValue(
         verifier,  values->Get(i), types->GetEnum<Value>(i))) {
       return false;
@@ -1466,11 +1491,11 @@ inline bool VerifyValueVector(flatbuffers::Verifier &verifier, const flatbuffers
 }
 
 inline const O3DS::ControlData::ControlMessage *GetControlMessage(const void *buf) {
-  return flatbuffers::GetRoot<O3DS::ControlData::ControlMessage>(buf);
+  return ::flatbuffers::GetRoot<O3DS::ControlData::ControlMessage>(buf);
 }
 
 inline const O3DS::ControlData::ControlMessage *GetSizePrefixedControlMessage(const void *buf) {
-  return flatbuffers::GetSizePrefixedRoot<O3DS::ControlData::ControlMessage>(buf);
+  return ::flatbuffers::GetSizePrefixedRoot<O3DS::ControlData::ControlMessage>(buf);
 }
 
 inline const char *ControlMessageIdentifier() {
@@ -1478,34 +1503,36 @@ inline const char *ControlMessageIdentifier() {
 }
 
 inline bool ControlMessageBufferHasIdentifier(const void *buf) {
-  return flatbuffers::BufferHasIdentifier(
+  return ::flatbuffers::BufferHasIdentifier(
       buf, ControlMessageIdentifier());
 }
 
 inline bool SizePrefixedControlMessageBufferHasIdentifier(const void *buf) {
-  return flatbuffers::BufferHasIdentifier(
+  return ::flatbuffers::BufferHasIdentifier(
       buf, ControlMessageIdentifier(), true);
 }
 
+template <bool B = false>
 inline bool VerifyControlMessageBuffer(
-    flatbuffers::Verifier &verifier) {
-  return verifier.VerifyBuffer<O3DS::ControlData::ControlMessage>(ControlMessageIdentifier());
+    ::flatbuffers::VerifierTemplate<B> &verifier) {
+  return verifier.template VerifyBuffer<O3DS::ControlData::ControlMessage>(ControlMessageIdentifier());
 }
 
+template <bool B = false>
 inline bool VerifySizePrefixedControlMessageBuffer(
-    flatbuffers::Verifier &verifier) {
-  return verifier.VerifySizePrefixedBuffer<O3DS::ControlData::ControlMessage>(ControlMessageIdentifier());
+    ::flatbuffers::VerifierTemplate<B> &verifier) {
+  return verifier.template VerifySizePrefixedBuffer<O3DS::ControlData::ControlMessage>(ControlMessageIdentifier());
 }
 
 inline void FinishControlMessageBuffer(
-    flatbuffers::FlatBufferBuilder &fbb,
-    flatbuffers::Offset<O3DS::ControlData::ControlMessage> root) {
+    ::flatbuffers::FlatBufferBuilder &fbb,
+    ::flatbuffers::Offset<O3DS::ControlData::ControlMessage> root) {
   fbb.Finish(root, ControlMessageIdentifier());
 }
 
 inline void FinishSizePrefixedControlMessageBuffer(
-    flatbuffers::FlatBufferBuilder &fbb,
-    flatbuffers::Offset<O3DS::ControlData::ControlMessage> root) {
+    ::flatbuffers::FlatBufferBuilder &fbb,
+    ::flatbuffers::Offset<O3DS::ControlData::ControlMessage> root) {
   fbb.FinishSizePrefixed(root, ControlMessageIdentifier());
 }
 

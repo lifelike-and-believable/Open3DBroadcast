@@ -33,7 +33,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Ensure Git supports long paths (Windows)
         shell: pwsh
@@ -97,7 +97,7 @@ jobs:
             Copy-Item -Destination "$env:BUILD_DIR\package\lib" -Force
 
       - name: Upload artifact (static libs)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: webrtc-windows-x64-static-release
           path: ${{ env.BUILD_DIR }}\package\lib\*.lib

@@ -66,13 +66,16 @@ jobs:
           git checkout -q $actual
           if ($LASTEXITCODE -ne 0) { throw "git checkout failed" }
 
+      # For Build/Scripts/Enter-MsvcEnv.ps1 only; NNG is fetched above, into runner.temp.
+      - name: Checkout
+        uses: actions/checkout@v7
+
       # As windows.yml and core-tests.yml: cl.exe, INCLUDE/LIB and Visual Studio's CMake and
       # Ninja on PATH; the configure below names cl explicitly.
       - name: Setup MSVC
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
-        with:
-          arch: x64
-          toolset: ${{ env.NNG_MSVC_TOOLSET }}
+        shell: powershell
+        run: |
+          & .\Build\Scripts\Enter-MsvcEnv.ps1 -Toolset $env:NNG_MSVC_TOOLSET
 
       - name: Build and install NNG
         working-directory: ${{ runner.temp }}/nng
@@ -126,7 +129,7 @@ jobs:
           $json
 
       - name: Upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nng-win64-${{ env.NNG_TAG }}
           path: ${{ runner.temp }}/nng-out
