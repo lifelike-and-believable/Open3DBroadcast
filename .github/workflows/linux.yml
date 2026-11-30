@@ -16,8 +16,11 @@ jobs:
     runs-on: [ ubuntu-latest ]
 
     steps:
+    # The tag that started the run (vX.Y.Z), with and without the "v".
     - id: get_version
-      uses: dhkatz/get-version-action@9166b8a614609209809cdef096d62b39287139cb # v3.0.0
+      run: |
+        echo "version=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+        echo "version-without-v=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
     - name: Checkout code
       uses: actions/checkout@v7

@@ -15,7 +15,7 @@ jobs:
     # (open3dbroadcast-plugin-ci.yml) - a known-good, curated MSVC toolchain.
     # GitHub-hosted windows-latest's generic image bundles Strawberry Perl's
     # MinGW gcc.exe, which CMake's default Ninja generator picks up ahead of
-    # cl.exe regardless of PATH order or msvc-dev-cmd, and has no full Visual
+    # cl.exe regardless of PATH order, and has no full Visual
     # Studio IDE install for the VS project generator to discover either -
     # this workflow was apparently only ever exercised on a self-hosted
     # runner in the past, which is why none of that surfaced before.
@@ -25,8 +25,13 @@ jobs:
       CXX: cl
 
     steps:
+      # The tag that started the run (vX.Y.Z), with and without the "v".
       - id: get_version
-        uses: dhkatz/get-version-action@9166b8a614609209809cdef096d62b39287139cb # v3.0.0
+        shell: powershell
+        run: |
+          $version = $env:GITHUB_REF_NAME
+          # Not Out-File: Windows PowerShell would write UTF-16 or a byte order mark.
+          [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "version=$version`nversion-without-v=$($version -replace '^v', '')`n")
 
       - name: Checkout code
         uses: actions/checkout@v7
@@ -50,13 +55,13 @@ jobs:
       # above to actually resolve to something. Deliberately NOT using
       # `-G "Visual Studio 17 2022"`: that generator requires vswhere to find
       # a full Visual Studio IDE installation, which windows-latest doesn't
-      # have (only a standalone toolset via msvc-dev-cmd). Ninja + an
+      # have (only a standalone toolset). Ninja + an
       # explicit CC/CXX needs no such discovery and is the standard
       # combination for this.
       - name: Setup MSVC
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
-        with:
-          arch: x64
+        shell: powershell
+        run: |
+          & .\Build\Scripts\Enter-MsvcEnv.ps1
 
       - name: NNG
         working-directory: thirdparty/nng
