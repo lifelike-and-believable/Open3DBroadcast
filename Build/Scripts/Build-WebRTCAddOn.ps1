@@ -37,7 +37,10 @@ param(
   # source file must include what it uses.
   [switch]$StrictIncludes,
   # Fail when the compiler reports a warning in a file under the add-on (CI-4).
-  [switch]$FailOnWarnings
+  [switch]$FailOnWarnings,
+  # Source engines (the UE 6 spike leg): before building, fail if the build would link an engine
+  # binary (Test-NoEngineBuild.ps1), so the host project never rebuilds the engine.
+  [switch]$GateEngineBuild
 )
 
 function Write-Failure([string]$Message) {
@@ -122,13 +125,21 @@ Write-Host "  $AddOnName from $AddOnDir"
 
 # --- Build ---
 $logPath = Join-Path (Split-Path -Parent $HostProjectDir) ((Split-Path -Leaf $HostProjectDir) + "-UBT.log")
+$strictArgs = @()
+if ($StrictIncludes) {
+  $strictArgs = @("-NoPCH", "-NoSharedPCH", "-DisableUnity")
+}
+if ($GateEngineBuild) {
+  & (Join-Path $PSScriptRoot "Test-NoEngineBuild.ps1") -UEPath $UEPath -Target UnrealEditor -ProjectFile $ProjectFile -LogDir (Split-Path -Parent $HostProjectDir) -Label ((Split-Path -Leaf $HostProjectDir) + "-EngineGate") -ExtraArgs $strictArgs
+  if ($LASTEXITCODE -ne 0) {
+    Write-Failure "Not building ${AddOnName}, because the build would build engine binaries."
+    exit 1
+  }
+}
 Write-Host "Building UnrealEditor Win64 $Configuration for the host project (log: $logPath)"
 # The host project has no Source folder, so its editor target is the engine's UnrealEditor target;
 # UBT then builds only the project's plugins (the engine is precompiled).
-$ubtArgs = @("UnrealEditor", "Win64", $Configuration, "-Project=$ProjectFile", "-WaitMutex", "-NoHotReload")
-if ($StrictIncludes) {
-  $ubtArgs += @("-NoPCH", "-NoSharedPCH", "-DisableUnity")
-}
+$ubtArgs = @("UnrealEditor", "Win64", $Configuration, "-Project=$ProjectFile", "-WaitMutex", "-NoHotReload") + $strictArgs
 & $buildBat $ubtArgs | Tee-Object -FilePath $logPath
 $buildExit = $LASTEXITCODE
 if ($null -eq $buildExit) { $buildExit = 1 }

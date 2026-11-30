@@ -38,9 +38,13 @@ if ($EngineVersion) {
 # A source build (no Engine\Build\InstalledBuild.txt, e.g. the UE 6 tree at C:\UE6Source\UE6) has no
 # precompiled engine: BuildPlugin and every UBT build of a project would compile any engine module
 # that is missing or out of date, which can take hours on the shared runner. This script never
-# builds the engine. It checks that the editor is there and asks UBT, without building, whether the
-# UnrealEditor target is up to date: -NoEngineChanges stops before UBT deletes or rewrites an
-# existing engine file, and -WriteOutdatedActions lists the remaining actions instead of running them.
+# builds the engine. It checks that the editor is there, then:
+#  1. records, without gating, what UBT would change for UnrealEditor: -NoEngineChanges stops before
+#     any file is deleted or written and lists the existing engine files a build would change, and
+#     -VeryVerbose puts UBT's reasons ("Prerequisite ... is newer") in the log. Bookkeeping files
+#     (.modules, .uclasses, .version, .target) may be listed: builds rewrite them, binaries stay.
+#  2. fails unless Test-NoEngineBuild.ps1 finds no engine binary to link for UnrealEditor, which
+#     covers engine compilation too (an outdated compile makes its link outdated).
 if (Test-Path -LiteralPath (Join-Path $UEPath "Engine\Build\InstalledBuild.txt")) {
   Write-Host "[OK] Installed engine build"
 } else {
@@ -53,28 +57,20 @@ if (Test-Path -LiteralPath (Join-Path $UEPath "Engine\Build\InstalledBuild.txt")
   }
   if (-not $LogDir) { $LogDir = [IO.Path]::GetTempPath() }
   New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
-  $probeLog = Join-Path $LogDir "EngineProbe-UBT.log"
-  $probeActions = Join-Path $LogDir "EngineProbe-OutdatedActions.json"
-  if (Test-Path -LiteralPath $probeActions) { Remove-Item -LiteralPath $probeActions -Force }
   $buildBat = Join-Path $UEPath "Engine\Build\BatchFiles\Build.bat"
-  Write-Host "Checking that UnrealEditor Win64 Development is up to date (log: $probeLog)"
-  & $buildBat UnrealEditor Win64 Development -WaitMutex -NoEngineChanges "-WriteOutdatedActions=$probeActions" | Tee-Object -FilePath $probeLog
-  $probeExit = $LASTEXITCODE
-  if ($probeExit -ne 0) {
-    Write-Error "The engine probe failed with exit code $probeExit; the engine at $UEPath is out of date or UBT could not run. Build UnrealEditor Win64 Development there first. See $probeLog."
+  $probeLog = Join-Path $LogDir "EngineProbe-All.log"
+  $probeActions = Join-Path $LogDir "EngineProbe-All-OutdatedActions.json"
+  Write-Host "Recording what building UnrealEditor Win64 Development would change (log: $probeLog)"
+  # The log is long with -VeryVerbose, so it goes to the file only.
+  & $buildBat UnrealEditor Win64 Development -WaitMutex -NoHotReload -NoEngineChanges -VeryVerbose "-WriteOutdatedActions=$probeActions" | Out-File -FilePath $probeLog -Encoding utf8
+  Write-Host "UnrealBuildTool exited with $LASTEXITCODE (not a gate: bookkeeping files alone also make it fail)"
+  Get-Content -LiteralPath $probeLog | Select-String -Pattern 'Building would modify|Result:|is newer than the last execution|doesn''t exist\.' | Select-Object -First 40 | ForEach-Object { Write-Host "  $_" }
+
+  & (Join-Path $PSScriptRoot "Test-NoEngineBuild.ps1") -UEPath $UEPath -Target UnrealEditor -LogDir $LogDir -Label "EngineProbe-Link"
+  if ($LASTEXITCODE -ne 0) {
+    Write-Error "Building in $UEPath would build engine binaries. Build UnrealEditor Win64 Development there first; CI does not build the engine."
     exit 1
   }
-  if (!(Test-Path -LiteralPath $probeActions)) {
-    Write-Error "The engine probe wrote no action list ($probeActions). See $probeLog."
-    exit 1
-  }
-  $outdated = @([regex]::Matches((Get-Content -LiteralPath $probeActions -Raw), '"StatusDescription"\s*:\s*"([^"]*)"') | ForEach-Object { $_.Groups[1].Value })
-  if ($outdated.Count -gt 0) {
-    $outdated | Select-Object -First 20 | ForEach-Object { Write-Host "  outdated: $_" }
-    Write-Error "UnrealEditor Win64 Development in $UEPath has $($outdated.Count) action(s) to run. Build it there first; CI does not build the engine."
-    exit 1
-  }
-  Write-Host "[OK] Source engine: UnrealEditor Win64 Development is up to date"
 }
 
 $resolvedUE = (Resolve-Path -LiteralPath $UEPath).Path
