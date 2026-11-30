@@ -70,26 +70,56 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DSharedSecretsRedactUrlTest, "Open3DBroadcas
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FO3DSharedSecretsRedactUrlTest::RunTest(const FString& Parameters)
 {
-	TestEqual(TEXT("Plain URL unchanged"),
-		O3DRedact::Url(TEXT("wss://livekit.example.com:7880/rtc")), FString(TEXT("wss://livekit.example.com:7880/rtc")));
+	TestEqual(TEXT("URL without a path unchanged"),
+		O3DRedact::Url(TEXT("wss://livekit.example.com:7880")), FString(TEXT("wss://livekit.example.com:7880")));
 	TestEqual(TEXT("Query values redacted, names kept"),
 		O3DRedact::Url(TEXT("https://relay.example.com:443/moq?jwt=abc.def&room=stage")),
-		FString(TEXT("https://relay.example.com:443/moq?jwt=<redacted>&room=<redacted>")));
+		FString(TEXT("https://relay.example.com:443/<redacted>?jwt=<redacted>&room=<redacted>")));
 	TestEqual(TEXT("User-info and fragment redacted"),
 		O3DRedact::Url(TEXT("https://user:pw@host.example.com/token#frag")),
-		FString(TEXT("https://<redacted>@host.example.com/token#<redacted>")));
+		FString(TEXT("https://<redacted>@host.example.com/<redacted>#<redacted>")));
 	TestEqual(TEXT("Bare query component redacted"),
 		O3DRedact::Url(TEXT("tcp://127.0.0.1:9000?s3cr3t")), FString(TEXT("tcp://127.0.0.1:9000?<redacted>")));
 	TestEqual(TEXT("No scheme keeps host and path"),
 		O3DRedact::Url(TEXT("host:1234/path?token=abc")), FString(TEXT("host:1234/path?token=<redacted>")));
 	TestEqual(TEXT("'@' in the path is not user-info"),
-		O3DRedact::Url(TEXT("https://host/a@b")), FString(TEXT("https://host/a@b")));
+		O3DRedact::Url(TEXT("https://host/a@b")), FString(TEXT("https://host/<redacted>")));
 	TestEqual(TEXT("Empty stays empty"), O3DRedact::Url(FString()), FString());
 
 	const FString Redacted = O3DRedact::Url(TEXT("wss://u:hunter2@h/p?token=abc123#xyz789"));
 	TestFalse(TEXT("Password gone"), Redacted.Contains(TEXT("hunter2")));
 	TestFalse(TEXT("Query value gone"), Redacted.Contains(TEXT("abc123")));
 	TestFalse(TEXT("Fragment gone"), Redacted.Contains(TEXT("xyz789")));
+	return true;
+}
+
+// A path can carry a credential: Cloudflare's MoQ relays take the relay connection token (a JWT)
+// as the URL path, and users paste that URL into a Relay URL field.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DSharedSecretsRedactUrlPathTest, "Open3DBroadcast.Shared.Secrets.RedactUrlPath",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FO3DSharedSecretsRedactUrlPathTest::RunTest(const FString& Parameters)
+{
+	const FString Jwt = TEXT("eyJhbGciOiJFUzI1NiJ9.eyJyZWxheSI6Im8zZGItdGVzdCJ9.c2lnbmF0dXJlLW8zZGItdGVzdA");
+	const FString RelayUrl = FString::Printf(TEXT("https://draft-18.relay.example.invalid/%s"), *Jwt);
+
+	TestEqual(TEXT("A token path is replaced as a whole"), O3DRedact::Url(RelayUrl),
+		FString(TEXT("https://draft-18.relay.example.invalid/<redacted>")));
+	TestEqual(TEXT("A multi-segment path is replaced as a whole"),
+		O3DRedact::Url(TEXT("https://host.example.com:4443/a/b/c")), FString(TEXT("https://host.example.com:4443/<redacted>")));
+	TestEqual(TEXT("A bare trailing slash is kept"),
+		O3DRedact::Url(TEXT("https://host.example.com/")), FString(TEXT("https://host.example.com/")));
+	TestEqual(TEXT("A string without a scheme (a stream id or namespace) keeps its path"),
+		O3DRedact::Url(TEXT("mocap/session1/actor")), FString(TEXT("mocap/session1/actor")));
+
+	FO3DTransportConfig Config;
+	Config.Transport = TEXT("MoQ");
+	Config.Uri = RelayUrl;
+	Config.StreamId = TEXT("mocap/session1/actor");
+	Config.AdvancedParams.Add(TEXT("relay_url"), RelayUrl);
+	const FString Debug = Config.ToDebugString();
+	TestFalse(TEXT("ToDebugString does not show a token path"), Debug.Contains(Jwt));
+	TestTrue(TEXT("ToDebugString still shows the relay host"), Debug.Contains(TEXT("draft-18.relay.example.invalid")));
+	TestTrue(TEXT("ToDebugString still shows the stream id"), Debug.Contains(TEXT("mocap/session1/actor")));
 	return true;
 }
 
