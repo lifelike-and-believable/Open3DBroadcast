@@ -602,6 +602,7 @@ The panel of the sender component and of the LiveLink source shows the same opti
 | `webrtc.room` | **Room** | none | Shown when Auto Token Fetch is on, and required then. Use the same room on the sender and the receiver. |
 | `webrtc.tokenRefreshLeadTimeSec` | **Token Refresh Lead Time (seconds)** | 300 | Shown when Auto Token Fetch is on. Seconds before expiry to fetch the next token. The panel takes 60 to 3600. |
 | `webrtc.prefer_lossy` | | false | Sender only. Send frames of up to 1300 bytes as unreliable, unordered packets that are never resent. Receivers of a release with livekit_ffi older than 0.4 (the add-on builds before WR-0) do not get them, so turn it on only when every receiver is up to date. See [Frames Being Dropped](#frames-being-dropped). |
+| `webrtc.video_codec` | **Video Codec** | auto | Sender only. The codec of video tracks: `auto`, `h264`, `vp8`, `vp9` or `av1`. `auto` uses H.264 when a hardware H.264 encoder is available, otherwise VP8. H.264 is sent only through a hardware encoder; without one, `h264` sends VP8 and logs a warning. Video needs livekit_ffi 0.6.0 or later; with an older `livekit_ffi.dll` WebRTC sends and receives no video. |
 | `webrtc.reconnect_timeout` | | 0 (off) | Receiver only. Seconds without data, while LiveKit reports the room connected, before the receiver reconnects. 0 turns it off. Clamped to 0 to 300. |
 
 Secrets are never saved with the component or source; see [Credentials](#webrtc-credentials).
