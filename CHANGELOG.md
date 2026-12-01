@@ -596,6 +596,14 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
 
 ### Changed
 
+- **The Fab zip carries `CHANGELOG.md` and checks its licence index** (WP-F8 for the changelog, ADR 0009
+  item 5; WP-F5 for the licence index, ADR 0002 section 5): `fab-package.py` copies the repository's `CHANGELOG.md` into the plugin
+  root and `Config/FilterPlugin.ini` lists it. The script now also fails when a prebuilt binary
+  in the package has no entry in the plugin's `THIRD_PARTY_LICENSES.md`, or an entry names one
+  that is not shipped; entries are backticked plugin-relative paths in the new "Shipped
+  binaries" column of its section 3 table. Not done: assembling that file from per-module
+  fragments. `fab-package.py --self-test` covers both checks and runs in the Fab zip workflow.
+
 - **Target.cs files get a UE 6.0 arm** (rule O3D-001): `ProjectSandbox.Target.cs` and `ProjectSandboxEditor.Target.cs` use `BuildSettingsVersion.V9` and `EngineIncludeOrderVersion.Unreal6_0` under `#if UE_6_0_OR_LATER`, so the host project builds on the UE 6 preview (UBT refuses the V7/`Unreal5_8` settings there). UE 6 is not declared supported (ADR 0014 is unchanged). UE 5.7 and 5.8 builds are unaffected: the arm is only taken when `UE_6_0_OR_LATER` is defined. Verified on UE 6 only through the spike run 46581742111 (branch `claude/ue-5.9-6.0-spike`: `ProjectSandboxEditor` built 67 actions, no warning, no engine relink); CI does not build 6.0 yet.
 
 - **MoQ moves to draft-ietf-moq-transport-18** (maintainer decision; ADR 0002 and ADR 0004 addenda, 2026-11-30), to use Cloudflare's hosted relay. **Breaking** for anyone on a draft-07 relay: the two drafts do not interoperate.

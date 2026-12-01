@@ -61,11 +61,16 @@ no CRC++ code ships.
 
 ## 3. Prebuilt binaries vendored in the plugin
 
-| Component | Version | License | Text | Consumed by |
-| --- | --- | --- | --- | --- |
-| Opus | see note | BSD-3-Clause + royalty-free patent grants | [`Source/ThirdParty/opus/COPYING`](Source/ThirdParty/opus/COPYING) | `Open3DShared` |
-| NNG (nanomsg-next-gen) | 1.3.2 | MIT | [`Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt`](Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt) | `Open3DTransportNNG` |
-| moq-ffi | `v0.2.1`, commit `2922b81` (IETF draft-18) | MIT | [`Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE`](Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE) | `Open3DTransportMoQ` |
+| Component | Version | License | Text | Consumed by | Shipped binaries |
+| --- | --- | --- | --- | --- | --- |
+| Opus | see note | BSD-3-Clause + royalty-free patent grants | [`Source/ThirdParty/opus/COPYING`](Source/ThirdParty/opus/COPYING) | `Open3DShared` | `Source/ThirdParty/opus/lib/Win64/opus.lib` |
+| NNG (nanomsg-next-gen) | 1.3.2 | MIT | [`Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt`](Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt) | `Open3DTransportNNG` | `Source/Open3DTransportNNG/ThirdParty/nng/lib/Win64/nng.lib` |
+| moq-ffi | `v0.2.1`, commit `2922b81` (IETF draft-18) | MIT | [`Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE`](Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE) | `Open3DTransportMoQ` | `Source/Open3DTransportMoQ/ThirdParty/moq-ffi/bin/Win64/Release/moq_ffi.dll`, `Source/Open3DTransportMoQ/ThirdParty/moq-ffi/lib/Win64/Release/moq_ffi.dll.lib` |
+
+The "Shipped binaries" column is machine-checked: `Build/Scripts/fab-package.py` fails the Fab zip
+when a prebuilt binary (`.dll`, `.lib`, `.so`, `.dylib`, `.a`) in the package is not listed in a
+table row here as a backticked path relative to the plugin root, or when a row names one the
+package does not contain. Mentions in prose do not count.
 
 ### Opus
 
