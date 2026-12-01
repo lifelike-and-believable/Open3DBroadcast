@@ -1,5 +1,6 @@
 // Copyright 2026 Lifelike & Believable. All Rights Reserved.
 
+#include "Electra/O3DElectraCompat.h"
 #include "Modules/ModuleManager.h"
 #include "O3DRuntimeContext.h"
 #include "O3DVideoDecoderFactory.h"
@@ -22,6 +23,7 @@ public:
 		Context->SetVideoEncoderFactory(EncoderFactory);
 		DecoderFactory = MakeShared<FO3DVideoDecoderFactory, ESPMode::ThreadSafe>();
 		Context->SetVideoDecoderFactory(DecoderFactory);
+		O3DElectraCompat::EnableCpuOutput();
 	}
 
 	virtual void ShutdownModule() override

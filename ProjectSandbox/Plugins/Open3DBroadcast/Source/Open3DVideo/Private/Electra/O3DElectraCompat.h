@@ -31,4 +31,10 @@ namespace O3DElectraCompat
 	 */
 	TSharedPtr<IElectraDecoder, ESPMode::ThreadSafe> CreateH264Decoder(const FString& CodecString, TConstArrayView<uint8> Sps, TConstArrayView<uint8> Pps,
 		int32 Width, int32 Height, TMap<FString, FVariant>& OutDecodeOptions, FString& OutError);
+
+	/**
+	 * Makes Electra's H.264 decoder keep the IMFSample on every picture. A no-op on 5.8, where
+	 * CreateH264Decoder passes force_cpu_output. Game thread; called at module startup.
+	 */
+	void EnableCpuOutput();
 }

@@ -6,7 +6,10 @@
 #include "IElectraCodecFactoryModule.h"
 #include "IElectraDecoder.h"
 #include "Misc/EngineVersionComparison.h"
+#include "HAL/IConsoleManager.h"
 #include "Modules/ModuleManager.h"
+#include "O3DEngineCompat.h"
+#include "O3DVideoLogs.h"
 
 #if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
 #include "CodecTypeFormat.h"
@@ -78,12 +81,12 @@ TSharedPtr<IElectraDecoder, ESPMode::ThreadSafe> O3DElectraCompat::CreateH264Dec
 		Decoder = Factory->CreateDecoder(Format, OutDecodeOptions);
 	}
 #else
-	// UE 5.7 (not verified against 5.7 sources in WP-V4): the factory takes the codec string and
-	// no resource delegate.
+	// UE 5.7 finds the factory by codec string (5.7 IElectraCodecFactoryModule.h:30,
+	// IElectraCodecFactory.h:54). It ignores force_cpu_output; EnableCpuOutput covers that.
 	const TSharedPtr<IElectraCodecFactory, ESPMode::ThreadSafe> Factory = FactoryModule->GetBestFactoryForFormat(FormatInfo, CodecString, false, OutDecodeOptions);
 	if (Factory.IsValid())
 	{
-		Decoder = Factory->CreateDecoderForFormat(CodecString, OutDecodeOptions, nullptr);
+		Decoder = Factory->CreateDecoderForFormat(CodecString, OutDecodeOptions);
 	}
 #endif
 
@@ -99,4 +102,20 @@ TSharedPtr<IElectraDecoder, ESPMode::ThreadSafe> O3DElectraCompat::CreateH264Dec
 		return nullptr;
 	}
 	return Decoder;
+}
+
+void O3DElectraCompat::EnableCpuOutput()
+{
+#if !UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
+	// 5.7's H.264 decoder has no force_cpu_output. Under D3D12 it hands pictures out as GPU
+	// buffers with no IMFSample unless this variable is 1 (5.7 VideoDecoderH264_DX.cpp:48-52,
+	// 1141-1149, 1260-1268). It is process-wide, so Electra Media Player's H.264 also takes the
+	// CPU path on 5.7.
+	IConsoleVariable* OldOutputPath = IConsoleManager::Get().FindConsoleVariable(TEXT("Electra.Win.H264UseOldOutputPath"));
+	if (OldOutputPath != nullptr && OldOutputPath->GetInt() == 0)
+	{
+		OldOutputPath->Set(1, ECVF_SetByCode);
+		O3D_LOG(LogO3DVideo, Log, "Set Electra.Win.H264UseOldOutputPath=1 so received H.264 decodes to CPU memory (UE 5.7)");
+	}
+#endif
 }
