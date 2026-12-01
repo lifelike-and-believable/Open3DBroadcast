@@ -48,7 +48,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DRemoteVideoMailboxLatestTest, "Open3DBroadc
 bool FO3DRemoteVideoMailboxLatestTest::RunTest(const FString& Parameters)
 {
 	using namespace O3DRemoteVideoMailboxTests;
-	FO3DRemoteVideoMailbox Mailbox(FString(), FString());
+	FO3DRemoteVideoMailbox Mailbox{ FString(), FString() };
 	TestFalse(TEXT("Empty at first"), Mailbox.HasFrame());
 
 	// Three frames arrive before the display converts any.
@@ -107,7 +107,7 @@ bool FO3DRemoteVideoMailboxFilterTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Filters are case-insensitive"), Mailbox.HasFrame());
 
 	// A frame whose planes are smaller than its size says is not shown.
-	FO3DRemoteVideoMailbox Unfiltered(FString(), FString());
+	FO3DRemoteVideoMailbox Unfiltered{ FString(), FString() };
 	FO3DDecodedVideoFrame Broken = MakeFrame(16);
 	Broken.PlaneY.SetNum(1);
 	Unfiltered.SubmitDecodedFrame(MoveTemp(Broken));
