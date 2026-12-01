@@ -159,7 +159,7 @@ namespace O3DVideoEncodingSinkTests
 		bool Submit(uint8 Fill, int32 Width = 4, int32 Height = 2)
 		{
 			TOptional<FQualifiedFrameTime> Timecode;
-			Timecode.Emplace(FFrameTime(FFrameNumber(Fill)), FFrameRate(30, 1));
+			Timecode.Emplace(FFrameTime(FFrameNumber(static_cast<int32>(Fill))), FFrameRate(30, 1));
 			return Sink->SubmitFrame(TEXT("cam"), MakeCpuFrame(Width, Height, Fill), Fill, Timecode);
 		}
 
