@@ -52,6 +52,7 @@ Open these in the firewall of the machine that listens. A receiver and sender on
 - Win64 and Unreal Engine 5.7 and 5.8 only; no Server targets (see "Platforms and target types" below).
 - No sample map or assets ship with the plugin. The USER_GUIDE quick start builds a working setup in a few steps.
 - MoQ is Experimental, and the WebRTC transport is a separate add-on.
+- Video sending is Experimental: it needs an NVIDIA GPU with a D3D11 or D3D12 RHI, and the plugin does not decode or display it yet.
 - Residual coding needs a transport that delivers every frame in order (Loopback, TCP, NNG pair or push/pull, WebRTC by default). The sender warns when the selected transport does not.
 - The sender captures audio only when its **Enable Audio** is on (off by default). In the default **Mix (Main Submix or Custom)** capture mode it sends the game's mixed audio; the microphone is used only with **Audio Capture Mode** set to **Input (Microphone)**. The captured audio is sent to every receiver of the stream.
 
@@ -72,7 +73,7 @@ Open these in the firewall of the machine that listens. A receiver and sender on
 - **Open3DShared**: the transport interfaces and registry, the send queue and receive demux transports share, the audio codec, the control bus, credentials and metrics ([its README](Source/Open3DShared/README.md) lists them with their threading rules)
 - **Open3DSender**: Captures and streams skeletal animation data
 - **Open3DReceiver**: Receives and applies animation data to characters
-- **Open3DVideo** (Experimental, in progress): video capture, encode, decode and display beside mocap and audio (ADR 0016). Today it is empty: the codec interfaces it will implement (`IO3DVideoEncoder`, `IO3DVideoDecoder` and their factories) are in Open3DShared, so transports can reach them, and WP-V3/V4 register the implementations on the runtime context. Nothing depends on it.
+- **Open3DVideo** (Experimental, in progress): video beside mocap and audio (ADR 0016). Today it sends: the **O3D Sender Video Capture (Experimental)** component captures a texture and encodes it with NVIDIA's NVENC (H.264, and AV1 where the GPU has it) through the engine's AVCodecs plugins, which the plugin enables. Decode and display come later. Only the tests module depends on it ([its README](Source/Open3DVideo/README.md)).
 
 ### Transport Modules
 

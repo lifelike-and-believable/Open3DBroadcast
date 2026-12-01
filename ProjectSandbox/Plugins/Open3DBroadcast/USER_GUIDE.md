@@ -289,6 +289,19 @@ void AMyActor::OnPoseReady(const FString& Subject, const FO3DSPoseFrame& PoseFra
 
 Bind the Blueprint events from C++ with `AddDynamic` and a `UFUNCTION` handler, for example `Sender->OnSenderError.AddDynamic(this, &AMyActor::HandleSenderError)` with `void HandleSenderError(const FString& Message)`.
 
+### Sending Video (Experimental)
+
+The **O3D Sender Video Capture (Experimental)** component sends a texture as video through the sender on the same actor. It is Experimental: its settings and behaviour can change between releases, and the plugin does not yet decode or display video on the receiving side.
+
+It needs an NVIDIA GPU and a D3D12 or D3D11 RHI: it encodes with the GPU's NVENC encoder through the engine's AVCodecs plugins (AVCodecsCore and NVCodecs), which Open3DBroadcast enables. No codec ships with the plugin. Of the transports in this plugin, only MoQ carries video.
+
+1. Add an **O3D Sender** to the actor and set it up as in [Adding the Sender Component](#adding-the-sender-component), with **MoQ (Experimental)** as the transport.
+2. Add **O3D Sender Video Capture (Experimental)** to the same actor.
+3. Set **Source Texture** to a Media Texture (the output of a Media Player) or a Texture Render Target 2D.
+4. Optionally set **Stream Label** (default `video`), **Target Frame Rate** (default 30), and under **Encoding**: **Codec** (H.264 or AV1), **Rate Control** (CBR by default), **Bitrate Kbps** (default 6000) and **Keyframe Interval Seconds** (default 1; a receiver that joins or loses a frame waits up to this long for a picture).
+
+The component starts with Play and binds to the sender once its transport runs; until then the Output Log shows one warning. If the GPU cannot encode the chosen codec (for example AV1 on a GPU without it, or any codec without an NVIDIA GPU), the Output Log shows an error and no video is sent. **Get Capture Stats** returns the frames captured and dropped; frames are dropped, newest first, when the encoder or the network falls behind.
+
 ---
 
 ## Receiver Setup
@@ -1727,6 +1740,7 @@ Set a variable in the console (for example `o3ds.Receiver.DebugParse 1`), or in 
 - **Unreal Engine 5.7 and 5.8, Win64 only**, for editor and game targets. Server and Program targets are not supported.
 - **No sample content.** No map or assets ship with the plugin; the [Quick Start](#quick-start) builds a working setup from the Third Person template.
 - **MoQ is Experimental.** It implements draft-ietf-moq-transport-18 and needs a relay that speaks draft-18; draft-07 relays no longer work. The plugin has not yet been run against Cloudflare's hosted relay (the moq-ffi library it uses has). Frames more than 20 ms apart can arrive out of order in stream mode, and any frames in datagram mode (see [Ordering over MoQ](#ordering-over-moq)). A payload over 16 MiB is dropped by the receiving side. Its options and behaviour can change between releases.
+- **Video sending is Experimental** (see [Sending Video](#sending-video-experimental)). It needs an NVIDIA GPU with a D3D12 or D3D11 RHI, only MoQ carries it so far, and the plugin does not yet decode or display it.
 - **WebRTC is a separate add-on**, and each add-on build works only with the Open3DBroadcast release it was built for.
 - **Residual coding needs a reliable, ordered transport** (Loopback, TCP, NNG Pair or Push/Pull, WebRTC by default). On UDP, NNG Pub/Sub, MoQ, or WebRTC with `webrtc.prefer_lossy`, the sender sends without it and logs a warning.
 - **UDP multicast is IPv4 only**, and crosses routers only where they forward multicast. Many Wi-Fi networks and managed switches drop or rate-limit it.

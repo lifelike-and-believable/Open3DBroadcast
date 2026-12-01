@@ -286,6 +286,33 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
   the MoQ tests that count announces and publishers count the video track. Test floors raised
   by 16 (plugin 538, plugin-with-webrtc 597).
 
+### Video sender: capture and NVENC encode (WP-V3, [ADR 0016](docs/adr/0016-video-over-moq.md))
+
+- **Experimental `UO3DSenderVideoCaptureComponent`** ("O3D Sender Video Capture (Experimental)")
+  in `Open3DVideo`: copies a Media Texture or Texture Render Target 2D at a target frame rate
+  into a pooled `PF_B8G8R8A8` RenderTargetable/Shared texture on the render thread, writes a GPU
+  fence and hands the frame to the video sink of the sender on the same actor. Enqueued from
+  the core ticker, so the game thread never waits; at most 3 frames in flight, a newer one is
+  dropped. Settings: source texture, stream label, subject, target frame rate, timecode, codec
+  (H.264, AV1), rate control (CBR, VBR), bitrate, keyframe interval (1 s by default).
+- **Encode path** for a transport that takes access units (MoQ): `FO3DVideoEncodingSink` queues
+  two frames (drop newest), polls the oldest frame's fence on its own worker, encodes, and
+  submits access units with keyframe and config-included flags; it asks for a keyframe when the
+  transport answers `DroppedBackpressure` and stops on `NotRunning`.
+- **`FO3DVideoEncoderNVENC`** implements `IO3DVideoEncoder` over the engine's AVCodecs with
+  NVENC: H.264 High with SPS/PPS on every keyframe, and AV1 with its sequence header where the
+  GPU reports AV1. **`FO3DVideoEncoderFactory`** is registered on the default
+  `FO3DRuntimeContext` in `Open3DVideo`'s `StartupModule` and reports what AVCodecs answers.
+  NVENC is in the GPU driver: no codec code ships with the plugin.
+- **The `.uplugin` enables AVCodecsCore and NVCodecs** on Win64, and `Open3DVideo` depends on
+  `AVCodecsCore` and `AVCodecsCoreRHI` (ADR 0016 Q10).
+- **Transport API 5** (unreleased, no bump): `IO3DSenderVideoSink::GetFrameStorage` (default
+  `GpuTexture`), so a sink that encodes from CPU memory gets read-back BGRA frames.
+  `UO3DSenderComponent::CreateTransportVideoSink` and `CreateTransportEncodedVideoSink` give the
+  running transport's video sinks to `Open3DVideo`.
+- Tests: `Open3DBroadcast.Video.*` (14), none needing a GPU or the network. Test floors raised
+  by 14 (plugin 553, plugin-with-webrtc 612).
+
 ### Core library (`src/o3ds`)
 
 - `ConcealmentEngine` with a null predictor falls back to `HoldPredictor` (freeze on loss) instead of crashing on the first frame (WP-Q1; CORE-25, maintainer decision 2026-10-07). Every caller passes a predictor today. `src/o3ds/o3ds.h`, included by nothing since `o3ds.cpp` went in #440 and duplicating `o3ds_version.h`, is removed. Test: `core.concealment_tests` ConcealmentEngine_NullPredictor_HoldsLastRealPose.
