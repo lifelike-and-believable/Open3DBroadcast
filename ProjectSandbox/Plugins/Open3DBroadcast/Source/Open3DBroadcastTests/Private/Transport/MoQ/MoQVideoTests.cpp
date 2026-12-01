@@ -120,7 +120,9 @@ bool FMoQVideoTrackAnnouncedTest::RunTest(const FString& Parameters)
 			MoQFakeTest::Pump(); // CONNECTED -> mocap, control and video publishers, no access unit needed
 
 			TestTrue(TEXT("Video namespace announced on connect"), Fake->GetAnnounced(1).Contains(MoQVideoTrackNamespace));
-			const FMoQFakeFfi::FPublisher* Video = FindVideoPublisher(Fake->GetPublishers());
+			// GetPublishers returns a copy; keep it alive while Video points into it.
+			const TArray<FMoQFakeFfi::FPublisher> Publishers = Fake->GetPublishers();
+			const FMoQFakeFfi::FPublisher* Video = FindVideoPublisher(Publishers);
 			if (TestNotNull(TEXT("Video publisher"), Video))
 			{
 				TestEqual(TEXT("Video uses the stream's track name"), Video->Track, FString(TEXT("actor")));
