@@ -64,7 +64,8 @@ public:
 	FMoQTestSession(FMoQTestSession&&) = delete;
 	FMoQTestSession& operator=(FMoQTestSession&&) = delete;
 
-	FMoQTestResult Initialize(const FString& RelayUrl);
+	/** RelayToken: the relay_token secret, appended to RelayUrl as the connect URL's path when set. */
+	FMoQTestResult Initialize(const FString& RelayUrl, const FString& RelayToken = FString());
 	FMoQTestResult Connect();
 	void Disconnect();
 	bool IsConnected() const;
@@ -126,6 +127,9 @@ namespace MoQTesting
 	 * Sender must come from CreateSenderForTest().
 	 */
 	OPEN3DTRANSPORTMOQ_API void SenderSetWorkerPaused(IOpen3DSender& Sender, bool bPaused);
+
+	/** FMoQFfiSupport::IsSupportedVersion: whether a moq_version() string names the build this module binds. */
+	OPEN3DTRANSPORTMOQ_API bool IsSupportedFfiVersion(const FString& Version);
 
 	/** FMoQResult::FromCode(ToMoQErrorCode(RawCode), Message), flattened. */
 	OPEN3DTRANSPORTMOQ_API FMoQTestResult MakeResultFromRawCode(MoqResultCode RawCode, const FString& Message);

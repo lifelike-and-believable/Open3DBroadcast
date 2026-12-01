@@ -448,8 +448,8 @@ struct FO3DTransportConfig
 
     /**
      * Build a concise debug string summarising the configuration. Secrets print as key and
-     * presence only; AdvancedParams values whose key looks sensitive and URL query values,
-     * user-info and fragments are replaced by "<redacted>" (ADR 0004 item 7).
+     * presence only; AdvancedParams values whose key looks sensitive and URL paths, query
+     * values, user-info and fragments are replaced by "<redacted>" (ADR 0004 item 7, O3DRedact::Url).
      */
     FString ToDebugString() const
     {

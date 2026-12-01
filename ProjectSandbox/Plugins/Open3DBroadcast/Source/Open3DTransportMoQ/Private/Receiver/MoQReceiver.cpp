@@ -67,6 +67,14 @@ bool FO3DMoQReceiver::ParseOptions(const FO3DTransportConfig& Config, FString& O
 		return false;
 	}
 
+	Options.RelayToken = ResolveRelayToken(Config);
+	// Validation only, so a bad URL and token pair is InvalidConfig here; the session builds its own copy.
+	FString ConnectUrl;
+	if (!BuildConnectUrl(Options.RelayUrl, Options.RelayToken, ConnectUrl, OutError))
+	{
+		return false;
+	}
+
 	// Build separate namespaces for mocap and audio tracks
 	Options.MocapNamespace = BuildDefaultMocapNamespace(Config);
 	Options.AudioNamespace = BuildDefaultAudioNamespace(Config);
@@ -76,6 +84,13 @@ bool FO3DMoQReceiver::ParseOptions(const FO3DTransportConfig& Config, FString& O
 	if (Options.MocapNamespace.IsEmpty() || Options.TrackName.IsEmpty())
 	{
 		OutError = TEXT("Unable to derive track namespace/name");
+		return false;
+	}
+
+	if (!ValidateNamespaceFields(Options.MocapNamespace, TEXT("mocap"), OutError)
+		|| !ValidateNamespaceFields(Options.AudioNamespace, TEXT("audio"), OutError)
+		|| !ValidateNamespaceFields(Options.ControlNamespace, TEXT("control"), OutError))
+	{
 		return false;
 	}
 
@@ -118,7 +133,7 @@ FO3DTransportResult FO3DMoQReceiver::Initialize(const FO3DTransportConfig& Confi
 		Session = MakeShared<FMoQSessionWrapper, ESPMode::ThreadSafe>(Api);
 	}
 
-	const FMoQResult InitResult = Session->Initialize(Options.RelayUrl);
+	const FMoQResult InitResult = Session->Initialize(Options.RelayUrl, Options.RelayToken);
 	if (!InitResult.IsOk())
 	{
 		UE_LOG(LogO3DMoQReceiver, Error, TEXT("Failed to initialize MoQ session: %s"), *InitResult.Message);
@@ -343,13 +358,15 @@ void FO3DMoQReceiver::HandleConnectTimeout(double Now)
 
 void FO3DMoQReceiver::HandleConnectionStateChanged(MoqConnectionState NewState)
 {
+	const bool bWasConnected = CachedState.Load() == MOQ_STATE_CONNECTED;
 	CachedState = NewState;
 
 	switch (NewState)
 	{
 	case MOQ_STATE_CONNECTED:
 		bConnectInFlight = false;
-		ConsecutiveFailures = 0;
+		// ConsecutiveFailures is not reset here: only a session that stays up earns that (below).
+		SessionConnectedTimeSeconds = NowSeconds();
 		UE_LOG(LogO3DMoQReceiver, Log, TEXT("Connected to MoQ relay %s"), *O3DRedact::Url(Options.RelayUrl));
 		// A new connection gets an immediate subscribe; retries after that back off (TRF-20).
 		MocapSubscribeRetry.Reset();
@@ -376,10 +393,23 @@ void FO3DMoQReceiver::HandleConnectionStateChanged(MoqConnectionState NewState)
 
 	case MOQ_STATE_FAILED:
 	case MOQ_STATE_DISCONNECTED:
+	{
 		bConnectInFlight = false;
-		if (NewState == MOQ_STATE_FAILED)
+		const double Now = NowSeconds();
+		const double UptimeSeconds = bWasConnected ? Now - SessionConnectedTimeSeconds : 0.0;
+		const bool bEndedEarly = bWasConnected && UptimeSeconds < kMinStableSessionSeconds;
+		if (bWasConnected && !bEndedEarly)
+		{
+			ConsecutiveFailures = 0;
+		}
+		if (NewState == MOQ_STATE_FAILED || bEndedEarly)
 		{
 			ConsecutiveFailures++;
+		}
+		const FString LossText = DescribeSessionLoss(NewState, Session.IsValid() ? Session->GetLastConnectError() : FString(), bEndedEarly, UptimeSeconds);
+		if (bEndedEarly)
+		{
+			UE_LOG(LogO3DMoQReceiver, Warning, TEXT("%s"), *LossText);
 		}
 		DestroySubscriber();
 		DestroyAudioSubscriber();
@@ -388,9 +418,10 @@ void FO3DMoQReceiver::HandleConnectionStateChanged(MoqConnectionState NewState)
 		DropQueued();
 		bMocapSubscribed = false;
 		bAudioSubscribed = false;
-		ScheduleReconnect(NowSeconds());
-		ReportSessionLost(NewState == MOQ_STATE_FAILED ? TEXT("The MoQ session failed.") : TEXT("The MoQ session disconnected."));
+		ScheduleReconnect(Now);
+		ReportSessionLost(LossText);
 		break;
+	}
 
 	default:
 		break;
@@ -672,8 +703,9 @@ int32 FO3DMoQReceiver::Poll()
 		return 0;
 	}
 
-	// Resubscribe with backoff (TRF-20): moq_subscribe is synchronous, so a track that is not
-	// announced yet must not be retried every Poll().
+	// Retry with backoff (TRF-20) a moq_subscribe that returned no handle. One that returned a
+	// handle needs nothing here: moq_subscribe returns before the relay answers, and moq-ffi
+	// itself keeps asking the relay until the track is published (moq_ffi.h, moq_subscribe).
 	if (State == MOQ_STATE_CONNECTED && !bMocapSubscribed && Now >= MocapSubscribeRetry.NextAttemptTimeSeconds)
 	{
 		AttemptSubscribe();

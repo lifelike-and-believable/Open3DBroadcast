@@ -5,6 +5,7 @@
 
 #include "Shared/MoQHelpers.h"
 #include "Math/UnrealMathUtility.h"
+#include "O3DRedact.h"
 #include "Transport/O3DTransportOptions.h"
 
 namespace MoQHelpers
@@ -25,6 +26,14 @@ namespace MoQHelpers
 	static FString GetMoQOption(const FO3DTransportConfig& Config, const TCHAR* Key)
 	{
 		return O3DTransportOptions::GetString(Config.AdvancedParams, Key);
+	}
+
+	/** Namespace without its empty fields: "/a//b/" gives "a/b". */
+	static FString RemoveEmptyNamespaceFields(const FString& Namespace)
+	{
+		TArray<FString> Fields;
+		Namespace.ParseIntoArray(Fields, TEXT("/"), /*InCullEmpty=*/true);
+		return FString::Join(Fields, TEXT("/"));
 	}
 
 	FString SanitizeComponent(const FString& Value, bool bAllowSlash)
@@ -55,8 +64,9 @@ namespace MoQHelpers
 		{
 			Result.LeftInline(kMaxTrackNameLength);
 		}
-		
-		return Result;
+
+		// After the cut, which can leave a trailing '/', and after the filter, which can empty a field.
+		return bAllowSlash ? RemoveEmptyNamespaceFields(Result) : Result;
 	}
 
 	static FString BuildNamespaceWithPrefix(const FO3DTransportConfig& Config, const TCHAR* Prefix)
@@ -66,6 +76,8 @@ namespace MoQHelpers
 		{
 			Namespace = GetMoQOption(Config, kKeyTrackNamespaceAlt);
 		}
+		// Before the prefix test below, so that "/mocap/x" is still the mocap namespace "mocap/x".
+		Namespace = RemoveEmptyNamespaceFields(Namespace);
 
 		if (Namespace.IsEmpty())
 		{
@@ -107,13 +119,7 @@ namespace MoQHelpers
 			}
 		}
 
-		Namespace = SanitizeComponent(Namespace, true);
-		if (Namespace.EndsWith(TEXT("/")))
-		{
-			Namespace.LeftChopInline(1);
-		}
-
-		return Namespace;
+		return SanitizeComponent(Namespace, true);
 	}
 
 	FString BuildDefaultMocapNamespace(const FO3DTransportConfig& Config)
@@ -193,6 +199,201 @@ namespace MoQHelpers
 
 		Relay.TrimStartAndEndInline();
 		return Relay;
+	}
+
+	bool ValidateNamespaceFields(const FString& Namespace, const TCHAR* TrackLabel, FString& OutError)
+	{
+		int32 NumFields = 1;
+		for (const TCHAR Character : Namespace)
+		{
+			NumFields += Character == TEXT('/') ? 1 : 0;
+		}
+		if (NumFields <= kMaxNamespaceFields)
+		{
+			return true;
+		}
+		OutError = FString::Printf(TEXT("The %s track's namespace has %d '/'-separated fields and the relay accepts at most %d; shorten Track Namespace (track_namespace)"),
+			TrackLabel, NumFields, kMaxNamespaceFields);
+		return false;
+	}
+
+	FString ResolveRelayToken(const FO3DTransportConfig& Config)
+	{
+		return O3DTransportOptions::GetString(Config.Secrets, kKeyRelayToken);
+	}
+
+	/** Index of the first '/', '?' or '#' after the scheme's "://" (or from the start), or Len. */
+	static int32 FindAuthorityEnd(const FString& Url)
+	{
+		const int32 SchemeSepIdx = Url.Find(TEXT("://"), ESearchCase::CaseSensitive);
+		const int32 Start = (SchemeSepIdx == INDEX_NONE) ? 0 : SchemeSepIdx + 3;
+		for (int32 Index = Start; Index < Url.Len(); ++Index)
+		{
+			const TCHAR Character = Url[Index];
+			if (Character == TEXT('/') || Character == TEXT('?') || Character == TEXT('#'))
+			{
+				return Index;
+			}
+		}
+		return Url.Len();
+	}
+
+	/** The path of Url: from the end of its authority to the query or fragment. Empty when it has none. */
+	static FString ExtractUrlPath(const FString& Url)
+	{
+		FString Path = Url.Mid(FindAuthorityEnd(Url));
+		int32 CutIdx = INDEX_NONE;
+		if (Path.FindChar(TEXT('?'), CutIdx))
+		{
+			Path.LeftInline(CutIdx);
+		}
+		if (Path.FindChar(TEXT('#'), CutIdx))
+		{
+			Path.LeftInline(CutIdx);
+		}
+		return Path;
+	}
+
+	/**
+	 * True when Segment can be one segment of a URL path that reaches moq_connect unchanged and is
+	 * accepted there. moq-ffi parses the URL with the url crate, which percent-encodes control
+	 * characters, space, non-ASCII and '"', '<', '>', '^', '`', '{', '}' in a path and reads a
+	 * backslash as '/'; moq_connect then refuses any path with a '%' or an empty segment.
+	 */
+	static bool IsAcceptablePathSegment(const FString& Segment)
+	{
+		if (Segment.IsEmpty())
+		{
+			return false;
+		}
+		for (const TCHAR Character : Segment)
+		{
+			if (Character < 0x21 || Character > 0x7E)
+			{
+				return false;
+			}
+			switch (Character)
+			{
+			case TEXT('/'):
+			case TEXT('\\'):
+			case TEXT('?'):
+			case TEXT('#'):
+			case TEXT('%'):
+			case TEXT('"'):
+			case TEXT('<'):
+			case TEXT('>'):
+			case TEXT('^'):
+			case TEXT('`'):
+			case TEXT('{'):
+			case TEXT('}'):
+				return false;
+			default:
+				break;
+			}
+		}
+		return true;
+	}
+
+	/** True when Path (as ExtractUrlPath gives it) is one moq_connect accepts; trailing slashes are fine. */
+	static bool IsAcceptableConnectPath(const FString& Path)
+	{
+		// Every accepted character is ASCII, so characters are bytes here.
+		if (Path.Len() > kMaxConnectPathBytes)
+		{
+			return false;
+		}
+		FString Trimmed = Path;
+		while (Trimmed.EndsWith(TEXT("/")))
+		{
+			Trimmed.LeftChopInline(1);
+		}
+		if (Trimmed.IsEmpty())
+		{
+			return true;
+		}
+		TArray<FString> Segments;
+		Trimmed.Mid(1).ParseIntoArray(Segments, TEXT("/"), /*InCullEmpty=*/false);
+		for (const FString& Segment : Segments)
+		{
+			if (!IsAcceptablePathSegment(Segment))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	bool BuildConnectUrl(const FString& RelayUrl, const FString& Token, FString& OutUrl, FString& OutError)
+	{
+		if (Token.IsEmpty())
+		{
+			// moq_connect refuses such a path every time, so retrying it would never end.
+			if (!IsAcceptableConnectPath(ExtractUrlPath(RelayUrl)))
+			{
+				OutError = FString::Printf(TEXT("Relay URL (relay_url) has a path the relay connection does not accept: an empty segment (\"//\"), a '%%', a character that would need escaping, or more than %d bytes"),
+					kMaxConnectPathBytes);
+				return false;
+			}
+			OutUrl = RelayUrl;
+			return true;
+		}
+
+		if (!IsAcceptablePathSegment(Token) || Token == TEXT(".") || Token == TEXT(".."))
+		{
+			OutError = TEXT("Relay Token (relay_token) must be a single URL path segment of printable ASCII characters, without spaces and without / \\ ? # % \" < > ^ ` { }");
+			return false;
+		}
+		if (Token.Len() + 1 > kMaxConnectPathBytes)
+		{
+			OutError = FString::Printf(TEXT("Relay Token (relay_token) is too long: with it the relay URL path would exceed %d bytes"), kMaxConnectPathBytes);
+			return false;
+		}
+
+		// Replacing or extending a path the user set could reach the wrong relay path, so a URL
+		// that has one is refused rather than guessed at.
+		const int32 AuthorityEnd = FindAuthorityEnd(RelayUrl);
+		const FString Rest = RelayUrl.Mid(AuthorityEnd);
+		if (!Rest.IsEmpty() && Rest != TEXT("/"))
+		{
+			OutError = TEXT("With a Relay Token set, Relay URL must be the relay address only (scheme, host and port), without a path, query or fragment");
+			return false;
+		}
+
+		OutUrl = RelayUrl.Left(AuthorityEnd) + TEXT("/") + Token;
+		return true;
+	}
+
+	FString RedactConnectSecrets(const FString& Text, const FString& ConnectUrl, const FString& Token)
+	{
+		FString Out = Text;
+		if (!ConnectUrl.IsEmpty())
+		{
+			Out.ReplaceInline(*ConnectUrl, *O3DRedact::Url(ConnectUrl), ESearchCase::CaseSensitive);
+		}
+		if (!Token.IsEmpty())
+		{
+			Out.ReplaceInline(*Token, O3DRedact::Marker(), ESearchCase::CaseSensitive);
+		}
+
+		// A token pasted into the Relay URL is its path; a message may quote the path alone.
+		const FString Path = ExtractUrlPath(ConnectUrl);
+		if (Path.Len() > 1)
+		{
+			Out.ReplaceInline(*Path, *(FString(TEXT("/")) + O3DRedact::Marker()), ESearchCase::CaseSensitive);
+		}
+		return Out;
+	}
+
+	FString DescribeSessionLoss(MoqConnectionState State, const FString& Reason, bool bEndedEarly, double UptimeSeconds)
+	{
+		if (bEndedEarly)
+		{
+			const FString Why = Reason.IsEmpty() ? FString() : FString::Printf(TEXT(" (%s)"), *Reason);
+			return FString::Printf(TEXT("The relay ended the MoQ session %.1f s after it connected%s. The usual cause is a missing, wrong or expired Relay Token."),
+				UptimeSeconds, *Why);
+		}
+		const TCHAR* const What = State == MOQ_STATE_FAILED ? TEXT("The MoQ session failed") : TEXT("The MoQ session disconnected");
+		return Reason.IsEmpty() ? FString::Printf(TEXT("%s."), What) : FString::Printf(TEXT("%s: %s."), What, *Reason);
 	}
 
 	MoqDeliveryMode ResolveDeliveryMode(const FO3DTransportConfig& Config)

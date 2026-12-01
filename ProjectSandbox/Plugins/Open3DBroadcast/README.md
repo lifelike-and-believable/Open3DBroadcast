@@ -6,7 +6,7 @@ An Unreal Engine plugin that streams skeletal animation, curves, audio and contr
 
 - **Unreal Engine:** 5.7. Other engine versions are not supported.
 - **Platform:** Win64 (Windows 64-bit) only, for editor and game targets. Server and Program targets are not supported.
-- **Status:** Beta. The MoQ transport (`Open3DTransportMoQ`) is Experimental: it implements draft-ietf-moq-transport-07, MoQ relays must speak draft-07, and its options and behaviour can change between releases.
+- **Status:** Beta. The MoQ transport (`Open3DTransportMoQ`) is Experimental: it implements draft-ietf-moq-transport-18, MoQ relays must speak draft-18, and its options and behaviour can change between releases.
 - **WebRTC (LiveKit):** not part of this plugin. It is the free add-on plugin **Open3DBroadcastWebRTC** (`ProjectSandbox/Plugins/Open3DBroadcastWebRTC/` in the repository), installed next to this one. Download: **[DOWNLOAD LINK PLACEHOLDER: support-site URL for Open3DBroadcastWebRTC, to be added before release]**.
 - **Support:** [GitHub Issues](https://github.com/lifelike-and-believable/Open3DBroadcast/issues)
 
@@ -78,7 +78,7 @@ Open these in the firewall of the machine that listens. A receiver and sender on
 - **Open3DTransportLoopback**: In-process loopback for testing
 - **Open3DTransportSockets**: TCP/UDP socket transport
 - **Open3DTransportNNG**: NNG (nanomsg-next-generation) messaging
-- **Open3DTransportMoQ** (Experimental): Media over QUIC (draft-07) through a MoQ relay
+- **Open3DTransportMoQ** (Experimental): Media over QUIC (draft-18) through a MoQ relay, such as Cloudflare's hosted relay
 
 WebRTC (`Open3DTransportWebRTC`) is the separate Open3DBroadcastWebRTC add-on plugin (ADR 0002, WP-F11). It registers through the same public transport registries as the modules above and checks `O3D_TRANSPORT_API_VERSION` (`Open3DShared/Public/Transport/O3DTransportApiVersion.h`) before it does. Raise that number in the same change as any edit to the exported transport interface; the header says which types it covers.
 

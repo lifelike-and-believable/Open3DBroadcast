@@ -1,7 +1,10 @@
 # Open3DTransportMoQ
 
 The **MoQ** transport sends Open3D frames, audio and control through a MoQ (Media over QUIC)
-relay, using the `moq-ffi` library. The relay must speak draft-ietf-moq-transport-07.
+relay, using the `moq-ffi` library. The relay must speak draft-ietf-moq-transport-18, as
+Cloudflare's hosted relay (`https://draft-18.cloudflare.mediaoverquic.com`) does. The module
+registers MoQ only when `moq_ffi.dll` is the IETF Draft 18 build (`moq_version()` reports
+`(IETF Draft 18)`).
 
 To use it in the editor, pick **MoQ** in the transport list of the Open3D sender component or of
 the **Open3DStream Receiver** LiveLink source and fill in the options below. The plugin's
@@ -20,11 +23,12 @@ the first one set wins.
 
 | Key | Also read as | Side | Shown as | Default | Notes |
 |---|---|---|---|---|---|
-| `relay_url` | `moq.relay` | both | **Relay URL** | none | Required, for example `https://relay.example.com:443`. |
+| `relay_url` | `moq.relay` | both | **Relay URL** | none | Required, for example `https://draft-18.cloudflare.mediaoverquic.com`. Saved with the level or preset, and logged with its path replaced by `<redacted>`. |
+| `relay_token` | | both | **Relay Token** | none | Secret (ADR 0004): the relay connection token, appended to `relay_url` as its path when connecting. The plugin does not write it to its logs, UI or saved settings (moq-ffi's own output is not covered). Environment variable `O3DB_MOQ_RELAY_TOKEN`. With a token, `relay_url` must have no path, query or fragment. |
 | `track_namespace` | `moq.namespace` | both | **Track Namespace (optional)** | `mocap/<session>` | A namespace that starts with `mocap/` or `audio/` gets the matching prefix for each track. Any other namespace is used as it is for mocap; audio and control get `audio/` and `control/` in front of it. |
 | `track_name` | `moq.track` | both | **Track Name (optional)** | the stream id's last part; `primary` when there is none | The sender has no stream id, so with no options both ends use `mocap/default` and `primary`. |
 | `moq.session` | | both | | the stream id's first part; `default` when there is none | Used only when no namespace is set. |
-| `delivery_mode` | `moq.delivery` | sender | **Delivery Mode** | `stream` | `stream` delivers every frame in order; `datagram` drops late frames. |
+| `delivery_mode` | `moq.delivery` | sender | **Delivery Mode** | `stream` | `stream` is retransmitted and keeps order only within a 20 ms group (see [Ordering](#ordering)); `datagram` drops late frames and refuses a frame over 1127 bytes (one error is logged; each counts as a send error). |
 | `queue_bytes` | `moq.queue_bytes`, `moq.qbytes` | sender | **Queue Capacity (MiB)** | 8 MiB | Stored in bytes. Clamped to 256 KiB to 256 MiB. |
 | `connect_timeout` | `moq.connect_timeout` | both | | 15 | Seconds before an unfinished connect attempt is abandoned and retried on a new client. Clamped to 1 to 120. |
 
@@ -44,7 +48,8 @@ control/session1/character1   control events and values
 
 Code that drives the transport directly, without the sender component or the LiveLink source,
 creates it from the transport registry and passes the options in `AdvancedParams`.
-`Config.Uri` is used as the relay URL when `relay_url` is not set.
+`Config.Uri` is used as the relay URL when `relay_url` is not set. A relay token goes in
+`Config.Secrets` under `relay_token`, never in `AdvancedParams` or the URL.
 
 ```cpp
 FO3DTransportConfig Config;
@@ -131,9 +136,24 @@ The transport implements automatic reconnection with capped exponential backoff:
 
 Every connect attempt uses a new moq-ffi client and ends in `CONNECTED` or `FAILED`, including error paths where moq-ffi returns an error without calling back. An attempt that has not finished after `connect_timeout` seconds is abandoned: its late callbacks are ignored and its client is closed when the blocking call returns. After a reconnect, namespaces are announced again, once per connection.
 
-The receiver retries a failed subscribe (for example, when the publisher has not announced yet) with the same backoff instead of on every `Poll()`.
+A session that ends on its own after `CONNECTED` (the relay closed it, the network was lost, the relay refused the relay token a moment after connecting) is reported by moq-ffi from a library thread as `FAILED` or `DISCONNECTED`. Each attempt reports exactly one such end. The reason moq-ffi gives (`Session ended: ...`) is read on that thread, redacted, logged and put in the Reconnecting state's reason. The sender then drops its publishers and the receiver its subscribers, and both reconnect with the backoff above. A session that ends less than 10 seconds after it connected counts as a failed attempt, so a refused token does not cause a reconnect every half second; the reported reason then names the Relay Token as the usual cause.
+
+`moq_announce_namespace` does not wait for the relay. If the relay refuses a namespace (a subscribe-only relay token), the sender sees it when it creates the publisher or when it publishes. It then drops that publisher, announces the namespace again and creates a new publisher, per track and with the same backoff, without touching the session, and logs `MoQ relay refused publishing to <namespace>: ...` (rate-limited).
+
+`moq_subscribe` returns before the relay answers, and moq-ffi renews the subscription until the track is published. The receiver retries, with the same backoff, only a subscribe that moq-ffi rejected outright.
+
+Options moq-ffi always rejects never reach it. Empty namespace fields are removed (`/mocap//stage/` becomes `mocap/stage`). More than 32 namespace fields, a relay token that is not one plain URL path segment, and a relay URL path with an empty segment, a `%` or more than 1024 bytes are `InvalidConfig` from `Initialize`.
 
 Connection state changes are broadcast via delegates on the game thread.
+
+## Ordering
+
+The transport is rated `Unreliable` in both delivery modes (`MoQHelpers::GetCapabilities`; ADR 0005). With moq-ffi v0.2.1, stream mode writes the payloads a track publishes within 20 ms as the objects of one MoQ group, sent on one QUIC stream: they arrive in publish order. Groups are separate streams, and QUIC does not order streams against each other, so two payloads published either side of a group's end can still arrive swapped (with v0.2.0, one stream per payload, two objects 20 ms apart were seen swapped through Cloudflare's relay on 2026-12-01). A stream reset loses the rest of its group; falling 1,024 groups (about 20 s) behind ends the reader and the library subscribes again. A burst published back to back is one group and arrives whole, also as the first data of a subscription (v0.2.0 cut it to its newest 8 payloads at the relay), so control cues sent in a reconnect burst now arrive; moq-ffi's live test of three tracks with 20 payloads each passes against Cloudflare. Mocap, audio and control are separate tracks: nothing orders one against another. A subscriber drops a payload over 16 MiB with a warning; nothing the plugin sends comes near that. What copes with what is left:
+- **Mocap:** frames carry `tx_seq`, and `O3DS::ReorderGate` (`src/o3ds/reorder_gate.h`) reorders within 16 frames or 50 ms and drops stale frames; an update whose base full frame was not applied is dropped until the next full sync (`FullSyncIntervalSeconds`, 1 s by default).
+- **Audio:** the receiver's jitter buffer is a FIFO (`FO3DAudioJitterBuffer`); a swap across a group's end is a short click.
+- **Control:** values and clears are version-checked (`FO3DControlBus`); events fire in arrival order (`O3DS::Control::ControlAligner` keeps arrival order within a source).
+
+Library facts that matter here (moq-ffi v0.2.1, `moq_ffi.h`): `moq_connect` on a client that is connected or connecting is refused, so the session wrapper creates a fresh client for every attempt; `moq_disconnect` cancels a connect in progress ("Connect cancelled by moq_disconnect"), which the wrapper sees only for an attempt it has already abandoned and logs as such; `moq_publish_data` on a publisher whose session ended returns `MOQ_ERROR_NOT_CONNECTED`, which the sender leaves to the session's end instead of treating it as a refused namespace; a second `moq_subscribe` for the same track on one client returns NULL, which the receiver never does (it subscribes to a track only while it holds no subscriber for it, and every reconnect starts on a new client); and an invalid URL is rejected without any callback, for which the wrapper reports FAILED itself.
 
 ## Testing Seam
 

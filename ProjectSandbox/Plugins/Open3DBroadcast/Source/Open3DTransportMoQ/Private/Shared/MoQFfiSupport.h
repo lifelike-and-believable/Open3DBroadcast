@@ -19,10 +19,13 @@ public:
 	static FO3DFfiLibraryDesc MakeLibraryDesc();
 
 	/**
-	 * Checks that every export this module binds is present and that the build is the Draft 07
+	 * Checks that every export this module binds is present and that the build is the Draft 18
 	 * one (TRF-29). Returns false and fills OutError on the first problem found.
 	 */
 	static bool ValidateLibrary(const FO3DFfiLibrary& Library, FString& OutError);
+
+	/** True when Version, a moq_version() string, names the IETF Draft 18 build. */
+	static bool IsSupportedVersion(const FString& Version);
 
 	/** moq_version() of the loaded library, or empty when not loaded or missing. */
 	static FString GetVersion(const FO3DFfiLibrary& Library);

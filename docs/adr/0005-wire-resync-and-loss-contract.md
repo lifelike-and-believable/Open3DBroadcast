@@ -267,3 +267,18 @@ decision above, and why:
   full snapshots, or quantized updates only when quantization was enabled itself. Quantized
   rotation has known artifacts on slow and idle bones (CORE-12; the jitter reported in #247),
   so it is never switched on implicitly. Full snapshots are loss-safe on every transport.
+
+## Q5 answered (2026-12-01)
+
+- **No: MoQ stream mode does not keep objects in order.** With the draft-18 moq-ffi (v0.2.0),
+  each object travels on a QUIC stream of its own, and QUIC does not order streams against
+  each other. Two objects published 20 ms apart were seen arriving swapped through Cloudflare's
+  relay. MoQ therefore stays `Unreliable` in both modes, as item (iii) set it; nothing changes
+  in the code. The receiver's existing defences cover it: the reorder gate for mocap (tx_seq),
+  `ref_seq` for updates whose base was not applied, version checks for control values and
+  clears. Audio and control events have no ordering of their own (see the MoQ module README,
+  "Ordering").
+- **moq-ffi v0.2.1 (2026-12-01) narrows it.** Stream mode now writes the payloads a track
+  publishes within 20 ms as one MoQ group on one QUIC stream, so those arrive in publish order;
+  across groups order is still not guaranteed. The answer to Q5 stays no, the rating stays
+  `Unreliable`, and the reorder gate is still needed across groups.

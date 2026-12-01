@@ -32,7 +32,7 @@ The **Open3DBroadcast Plugin** is a comprehensive Unreal Engine plugin for strea
 
 - **Unreal Engine:** 5.7. Other engine versions are not supported.
 - **Platform:** Win64 (Windows 64-bit) only, for editor and game targets. Server and Program targets are not supported.
-- **Status:** Beta. The MoQ transport (`Open3DTransportMoQ`) is Experimental: it implements draft-ietf-moq-transport-07, MoQ relays must speak draft-07, and its options and behaviour can change between releases.
+- **Status:** Beta. The MoQ transport (`Open3DTransportMoQ`) is Experimental: it implements draft-ietf-moq-transport-18, MoQ relays must speak draft-18, and its options and behaviour can change between releases.
 - **WebRTC (LiveKit):** not part of this plugin. It is available as a free add-on plugin, **Open3DBroadcastWebRTC**, that you install next to Open3DBroadcast. Download: **[DOWNLOAD LINK PLACEHOLDER: support-site URL for Open3DBroadcastWebRTC, to be added before release]**. See [WebRTC Transport (free add-on)](#webrtc-transport-free-add-on).
 - **Support:** [GitHub Issues](https://github.com/lifelike-and-believable/Open3DBroadcast/issues)
 
@@ -158,7 +158,7 @@ The plugin provides these transports. WebRTC comes from the free Open3DBroadcast
 | **TCP** | One receiver on a LAN | TCP, sender listens | Reliable, ordered | Open3DBroadcast |
 | **UDP** | Lowest latency on a LAN; several receivers by multicast or broadcast | UDP, receiver listens | Unreliable | Open3DBroadcast |
 | **NNG** | Several receivers on a LAN (Pub/Sub) | TCP | Pub/Sub unreliable; Pair, Push/Pull reliable, ordered | Open3DBroadcast |
-| **MoQ** (Experimental) | Streaming through a relay (draft-07) | QUIC, outbound to the relay | Unreliable | Open3DBroadcast |
+| **MoQ** (Experimental) | Streaming through a relay (draft-18) | QUIC, outbound to the relay | Unreliable | Open3DBroadcast |
 | **WebRTC** | Internet, NAT traversal, LiveKit rooms | WebRTC through a LiveKit server | Reliable, ordered | Open3DBroadcastWebRTC add-on |
 
 See [Transport Modules](#transport-modules) for setup, ports and firewalls.
@@ -487,31 +487,54 @@ Every address defaults to `127.0.0.1`, so a sender and a receiver on one machine
 
 **Purpose:** streaming through a Media over QUIC relay, so the sender and the receivers only make outbound connections.
 
-The MoQ transport is Experimental. It implements draft-ietf-moq-transport-07, the relay must speak draft-07, and its options and behaviour can change between releases.
+The MoQ transport is Experimental. It implements draft-ietf-moq-transport-18, the relay must speak draft-18, and its options and behaviour can change between releases. A relay for another draft (for example a draft-07 relay used with earlier versions of this plugin) does not work with it.
 
-**What you need:** a MoQ relay that speaks draft-07 and that both machines can reach over UDP (QUIC). The plugin does not include a relay.
+**What you need:** a MoQ relay that speaks draft-18 and that both machines can reach over UDP (QUIC), such as Cloudflare's hosted relay (below) or one you run. The plugin does not include a relay.
 
 **Setup:**
-1. On the sender, select **MoQ** and set **Relay URL**, for example `https://relay.example.com:443`.
-2. Set **Track Namespace (optional)** and **Track Name (optional)** on the sender, for example `mocap/stage1` and `performer1`.
-3. On the receiver, select **MoQ** and set the same **Relay URL**, **Track Namespace (optional)** and **Track Name (optional)**.
+1. On the sender, select **MoQ** and set **Relay URL**, for example `https://draft-18.cloudflare.mediaoverquic.com`.
+2. If the relay needs a relay token (Cloudflare's does), put it in **Relay Token**, not in the URL.
+3. Set **Track Namespace (optional)** and **Track Name (optional)** on the sender, for example `mocap/stage1` and `performer1`.
+4. On the receiver, select **MoQ** and set the same **Relay URL**, a **Relay Token** for the same relay, and the same **Track Namespace (optional)** and **Track Name (optional)**.
+
+**Cloudflare's hosted relay:**
+
+The plugin has not been run against Cloudflare's draft-18 relay yet. The moq-ffi library it uses (v0.2.1) has: its live tests (18, including bursts on three tracks) pass against that relay on Linux and Windows. The steps follow Cloudflare's documentation ([MoQ](https://developers.cloudflare.com/moq/), [Use the API](https://developers.cloudflare.com/moq/use-the-api/)) and what the library's tests saw.
+
+1. In the Cloudflare dashboard, open **Media > Realtime > MoQ Relay** (or use Cloudflare's API) and create a relay. You get two relay tokens: one for publish and subscribe, and one for subscribe only.
+2. **Relay URL** on both ends: `https://draft-18.cloudflare.mediaoverquic.com`. Cloudflare documents the URL as this address with the token as its path (`https://draft-18.cloudflare.mediaoverquic.com/<token>`); the transport builds that URL itself from **Relay URL** and **Relay Token** when it connects.
+3. **Relay Token** on the sender: the publish and subscribe token. On a receiver: either token; the subscribe-only one is enough. Cloudflare requires the publisher's and the subscriber's tokens to belong to the same relay. A sender given the subscribe-only token connects, but the relay refuses what it publishes: the log says `MoQ relay refused publishing to <namespace>: Relay refused the namespace: UNINTERESTED (0x20) ...; the relay token may be subscribe-only`, no frames are sent, and the sender announces again with a growing delay until the token is replaced.
+4. Tokens expire (one year by default), and Cloudflare allows up to 10 per relay and lets you revoke them. A relay does not refuse a missing, wrong, expired or revoked token at the door: it accepts the connection and ends the session a moment later. Cloudflare's relay gives the reason `relay closed the session: PROTOCOL_VIOLATION (code 3) scope resolution failed`. The transport then reports `The relay ended the MoQ session N s after it connected (Session ended: relay closed the session: ...). The usual cause is a missing, wrong or expired Relay Token.` and reconnects with a growing delay (up to 10 seconds); set a new token.
+5. Cloudflare's relay is a free beta with no service-level agreement. Do not rely on it for a show without a fallback.
+
+**Relay Token** is a credential, like the WebRTC access token: it opens empty, shows where its value comes from, and the plugin never writes it to the level, the Blueprint, a LiveLink preset, `DefaultGame.ini`, its UI or its logs. The moq-ffi library documents that its own log and error texts name only the relay's scheme, host and port (moq-ffi v0.2.0, `moq_ffi.h`); the plugin cannot check what the library prints. It can also come from the environment variable `O3DB_MOQ_RELAY_TOKEN` (for example on a render node; `O3DB_`, not the `O3D_MOQ_RELAY_URL` and `O3D_MOQ_RELAY_TOKEN` variables the network tests read), or be set with **Set Transport Secret** (transport `MoQ`, key `relay_token`). With a token set, **Relay URL** must be the relay address only: a URL with a path, query or fragment is refused. A token typed into **Relay URL** instead is passed to the relay as typed, but it is then saved with the level or preset (logs show such a URL with its path replaced by `<redacted>`).
 
 Left empty on both ends, the namespace is `mocap/default` and the track `primary`, so one sender and one receiver on a relay connect without them. Set them, the same on both ends, to run several streams on one relay. Start the namespace with `mocap/`: the transport then puts audio on `audio/...` and control on `control/...` with the same rest of the namespace. Any other namespace is used as it is for mocap, and audio and control get `audio/` and `control/` in front of it.
 
 **Tracks:** a sender publishes three tracks under one track name: mocap in the namespace you set (`mocap/<session>`), audio in `audio/<session>`, and control in `control/<session>`. A receiver subscribes to the mocap track, and to the audio and control tracks when it uses them.
 
 **Delivery Mode** (sender only):
-- **Stream** (default): every frame is delivered, in order.
-- **Datagram**: late frames are dropped instead of waited for.
+- **Stream** (default): frames are retransmitted until they arrive while the receiver is subscribed (a relay can still drop what a receiver that falls about 20 seconds behind cannot take). The frames a track publishes within 20 ms travel together on one QUIC stream and arrive in order; frames either side of such a 20 ms group can arrive swapped, because the streams are not ordered against each other. The receiver puts mocap back in order (see [Ordering over MoQ](#ordering-over-moq)). A burst sent back to back, such as control cues sent right after a reconnect, is one group and is no longer cut short at the relay.
+- **Datagram**: late frames are dropped instead of waited for. A datagram carries at most 1127 bytes, and a frame is never split: a larger frame is refused and not sent (the sender logs one error naming the frame size and the limit, and counts each as a send error). Most skeletons produce larger frames, so use Datagram only for small payloads and Stream otherwise.
 
 Both are rated unreliable, so residual coding is not used over MoQ.
 
 **Characteristics:**
 - Connections are outbound only: no port to open on either machine.
 - The transport reconnects on its own, with a growing delay between attempts (0.5 to 10 seconds). An attempt that has not connected after 15 seconds (`connect_timeout`) is abandoned and retried.
+- When the relay or the network ends a session, the connection state goes to Reconnecting with the reason the relay or the transport gave, and the sender announces its tracks and the receiver subscribes again on the new session. A session that ends within 10 seconds of connecting counts as a failed attempt, so the delay keeps growing instead of starting over.
+- A receiver can be started before its sender, and a sender can restart: the subscription is renewed until the track is published, and the receiver picks the sender up within about 2 seconds of it appearing (within 5 seconds once it has waited 2 minutes, 10 seconds once it has waited 10 minutes). What the sender published before the receiver was subscribed is not delivered later.
+- Empty parts of a namespace are removed (`/mocap//stage/` is `mocap/stage`), on the sender and the receiver alike. A namespace can have at most 32 parts separated by `/`.
 - Carries audio and control.
 
-**Use when:** senders and receivers are on different networks and you run, or have access to, a draft-07 MoQ relay.
+**Use when:** senders and receivers are on different networks and you run, or have access to, a draft-18 MoQ relay (for example Cloudflare's).
+
+#### Ordering over MoQ
+
+MoQ is rated unreliable in both delivery modes (ADR 0005). In stream mode, what one track publishes within 20 ms arrives in order, but frames further apart can arrive swapped; a stream cut off by the network loses the rest of its 20 ms group. In datagram mode frames can be lost and arrive in any order. Mocap, audio and control are separate tracks and are never ordered against each other. A payload over 16 MiB is dropped by the receiving side (far above any mocap, audio or control message the plugin sends). What the receiver does about it:
+- **Mocap** frames carry a sequence number. The receiver puts them back in order: it waits for a missing frame for up to 16 frames or 50 ms, then goes on without it, and drops a frame older than one it has already applied. A frame that only holds changes against a full frame the receiver did not apply is skipped until the next full frame (every **Full Sync Interval**, 1 second by default).
+- **Audio** packets are played in the order they arrive. In stream mode, packets less than 20 ms apart keep their order; a pair swapped across a group's end is heard as a short click.
+- **Control** values and clears carry a version, so an older one is ignored; events fire in the order they arrive, which in stream mode is the order they were sent when they were sent within 20 ms of each other (see [Alignment with Mocap](#alignment-with-mocap)).
 
 ### WebRTC Transport (free add-on)
 
@@ -871,7 +894,7 @@ Alignment never stalls control:
 - A change from a control-only sender, or from a sender whose mocap is not received here, is delivered at once.
 - A change whose mocap stream has had no packet for 200 ms (the performer's stream paused) is delivered at once.
 - A change held longer than `MaxAlignmentHoldMs` (500 ms by default) is delivered late, never dropped.
-- Changes from one sender are delivered in the order they were sent.
+- Changes from one sender are delivered in the order they arrived. On a reliable, ordered transport that is the order they were sent; on UDP, NNG Pub/Sub and MoQ two events can arrive, and fire, the other way round. A value change or clear cannot: one that is older than what the receiver holds is ignored.
 - In LiveLink **Timecode** mode a change is held only while the sender's mocap carries its
   timecode and this engine has one (see [Timecode Mode](#timecode-mode)): the receiver then works
   out which sender time the shown pose has from LiveLink's read time (the engine timecode less
@@ -1267,10 +1290,11 @@ TCP and UDP keep their options apart, so switching between them keeps each one's
 
 | Key | Shown as | Side | Default | Description |
 |-----|----------|------|---------|-------------|
-| `relay_url` | **Relay URL** | Sender, receiver | none (required) | The relay, for example `https://relay.example.com:443`. The relay must speak draft-ietf-moq-transport-07 |
-| `track_namespace` | **Track Namespace (optional)** | Sender, receiver | `mocap/default` | Namespace of the mocap track |
+| `relay_url` | **Relay URL** | Sender, receiver | none (required) | The relay, for example `https://draft-18.cloudflare.mediaoverquic.com`. The relay must speak draft-ietf-moq-transport-18. Saved with the level or preset: put a token in **Relay Token** |
+| `relay_token` | **Relay Token** | Sender, receiver | none | Credential. The relay connection token, appended to the relay URL as its path when connecting: one URL path segment of printable ASCII, without spaces or `/ \ ? # % " < > ^ { }` and the backtick, at most 1023 characters. The plugin does not write it to its logs, UI or saved settings. Environment variable `O3DB_MOQ_RELAY_TOKEN` |
+| `track_namespace` | **Track Namespace (optional)** | Sender, receiver | `mocap/default` | Namespace of the mocap track. Empty parts are removed; at most 32 parts separated by `/` |
 | `track_name` | **Track Name (optional)** | Sender, receiver | `primary` | Name of the track |
-| `delivery_mode` | **Delivery Mode** | Sender | `stream` | `stream` (**Stream**) delivers every frame in order. `datagram` (**Datagram**) drops late frames instead of waiting for them |
+| `delivery_mode` | **Delivery Mode** | Sender | `stream` | `stream` (**Stream**): retransmitted; frames sent within 20 ms of each other arrive in order, frames further apart can arrive swapped (see [Ordering over MoQ](#ordering-over-moq)). `datagram` (**Datagram**) drops late frames instead of waiting for them, and refuses frames over 1127 bytes |
 | `queue_bytes` | **Queue Capacity (MiB)** | Sender | 8 MiB | Bytes queued for the relay before frames are dropped (1 to 256 MiB in the panel; the key holds bytes) |
 
 Not shown in the panel: `connect_timeout` (sender and receiver; seconds before an unfinished connection attempt is abandoned and retried, 1 to 120, default 15) and `moq.session` (sender and receiver; the `<session>` part of the default namespace).
@@ -1696,7 +1720,7 @@ Set a variable in the console (for example `o3ds.Receiver.DebugParse 1`), or in 
 
 - **Unreal Engine 5.7 and 5.8, Win64 only**, for editor and game targets. Server and Program targets are not supported.
 - **No sample content.** No map or assets ship with the plugin; the [Quick Start](#quick-start) builds a working setup from the Third Person template.
-- **MoQ is Experimental.** It implements draft-ietf-moq-transport-07 and needs a relay that speaks draft-07. Its options and behaviour can change between releases.
+- **MoQ is Experimental.** It implements draft-ietf-moq-transport-18 and needs a relay that speaks draft-18; draft-07 relays no longer work. The plugin has not yet been run against Cloudflare's hosted relay (the moq-ffi library it uses has). Frames more than 20 ms apart can arrive out of order in stream mode, and any frames in datagram mode (see [Ordering over MoQ](#ordering-over-moq)). A payload over 16 MiB is dropped by the receiving side. Its options and behaviour can change between releases.
 - **WebRTC is a separate add-on**, and each add-on build works only with the Open3DBroadcast release it was built for.
 - **Residual coding needs a reliable, ordered transport** (Loopback, TCP, NNG Pair or Push/Pull, WebRTC by default). On UDP, NNG Pub/Sub, MoQ, or WebRTC with `webrtc.prefer_lossy`, the sender sends without it and logs a warning.
 - **UDP multicast is IPv4 only**, and crosses routers only where they forward multicast. Many Wi-Fi networks and managed switches drop or rate-limit it.

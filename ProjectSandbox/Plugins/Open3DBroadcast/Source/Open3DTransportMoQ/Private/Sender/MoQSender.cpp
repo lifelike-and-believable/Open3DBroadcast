@@ -93,6 +93,12 @@ bool FO3DMoQSender::ParseOptions(const FO3DTransportConfig& Config, FString& Out
 		return false;
 	}
 
+	Options.RelayToken = ResolveRelayToken(Config);
+	if (!BuildConnectUrl(Options.RelayUrl, Options.RelayToken, Options.ConnectUrl, OutError))
+	{
+		return false;
+	}
+
 	// Build separate namespaces for mocap and audio tracks
 	Options.MocapNamespace = BuildDefaultMocapNamespace(Config);
 	Options.AudioNamespace = BuildDefaultAudioNamespace(Config);
@@ -102,6 +108,13 @@ bool FO3DMoQSender::ParseOptions(const FO3DTransportConfig& Config, FString& Out
 	if (Options.MocapNamespace.IsEmpty() || Options.TrackName.IsEmpty())
 	{
 		OutError = TEXT("Unable to derive track namespace/name");
+		return false;
+	}
+
+	if (!ValidateNamespaceFields(Options.MocapNamespace, TEXT("mocap"), OutError)
+		|| !ValidateNamespaceFields(Options.AudioNamespace, TEXT("audio"), OutError)
+		|| !ValidateNamespaceFields(Options.ControlNamespace, TEXT("control"), OutError))
+	{
 		return false;
 	}
 
@@ -144,7 +157,7 @@ FO3DTransportResult FO3DMoQSender::Initialize(const FO3DTransportConfig& Config)
 		Session = MakeShared<FMoQSessionWrapper, ESPMode::ThreadSafe>(Api);
 	}
 
-	const FMoQResult InitResult = Session->Initialize(Options.RelayUrl);
+	const FMoQResult InitResult = Session->Initialize(Options.RelayUrl, Options.RelayToken);
 	if (!InitResult.IsOk())
 	{
 		UE_LOG(LogO3DMoQSender, Error, TEXT("Failed to initialize MoQ session: %s"), *InitResult.Message);
@@ -182,6 +195,8 @@ FO3DTransportResult FO3DMoQSender::Initialize(const FO3DTransportConfig& Config)
 	CachedState = MOQ_STATE_DISCONNECTED;
 	bConnectInFlight = false;
 	ConsecutiveFailures = 0;
+	ResetPublisherRecovery();
+	bDatagramRefusalLogged.store(false);
 	LastConnectAttemptTimeSeconds = 0.0;
 	NextConnectAttemptTimeSeconds = 0.0;
 	LastErrorLogTimeSeconds = 0.0;
@@ -273,6 +288,7 @@ void FO3DMoQSender::Stop()
 
 	CachedState = MOQ_STATE_DISCONNECTED;
 	bConnectInFlight = false;
+	ResetPublisherRecovery();
 	ConnectionState.End(EO3DConnectionState::Idle);
 }
 
@@ -342,23 +358,28 @@ void FO3DMoQSender::HandleConnectTimeout(double Now)
 
 void FO3DMoQSender::HandleConnectionStateChanged(MoqConnectionState NewState)
 {
+	const bool bWasConnected = CachedState.Load() == MOQ_STATE_CONNECTED;
 	CachedState = NewState;
 
 	switch (NewState)
 	{
 	case MOQ_STATE_CONNECTED:
 		bConnectInFlight = false;
-		ConsecutiveFailures = 0;
+		// ConsecutiveFailures is not reset here: only a session that stays up earns that (below).
+		SessionConnectedTimeSeconds = NowSeconds();
 		UE_LOG(LogO3DMoQSender, Log, TEXT("Connected to MoQ relay %s"), *O3DRedact::Url(Options.RelayUrl));
-		EnsurePublisher();
-		// Audio publisher is created on-demand when CreateAudioSink is called
-		if (bAudioRequested)
+		ResetPublisherRecovery();
+		// The audio publisher is created only once CreateAudioSink was called. Control is
+		// announced on every connect, not on the first cue: a receiver can only subscribe to an
+		// announced track, and an event sent before it subscribes is lost. A publisher that
+		// cannot be created now is retried from Tick with backoff.
+		for (const ETrack Track : { ETrack::Mocap, ETrack::Audio, ETrack::Control })
 		{
-			EnsureAudioPublisher();
+			if (IsTrackWanted(Track) && !EnsureTrackPublisher(Track))
+			{
+				SchedulePublisherRetry(Track, SessionConnectedTimeSeconds);
+			}
 		}
-		// Control is announced on every connect, not on the first cue: a receiver can only
-		// subscribe to an announced track, and an event sent before it subscribes is lost.
-		EnsureControlPublisher();
 		Queue->Wake();
 		ConnectionState.Set(EO3DConnectionState::Connected);
 		break;
@@ -369,19 +390,34 @@ void FO3DMoQSender::HandleConnectionStateChanged(MoqConnectionState NewState)
 
 	case MOQ_STATE_FAILED:
 	case MOQ_STATE_DISCONNECTED:
+	{
 		bConnectInFlight = false;
-		if (NewState == MOQ_STATE_FAILED)
+		const double Now = NowSeconds();
+		const double UptimeSeconds = bWasConnected ? Now - SessionConnectedTimeSeconds : 0.0;
+		const bool bEndedEarly = bWasConnected && UptimeSeconds < kMinStableSessionSeconds;
+		if (bWasConnected && !bEndedEarly)
+		{
+			ConsecutiveFailures = 0;
+		}
+		if (NewState == MOQ_STATE_FAILED || bEndedEarly)
 		{
 			ConsecutiveFailures++;
 		}
+		const FString LossText = DescribeSessionLoss(NewState, Session.IsValid() ? Session->GetLastConnectError() : FString(), bEndedEarly, UptimeSeconds);
+		if (bEndedEarly)
+		{
+			UE_LOG(LogO3DMoQSender, Warning, TEXT("%s"), *LossText);
+		}
 		// The session drops its announce cache with the connection (TRF-8), so the publishers
 		// created on reconnect announce their namespaces again.
+		ResetPublisherRecovery();
 		DestroyPublisher();
 		DestroyAudioPublisher();
 		DestroyControlPublisher();
-		ScheduleReconnect(NowSeconds());
-		ReportSessionLost(NewState == MOQ_STATE_FAILED ? TEXT("The MoQ session failed.") : TEXT("The MoQ session disconnected."));
+		ScheduleReconnect(Now);
+		ReportSessionLost(LossText);
 		break;
+	}
 
 	default:
 		break;
@@ -480,6 +516,102 @@ void FO3DMoQSender::Tick(float /*DeltaSeconds*/)
 		&& Now >= NextConnectAttemptTimeSeconds)
 	{
 		AttemptConnect();
+	}
+	else if (State == MOQ_STATE_CONNECTED && Session.IsValid())
+	{
+		RecoverPublishers(Now);
+	}
+}
+
+void FO3DMoQSender::ResetPublisherRecovery()
+{
+	for (FPublisherRecovery& Recovery : PublisherRecovery)
+	{
+		Recovery.bRefused.store(false);
+		Recovery.bPublished.store(false);
+		Recovery.ConsecutiveFailures = 0;
+		Recovery.NextAttemptTimeSeconds = 0.0;
+		Recovery.LastRefusalLogTimeSeconds = 0.0;
+		Recovery.bRefusalLogged = false;
+	}
+}
+
+void FO3DMoQSender::SchedulePublisherRetry(ETrack Track, double Now)
+{
+	FPublisherRecovery& Recovery = PublisherRecovery[static_cast<int32>(Track)];
+	++Recovery.ConsecutiveFailures;
+	// The track index salts the seed so the three tracks do not retry in step.
+	Recovery.NextAttemptTimeSeconds = Now + ComputeBackoffDelaySeconds(Recovery.ConsecutiveFailures, JitterSeed ^ (static_cast<uint64>(Track) + 1ull));
+}
+
+void FO3DMoQSender::RecoverPublishers(double Now)
+{
+	for (const ETrack Track : { ETrack::Mocap, ETrack::Audio, ETrack::Control })
+	{
+		const int32 Index = static_cast<int32>(Track);
+		FPublisherRecovery& Recovery = PublisherRecovery[Index];
+		if (Recovery.bRefused.exchange(false))
+		{
+			FString Reason;
+			{
+				FScopeLock Lock(&RefusalMutex);
+				Reason = MoveTemp(RefusalReasons[Index]);
+				RefusalReasons[Index].Reset();
+			}
+			// A success from before the refusal must not reset the backoff below.
+			Recovery.bPublished.store(false);
+			DestroyTrackPublisher(Track);
+			Session->MarkNamespaceRefused(NamespaceOf(Track));
+			SchedulePublisherRetry(Track, Now);
+			if (!Recovery.bRefusalLogged || (Now - Recovery.LastRefusalLogTimeSeconds) >= kErrorLogIntervalSeconds)
+			{
+				Recovery.bRefusalLogged = true;
+				Recovery.LastRefusalLogTimeSeconds = Now;
+				UE_LOG(LogO3DMoQSender, Error, TEXT("MoQ relay refused publishing to %s: %s; the relay token may be subscribe-only. Announcing again in %.1f s."),
+					*NamespaceOf(Track), *Reason, Recovery.NextAttemptTimeSeconds - Now);
+			}
+			continue;
+		}
+
+		if (Recovery.bPublished.exchange(false))
+		{
+			Recovery.ConsecutiveFailures = 0;
+		}
+		if (IsTrackWanted(Track) && !GetPublisher(Track).IsValid() && Now >= Recovery.NextAttemptTimeSeconds && !EnsureTrackPublisher(Track))
+		{
+			SchedulePublisherRetry(Track, Now);
+		}
+	}
+}
+
+bool FO3DMoQSender::IsTrackWanted(ETrack Track) const
+{
+	return Track != ETrack::Audio || bAudioRequested;
+}
+
+const FString& FO3DMoQSender::NamespaceOf(ETrack Track) const
+{
+	return Track == ETrack::Audio ? Options.AudioNamespace : (Track == ETrack::Control ? Options.ControlNamespace : Options.MocapNamespace);
+}
+
+bool FO3DMoQSender::EnsureTrackPublisher(ETrack Track)
+{
+	return Track == ETrack::Audio ? EnsureAudioPublisher() : (Track == ETrack::Control ? EnsureControlPublisher() : EnsurePublisher());
+}
+
+void FO3DMoQSender::DestroyTrackPublisher(ETrack Track)
+{
+	if (Track == ETrack::Audio)
+	{
+		DestroyAudioPublisher();
+	}
+	else if (Track == ETrack::Control)
+	{
+		DestroyControlPublisher();
+	}
+	else
+	{
+		DestroyPublisher();
 	}
 }
 
@@ -721,10 +853,37 @@ bool FO3DMoQSender::PublishItem(const FO3DSendItem& Item)
 	const FMoQResult Wrapped = Publisher->Publish(Item.Bytes.GetData(), Item.Bytes.Num(), DeliveryMode);
 	if (!Wrapped.IsOk())
 	{
-		SendErrors.fetch_add(1);
-		if (O3DMoQSenderPrivate::ClaimLogSlot(bControl ? LastControlErrorLogTimeSeconds : LastErrorLogTimeSeconds, kErrorLogIntervalSeconds))
+		// Not a payload moq-ffi rejects (InvalidArgument), not a session that has ended
+		// (NotConnected: the publisher died with it, and the session's end, which may not have
+		// reached the game thread yet, brings the reconnect; moq_ffi.h, moq_publish_data), and the
+		// session is up: the relay refused or ended this track's namespace, or the publisher is
+		// otherwise dead. Tick drops it and announces again; the worker only leaves the reason and
+		// a flag (the reason first, under the lock Tick takes to read it).
+		FPublisherRecovery& Recovery = PublisherRecovery[static_cast<int32>(Track)];
+		if (Wrapped.Code != EMoQErrorCode::InvalidArgument && Wrapped.Code != EMoQErrorCode::NotConnected
+			&& CachedState.Load() == MOQ_STATE_CONNECTED && !Recovery.bRefused.load())
 		{
-			UE_LOG(LogO3DMoQSender, Warning, TEXT("moq_publish_data failed for %s: %s"), O3DMoQSenderPrivate::TrackLabel(Item.Kind), *Wrapped.Message);
+			FScopeLock Lock(&RefusalMutex);
+			RefusalReasons[static_cast<int32>(Track)] = RedactConnectSecrets(Wrapped.Message, Options.ConnectUrl, Options.RelayToken);
+			Recovery.bRefused.store(true);
+		}
+		SendErrors.fetch_add(1);
+		if (Wrapped.Code == EMoQErrorCode::InvalidArgument && DeliveryMode == MOQ_DELIVERY_DATAGRAM)
+		{
+			// moq_publish_data refuses a payload that does not fit one datagram (1127 bytes at
+			// most) and the track keeps working (moq_ffi.h). No retry makes the frame fit, so it
+			// is said once, as an Error, instead of as a warning every few seconds.
+			if (!bDatagramRefusalLogged.exchange(true))
+			{
+				UE_LOG(LogO3DMoQSender, Error, TEXT("MoQ datagram delivery refused a %d-byte frame: %s. Frames this large are not sent in datagram mode; set Delivery Mode to Stream (delivery_mode=stream)."),
+					Item.Bytes.Num(), *RedactConnectSecrets(Wrapped.Message, Options.ConnectUrl, Options.RelayToken));
+			}
+		}
+		else if (O3DMoQSenderPrivate::ClaimLogSlot(bControl ? LastControlErrorLogTimeSeconds : LastErrorLogTimeSeconds, kErrorLogIntervalSeconds))
+		{
+			// moq-ffi's text could quote the connect URL; this runs on the worker, which reads Options, not the session.
+			UE_LOG(LogO3DMoQSender, Warning, TEXT("moq_publish_data failed for %s: %s"), O3DMoQSenderPrivate::TrackLabel(Item.Kind),
+				*RedactConnectSecrets(Wrapped.Message, Options.ConnectUrl, Options.RelayToken));
 		}
 		if (Track == ETrack::Mocap)
 		{
@@ -733,6 +892,7 @@ bool FO3DMoQSender::PublishItem(const FO3DSendItem& Item)
 		return false;
 	}
 
+	PublisherRecovery[static_cast<int32>(Track)].bPublished.store(true);
 	if (Track == ETrack::Audio)
 	{
 		BytesSent.fetch_add(Item.Bytes.Num());
