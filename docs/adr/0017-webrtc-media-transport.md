@@ -382,6 +382,19 @@ WR-0 and WR-2 depend on no open question. WR-3 can start once the maintainer acc
 - **V8.** CPU cost of VP8, VP9, libaom AV1 and dav1d at 1080p30.
 - **V9.** That "keep resolution" degradation stops `AdaptFrame` from scaling native frames.
 
+## Maintainer decisions, 2026-12-01
+
+Recorded while the ADR is still Proposed; they narrow it, they do not accept it.
+
+- **Scope moves to Fab 1.0.** The maintainer said "1.0 will ship with them", answering whether Fab 1.0 ships without
+  WebRTC and video. WebRTC moves into the main plugin (WR-9, ADR 0018), and video ships on both MoQ and WebRTC.
+  ADR 0002's conditions (b), the notices, and (c), counsel, still gate publishing a Fab package that contains WebRTC.
+- **Software codecs only in 1.0.** WebRTC video in 1.0 uses Path A only (VP8, VP9, AV1 in libwebrtc). Path B, the host
+  encoder with NVENC (WR-4), moves to 1.1, so W4 is deferred rather than answered.
+- **Shared video seams.** The video-over-MoQ work (ADR 0016) owns and lands the shared seams first: the `Open3DVideo`
+  module, the sinks, a CPU BGRA readback off the game thread, and a receiver sink that takes I420 planes as well as a
+  texture. WR-5 and WR-6 build the WebRTC sink and receiver on top of them.
+
 ## References
 
 - Findings: TRF-5 (synchronous sends), FAB-11 (notices), CI-8 (codec gate).
