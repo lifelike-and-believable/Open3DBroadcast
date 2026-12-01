@@ -56,8 +56,6 @@ namespace WebRTCCtl6Test
 		void* ConnectionUser = nullptr;
 		LkDataCallbackEx DataCallbackEx = nullptr;
 		void* DataUserEx = nullptr;
-		LkDataCallback DataCallback = nullptr;
-		void* DataUser = nullptr;
 		TArray<LkRole> ConnectRoles;
 		std::atomic<bool> bDestroyed{ false };
 
@@ -69,16 +67,15 @@ namespace WebRTCCtl6Test
 			}
 		}
 
-		/** Calls the registered data callback as LiveKit would (labelled, else the fallback). */
+		/**
+		 * Calls the registered data callback as livekit_ffi 0.4 does: the label is never null ("" when
+		 * the sender gave none; livekit_ffi.h, LkDataCallbackEx).
+		 */
 		void Deliver(const char* LabelUtf8, LkReliability Reliability, const uint8* Bytes, size_t Len)
 		{
 			if (DataCallbackEx)
 			{
-				DataCallbackEx(DataUserEx, LabelUtf8, Reliability, Bytes, Len);
-			}
-			else if (DataCallback)
-			{
-				DataCallback(DataUser, Bytes, Len);
+				DataCallbackEx(DataUserEx, LabelUtf8 ? LabelUtf8 : "", Reliability, Bytes, Len);
 			}
 		}
 
@@ -112,7 +109,6 @@ namespace WebRTCCtl6Test
 		FCtlFakeLiveKit& operator=(const FCtlFakeLiveKit&) = delete;
 
 		TArray<TUniquePtr<FCtlFakeClient>> Clients;
-		int32 DataCallbackExResult = 0;
 		std::atomic<int32> SendDataResult{ 0 };
 		/** Relay each successful send to every other live client's data callback (a room). */
 		bool bRelay = false;
@@ -178,20 +174,8 @@ namespace WebRTCCtl6Test
 		}
 	}
 
-	static LkResult CtlFake_set_data_callback(LkClientHandle* Handle, LkDataCallback Cb, void* User)
-	{
-		FCtlFakeClient* Client = CtlAsClient(Handle);
-		Client->DataCallback = Cb;
-		Client->DataUser = User;
-		return CtlMakeResult(0);
-	}
-
 	static LkResult CtlFake_set_data_callback_ex(LkClientHandle* Handle, LkDataCallbackEx Cb, void* User)
 	{
-		if (Cb && FCtlFakeLiveKit::Active && FCtlFakeLiveKit::Active->DataCallbackExResult != 0)
-		{
-			return CtlMakeResult(FCtlFakeLiveKit::Active->DataCallbackExResult);
-		}
 		FCtlFakeClient* Client = CtlAsClient(Handle);
 		Client->DataCallbackEx = Cb;
 		Client->DataUserEx = User;
@@ -208,6 +192,16 @@ namespace WebRTCCtl6Test
 		FCtlFakeClient* Client = CtlAsClient(Handle);
 		Client->ConnectionCallback = Cb;
 		Client->ConnectionUser = User;
+		return CtlMakeResult(0);
+	}
+
+	static LkResult CtlFake_set_participant_callback(LkClientHandle*, LkParticipantCallback, void*)
+	{
+		return CtlMakeResult(0); // no participants in these tests
+	}
+
+	static LkResult CtlFake_set_lossy_unreliable(LkClientHandle*, int32_t)
+	{
 		return CtlMakeResult(0);
 	}
 
@@ -316,10 +310,10 @@ namespace WebRTCCtl6Test
 		Api.lk_free_str = &CtlFake_free_str;
 		Api.lk_client_create = &CtlFake_client_create;
 		Api.lk_client_destroy = &CtlFake_client_destroy;
-		Api.lk_client_set_data_callback = &CtlFake_set_data_callback;
 		Api.lk_client_set_data_callback_ex = &CtlFake_set_data_callback_ex;
 		Api.lk_client_set_audio_callback_ex = &CtlFake_set_audio_callback_ex;
 		Api.lk_set_connection_callback = &CtlFake_set_connection_callback;
+		Api.lk_set_participant_callback = &CtlFake_set_participant_callback;
 		Api.lk_connect_with_role_async = &CtlFake_connect_with_role_async;
 		Api.lk_disconnect = &CtlFake_ok_client;
 		Api.lk_refresh_token = &CtlFake_refresh_token;
@@ -330,6 +324,7 @@ namespace WebRTCCtl6Test
 		Api.lk_audio_track_publish_pcm_i16 = &CtlFake_audio_track_publish_pcm_i16;
 		Api.lk_send_data_ex = &CtlFake_send_data_ex;
 		Api.lk_set_default_data_labels = &CtlFake_set_default_data_labels;
+		Api.lk_set_lossy_unreliable = &CtlFake_set_lossy_unreliable;
 		Api.lk_set_log_level = &CtlFake_set_log_level;
 		return Api;
 	}
@@ -676,26 +671,6 @@ bool FWebRTCCtl6ClassificationTest::RunTest(const FString& Parameters)
 		Client->Deliver("Alice", ControlEnvelope);
 		TestEqual(TEXT("No sink: Poll processes no frame"), Receiver.Poll(), 0);
 		TestEqual(TEXT("No sink: control never reaches the consumer"), Consumer->Num(), 0);
-		Receiver.Stop();
-	}
-
-	// The unlabeled fallback callback classifies the same way.
-	Fake.DataCallbackExResult = 401;
-	{
-		const TSharedRef<FCtlRecordingConsumer> Consumer = MakeShared<FCtlRecordingConsumer>();
-		const FCtlSinkRef Sink = MakeShared<FCtlRecordingControlSink, ESPMode::ThreadSafe>();
-		FO3DWebRTCReceiver Receiver(FCtlFakeLiveKit::MakeApi());
-		FCtlFakeClient* Client = CtlStartReceiver(*this, Fake, Receiver, Consumer, Sink);
-		if (!Client)
-		{
-			return false;
-		}
-		TestTrue(TEXT("Fallback callback registered"), Client->DataCallbackEx == nullptr && Client->DataCallback != nullptr);
-		Client->Deliver(nullptr, ControlEnvelope);
-		Client->Deliver(nullptr, Mocap);
-		Receiver.Poll();
-		TestEqual(TEXT("Fallback: control reaches the sink"), Sink->Num(), 1);
-		TestEqual(TEXT("Fallback: mocap reaches the consumer"), Consumer->Num(), 1);
 		Receiver.Stop();
 	}
 #else

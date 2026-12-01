@@ -279,7 +279,7 @@ The Fab listing gets a source-only zip, different from the GitHub build (ADR 000
 python3 Build/Scripts/fab-package.py --out-dir Artifacts/Fab --engine-version 5.7
 Build/Scripts/check-no-video-codecs.sh $(cat Artifacts/Fab/binaries.txt)
 Build/Scripts/check-no-video-codecs.sh            # the whole Open3DBroadcast tree; passes
-Build/Scripts/check-no-video-codecs.sh --addon    # the WebRTC add-on; fails by design until the codec-free rebuild
+Build/Scripts/check-no-video-codecs.sh --addon    # the WebRTC add-on; passes since livekit_ffi v0.4.0 (plugin CI gates it)
 ```
 
 `python3 Build/Scripts/fab-package.py --self-test` runs the package checks on small synthetic zips (CI runs it before the build). Then `Build-FabZip.ps1` (above) runs BuildPlugin on the zip's contents.
@@ -297,7 +297,7 @@ Debug symbols (`.pdb`) for the prebuilt third-party DLLs (`moq_ffi.dll`; `liveki
   git show 6b49517c5bbc8f32a23bb6e79166429af7a26e17:ProjectSandbox/Plugins/Open3DBroadcast/Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/bin/Win64/livekit_ffi.pdb > livekit_ffi.pdb
   ```
 
-  They match the DLLs currently in the tree (hashes in the two ThirdParty READMEs). They should be attached to the next release as described above.
+  The `moq_ffi.pdb` matches the DLL currently in the tree (hash in its ThirdParty README) and should be attached to the next release as described above. The `livekit_ffi.pdb` in history is the one of livekit_ffi v0.2.7, which WR-0 replaced; the v0.4.0 `.pdb` is in that upstream release's `livekit-ffi-plugin-windows-x64.zip` (hash in the livekit_ffi README).
 - **Using them.** Put the `.pdb` next to the DLL (in the plugin's `Source/<Module>/ThirdParty/<lib>/bin/Win64/...` folder, or next to the staged copy in a packaged game) or add its folder to the debugger's symbol path.
 
 ## Copyright headers
