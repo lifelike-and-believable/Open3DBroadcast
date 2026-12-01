@@ -111,6 +111,8 @@
 // CreateVideoSink and CreateEncodedVideoSink, IOpen3DReceiver SetVideoSink and SetEncodedVideoSink
 // (all defaulting to no video); IO3DSenderVideoSink, IO3DSenderEncodedVideoSink,
 // IO3DReceiverVideoSink, IO3DReceiverEncodedVideoSink and the types in Transport/O3DVideoTypes.h
+// are new. FO3DSendQueue gained the Video item kind (EO3DSendItemKind::Video, FO3DSendItem::bKeyframe
+// and MakeVideo) with Video limits and stats; FO3DQueuedSenderVideoSink and O3DVideoSerialization
 // are new.
 
 namespace O3DTransport

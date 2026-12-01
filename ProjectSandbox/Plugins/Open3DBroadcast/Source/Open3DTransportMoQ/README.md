@@ -25,7 +25,7 @@ the first one set wins.
 |---|---|---|---|---|---|
 | `relay_url` | `moq.relay` | both | **Relay URL** | none | Required, for example `https://draft-18.cloudflare.mediaoverquic.com`. Saved with the level or preset, and logged with its path replaced by `<redacted>`. |
 | `relay_token` | | both | **Relay Token** | none | Secret (ADR 0004): the relay connection token, appended to `relay_url` as its path when connecting. The plugin does not write it to its logs, UI or saved settings (moq-ffi's own output is not covered). Environment variable `O3DB_MOQ_RELAY_TOKEN`. With a token, `relay_url` must have no path, query or fragment. |
-| `track_namespace` | `moq.namespace` | both | **Track Namespace (optional)** | `mocap/<session>` | A namespace that starts with `mocap/` or `audio/` gets the matching prefix for each track. Any other namespace is used as it is for mocap; audio and control get `audio/` and `control/` in front of it. |
+| `track_namespace` | `moq.namespace` | both | **Track Namespace (optional)** | `mocap/<session>` | A namespace that starts with `mocap/` or `audio/` gets the matching prefix for each track. Any other namespace is used as it is for mocap; audio, control and video get `audio/`, `control/` and `video/` in front of it. |
 | `track_name` | `moq.track` | both | **Track Name (optional)** | the stream id's last part; `primary` when there is none | The sender has no stream id, so with no options both ends use `mocap/default` and `primary`. |
 | `moq.session` | | both | | the stream id's first part; `default` when there is none | Used only when no namespace is set. |
 | `delivery_mode` | `moq.delivery` | sender | **Delivery Mode** | `stream` | `stream` is retransmitted and keeps order only within a 20 ms group (see [Ordering](#ordering)); `datagram` drops late frames and refuses a frame over 1127 bytes (one error is logged; each counts as a send error). |
@@ -42,12 +42,15 @@ Each track is `<type>/<session>/<track>`:
 mocap/session1/character1     frames
 audio/session1/character1     audio
 control/session1/character1   control events and values
-video/session1/character1     video (reserved, implemented in WP-V2)
+video/session1/character1     video access units
 ```
 
 The video track carries one object per access unit, a video payload with no envelope
 (`docs/adr/0016-video-over-moq.md` and `docs/wire-format.md` section 2 in the Open3DBroadcast
-repository).
+repository). The sender announces it on every connect, as control, always with stream delivery
+whatever `delivery_mode` says: an access unit is larger than a datagram. The receiver subscribes
+to it only while an encoded video sink is set. A custom namespace gets `video/` in place of
+`mocap/`, or in front of it, as control does.
 
 ## Using the transport from C++
 
@@ -83,6 +86,24 @@ Receiver->Start();
 Receiver->Poll();
 ```
 
+Video arrives encoded: the transport neither encodes nor decodes it (Open3DVideo does, ADR 0016).
+The sender's sink numbers each access unit within its stream label and queues it; the receiver
+parses each payload in `Poll()` and hands the access unit to its sink on the game thread.
+
+```cpp
+// Sender: any thread except the game thread, one thread per stream label
+TSharedPtr<IO3DSenderEncodedVideoSink, ESPMode::ThreadSafe> VideoSink = Sender->CreateEncodedVideoSink();
+FO3DVideoAccessUnit AccessUnit;  // from an encoder: codec, keyframe flag, size, capture time, Data
+AccessUnit.StreamLabel = TEXT("camera");
+if (VideoSink->SubmitAccessUnit(MoveTemp(AccessUnit)) == EO3DSendResult::DroppedBackpressure)
+{
+    Encoder->RequestKeyframe();  // the stream waits for a keyframe until one is accepted
+}
+
+// Receiver: before Start(), as the other sinks
+Receiver->SetEncodedVideoSink(ReceiverVideoSink);  // an IO3DReceiverEncodedVideoSink
+```
+
 ## Architecture
 
 ```
@@ -96,6 +117,12 @@ Receiver->Poll();
 │  │  └────────────┘  │              │  └────────────┘  │     │
 │  │  ┌────────────┐  │              │  ┌────────────┐  │     │
 │  │  │ Audio Pub  │  │─────────────▶│  │ Audio Sub  │  │     │
+│  │  └────────────┘  │              │  └────────────┘  │     │
+│  │  ┌────────────┐  │              │  ┌────────────┐  │     │
+│  │  │Control Pub │  │─────────────▶│  │Control Sub │  │     │
+│  │  └────────────┘  │              │  └────────────┘  │     │
+│  │  ┌────────────┐  │              │  ┌────────────┐  │     │
+│  │  │ Video Pub  │  │─────────────▶│  │ Video Sub  │  │     │
 │  │  └────────────┘  │              │  └────────────┘  │     │
 │  └──────────────────┘              └──────────────────┘     │
 │           │                                 │               │
@@ -117,8 +144,9 @@ Receiver->Poll();
 
 - **Game Thread**: Initialize(), Start(), Stop(), Tick(), Poll()
 - **Audio Thread**: SubmitPcm() (via audio sink)
-- **Worker Thread**: Actual network publishing (sender). Frames, audio and control share one bounded send queue (`FO3DSendQueue`): a full frame budget (`queue_bytes`) refuses the newest frame, audio (1 MiB) and control (1,024 envelopes) have budgets of their own, and items whose track is not ready are dropped by the worker so a reconnect never replays a stale backlog
-- **Receive path**: data callbacks are queued for `Poll()`, which hands them to the shared receive demux (consumer, audio sink, control sink); the receiver holds its consumer until `Stop()`
+- **Worker Thread**: Actual network publishing (sender). Frames, audio, control and video share one bounded send queue (`FO3DSendQueue`): a full frame budget (`queue_bytes`) refuses the newest frame, audio (1 MiB), control (1,024 envelopes) and video (16 MiB) have budgets of their own, and items whose track is not ready are dropped by the worker so a reconnect never replays a stale backlog. A refused access unit makes its stream wait for the next keyframe (`FO3DQueuedSenderVideoSink`)
+- **Video producer thread**: `SubmitAccessUnit()` (via the encoded video sink)
+- **Receive path**: data callbacks are queued for `Poll()`, which hands them to the shared receive demux (consumer, audio sink, control sink), and video payloads to the encoded video sink after `O3DVideo::DeserializeVideoPayload`; a malformed one is a receive error, counted by reason. The receiver holds its consumer and sinks until `Stop()`
 - **Connect**: `moq_connect` blocks, so it runs on a background task, never on the game thread
 - **moq-ffi Callbacks**: Connection and data callbacks are queued and delivered on the game thread by a core ticker (`FMoQAsyncDispatcher`). The module stops the dispatcher before it unloads moq-ffi; callbacks that arrive later are dropped.
 

@@ -242,6 +242,35 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
   `FO3DVideoEncoder` (`Initialize`, `Encode`, `SetRates`, `RequestKeyframe`; backends NVENC,
   AMF, MediaFoundation, LibVpx in WP-V3). It does not depend on Electra or AVCodecs yet: listing
   those engine plugins in the `.uplugin` would load them in every project, video on or off.
+- **Video payload codec** `O3DVideoSerialization` in `Open3DShared` (ADR 0016 item 3,
+  `docs/wire-format.md` section 2): `SerializeVideoPayload` and `DeserializeVideoPayload` write
+  and read the 60-byte version 1 header. Every limit is checked before a field is used (version,
+  flags, codec 4 to 7, reserved byte, dimensions 1 to 8192, a finite timestamp, names up to 256
+  UTF-8 bytes, access units of 1 byte to 8 MiB); the writer refuses what a reader would reject;
+  an invalid timecode is written and read as absent. Rejects carry a reason
+  (`EVideoParseError`) and are counted by reason (`FParseRejectCounts`), not logged one by one.
+  No wire change: the format was reserved in protocol 2 (WP-V1).
+- **Send queue video kind** (ADR 0016 item 9): `EO3DSendItemKind::Video`, `FO3DSendItem::MakeVideo`
+  and `bKeyframe`, a hard-capped video budget of its own (`FO3DSendQueueLimits::Video`, stats in
+  `FO3DSendQueueStats::Video`), so video never refuses mocap, audio or control. Video is exempt
+  from the age limit: dropping one access unit would break the rest of its group of pictures.
+- **`FO3DQueuedSenderVideoSink`**: the shared encoded-video sink (the video counterpart of
+  `FO3DQueuedSenderAudioSink`). It numbers access units per stream label, serializes and queues
+  them, and drops to the next keyframe: after the queue refuses an access unit, that stream's
+  delta frames are refused (`DroppedBackpressure`, so the caller asks its encoder for a keyframe)
+  until a keyframe is accepted. Refused access units still take a frame seq, so a receiver sees
+  the gap. It encodes nothing.
+- **MoQ carries video** (ADR 0016 item 5): `bVideoSend` and `bVideoReceive` are true. The sender
+  announces `video/<session>/<track>` on every connect beside mocap and control, always with
+  stream delivery, and hands out `CreateEncodedVideoSink` (16 MiB video budget); a sender now
+  creates one more publisher per session. The receiver subscribes to the video track only while
+  `SetEncodedVideoSink` has a sink, parses each payload in `Poll()` and gives the access unit to
+  the sink; video is never a frame, and a malformed payload is a receive error.
+  Tests: `Open3DBroadcast.Shared.Parsers.VideoPayload.*` (7),
+  `Open3DBroadcast.Shared.SendQueue.VideoHasItsOwnBudget` and `.VideoNeverExpires`,
+  `Open3DBroadcast.Shared.QueuedVideoSink.*` (3), `Open3DBroadcast.Transport.MoQ.Video.*` (4);
+  the MoQ tests that count announces and publishers count the video track. Test floors raised
+  by 16 (plugin 538, plugin-with-webrtc 597).
 
 ### Core library (`src/o3ds`)
 

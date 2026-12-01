@@ -116,7 +116,7 @@ bytes, or whose channel count or sample rate is outside these values.
   (section 8); `O3DS_VERSION_TAG` unchanged.
 
 **Video payload**, version 1, 60-byte header, every field little-endian, one payload per
-access unit. Serialized by `O3DVideoSerialization` in `Open3DShared` (WP-V2, not yet written);
+access unit. Serialized by `O3DVideoSerialization` in `Open3DShared` (WP-V2);
 the layout is modelled on audio payload version 2:
 
 | Bytes | Field |

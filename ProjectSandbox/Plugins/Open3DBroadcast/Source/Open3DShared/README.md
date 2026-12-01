@@ -26,10 +26,11 @@ Paths are relative to `Public/`.
 |---|---|---|
 | Transport interface | `Transport/O3DSenderInterface.h`, `Transport/O3DReceiverInterface.h`, `Transport/O3DSerializedFrameConsumer.h`, `Transport/O3DTransportTypes.h`, `Transport/O3DVideoTypes.h`, `Transport/O3DConnectionState.h`, `Transport/O3DTransportApiVersion.h` | `IOpen3DSender`, `IO3DSenderAudioSink`, `IO3DSenderVideoSink`, `IO3DSenderEncodedVideoSink`, `IOpen3DReceiver`, `IO3DReceiverAudioSink`, `IO3DReceiverControlSink`, `IO3DReceiverVideoSink`, `IO3DReceiverEncodedVideoSink`, `FO3DVideoFrame`, `FO3DVideoAccessUnit`, `FO3DDecodedVideoFrame`, `ISerializedFrameConsumer`, `FO3DTransportConfig`, `FO3DTransportResult`, `FO3DTransportStats`, `FO3DConnectionStateTracker`, `O3D_TRANSPORT_API_VERSION` |
 | Registry and options | `Transport/O3DTransportRegistry.h`, `O3DTransportOptionSchema.h`, `Transport/O3DTransportOptionsView.h`, `Transport/O3DTransportOptions.h`, `Transport/O3DTransportOptionSet.h`, `Open3DBroadcastSettings.h` | `FO3DTransportRegistry`, `FO3DTransportDescriptor`, `FO3DTransportOptionSchema`, `O3DTransportOptions::Get*` and `ParseHostPort`, `UOpen3DBroadcastSettings` (project-wide option defaults) |
-| Send path | `Transport/O3DSendQueue.h`, `Transport/O3DTransportWorker.h`, `Transport/O3DSenderAudioSinkBase.h`, `O3DLifetimeGate.h`, `O3DEncodedPayloadQueue.h` | `FO3DSendQueue` (bounded, per-kind limits, never drops a full sync), `FO3DTransportWorker`, `FO3DReconnectPolicy`, `FO3DQueuedSenderAudioSink`, `FO3DLifetimeGate` |
+| Send path | `Transport/O3DSendQueue.h`, `Transport/O3DTransportWorker.h`, `Transport/O3DSenderAudioSinkBase.h`, `Transport/O3DQueuedSenderVideoSink.h`, `O3DLifetimeGate.h`, `O3DEncodedPayloadQueue.h` | `FO3DSendQueue` (bounded, per-kind limits, never drops a full sync), `FO3DTransportWorker`, `FO3DReconnectPolicy`, `FO3DQueuedSenderAudioSink`, `FO3DQueuedSenderVideoSink` (encoded video, drops to the next keyframe), `FO3DLifetimeGate` |
 | Receive path | `Transport/O3DUnifiedReceiveDemux.h` | `FO3DUnifiedReceiveDemux`: splits received messages into mocap, audio and control, and counts what it drops |
 | Envelope | `O3DUnifiedMessage.h` | `FUnifiedHeader`, `ParseUnifiedMessage`, `CreateUnifiedMessage`, `WriteControlEnvelope`, `TryGetControlPayload` |
 | Audio | `O3DAudioFrameCodec.h`, `O3DAudioSerialization.h`, `O3DAudioOpus.h`, `O3DAudioResampler.h`, `O3DSinkAudioEncoder.h`, `O3DAudioBus.h` | `FFrameEncoder`, `FFrameDecoder`, `FMultiStreamFrameDecoder`, the audio payload (de)serializers, the libOpus wrappers, `FO3DAudioResampler`, `FO3DSinkAudioEncoder`, `FO3DAudioBus` |
+| Video | `O3DVideoSerialization.h` | The video payload (de)serializers, `EVideoParseError`, `FParseRejectCounts` (ADR 0016 item 3) |
 | Control | `O3DControlTypes.h`, `O3DControlBus.h`, `O3DControlConvert.h` | `FO3DControlValue`, `FO3DControlBus`, the engine-to-core conversions |
 | Credentials | `O3DSecretStore.h`, `O3DCredentialLibrary.h`, `O3DRedact.h` | `FO3DSecretStore` (session, then environment, then user settings), `UO3DCredentialLibrary` (write-only Blueprint nodes), `O3DRedact` for logs |
 | Runtime services and metrics | `O3DRuntimeContext.h`, `O3DRuntimeSubsystem.h`, `O3DPerformanceMetrics.h` | `FO3DRuntimeContext`, `UO3DRuntimeSubsystem`, the sender and receiver counters, `o3d.DumpMetrics` |
@@ -60,6 +61,8 @@ ones with `check(IsInGameThread())` where the row says so.
 | `FO3DTransportWorker` | `Start`, `Stop` (joins the thread; never from the body): game thread. `Wake`, `IsRunning`, `IsStopRequested`: any thread. |
 | `FO3DLifetimeGate` | `Open`, `Close`: game thread. `FReadScope`: any thread; not nested, not held across a blocking socket call. |
 | `FO3DQueuedSenderAudioSink` | `SubmitPcm`: any thread; no lock is held across a socket or FFI call. |
+| `FO3DQueuedSenderVideoSink` | `SubmitAccessUnit`: any thread; its own lock guards the per-label state only and is never held across the enqueue. |
+| `O3DVideo` (de)serializers | Pure functions, any thread. `FParseRejectCounts`: not thread-safe, one per receiving thread. |
 | `FO3DUnifiedReceiveDemux` | Not thread-safe: used only on the thread that calls the receiver's `Poll`, including its setters. |
 | `FFrameEncoder`, `FFrameDecoder`, `FMultiStreamFrameDecoder`, `FO3DAudioOpusEncoder`, `FO3DAudioOpusDecoder`, `FO3DAudioResampler`, `FO3DReconnectPolicy` | Not thread-safe; stateful. One instance per stream (or producer thread), used by one thread. |
 | `FO3DSinkAudioEncoder`, `FO3DAudioSubjectSlot` | Thread-safe; each takes only its own lock. |
@@ -75,8 +78,9 @@ ones with `check(IsInGameThread())` where the row says so.
 ## Wire format
 
 This module writes and reads the **unified envelope** (`O3DUnifiedMessage.h`; magic `O3DU`, 24
-bytes, little-endian) through the core library's codec, and owns the **audio payload**
-(`O3DAudioSerialization.h`; versions 1 and 2). Both layouts, byte by byte, and the rules for
+bytes, little-endian) through the core library's codec, owns the **audio payload**
+(`O3DAudioSerialization.h`; versions 1 and 2) and the **video payload**
+(`O3DVideoSerialization.h`; version 1). The layouts, byte by byte, and the rules for
 changing them are in [docs/wire-format.md](https://github.com/lifelike-and-believable/Open3DBroadcast/blob/develop/docs/wire-format.md) sections 2 and 8.
 `EO3DAudioWireFormat` (`Transport/O3DSenderAudioSinkBase.h`) picks between an audio payload
 inside an envelope (Loopback, TCP, UDP, NNG) and a bare one (MoQ's audio track).

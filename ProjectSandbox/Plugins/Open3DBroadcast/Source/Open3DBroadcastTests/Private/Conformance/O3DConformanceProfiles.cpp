@@ -478,6 +478,9 @@ namespace O3DTests
 			Profile.BackpressureSendCount = 10;
 			// Unreliable in both delivery modes until ADR 0005 Q5 is answered.
 			Profile.ExpectedCapabilities = MakeBaseCapabilities(EO3DDeliveryGuarantee::Unreliable);
+			// ADR 0016 item 5: video both ways, as encoded access units.
+			Profile.ExpectedCapabilities.bVideoSend = true;
+			Profile.ExpectedCapabilities.bVideoReceive = true;
 			RegisterConformanceProfile(MoQName, Profile);
 		}
 #endif
