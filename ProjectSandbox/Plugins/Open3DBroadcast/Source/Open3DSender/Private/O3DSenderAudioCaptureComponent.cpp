@@ -17,6 +17,7 @@
 
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "O3DEngineCompat.h"
 
 static TAutoConsoleVariable<int32> CVarO3DSenderAudioDebug(TEXT("o3ds.Sender.Audio.Debug"), 0, TEXT("Enable verbose logging for sender audio capture."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarO3DSenderAudioWarnFailures(TEXT("o3ds.Sender.Audio.WarnFailures"), 1, TEXT("Emit warnings when audio sinks reject frames."), ECVF_Default);
@@ -100,7 +101,7 @@ namespace
                 const double Now = FPlatformTime::Seconds();
                 if (Now - Producer.LastNoSinkLogTime > 0.5)
                 {
-                    UE_LOG(LogO3DSenderAudio, Verbose, TEXT("Audio capture frame dropped (sink inactive). Frames=%d Channels=%d SampleRate=%d"),
+                    O3D_LOG(LogO3DSenderAudio, Verbose, "Audio capture frame dropped (sink inactive). Frames=%d Channels=%d SampleRate=%d",
                         NumFrames,
                         NumChannels,
                         SampleRate);
@@ -192,7 +193,7 @@ namespace
             const double Now = FPlatformTime::Seconds();
             if (Now - Producer.LastSubmitLogTime > 0.25)
             {
-                UE_LOG(LogO3DSenderAudio, Log, TEXT("Submitting audio frame Label='%s' Frames=%d Channels=%d SampleRate=%d Gain=%.2f Resample=%s Mix=%s"),
+                O3D_LOG(LogO3DSenderAudio, Log, "Submitting audio frame Label='%ls' Frames=%d Channels=%d SampleRate=%d Gain=%.2f Resample=%ls Mix=%ls",
                     *LocalLabel,
                     NumFrames,
                     NumChannels,
@@ -210,7 +211,7 @@ namespace
             const double Now = FPlatformTime::Seconds();
             if (Now - Producer.LastRejectedLogTime > 1.0)
             {
-                UE_LOG(LogO3DSenderAudio, Warning, TEXT("Audio sink rejected frame (Frames=%d Channels=%d SR=%d Label=%s)"), NumFrames, NumChannels, SampleRate, *LocalLabel);
+                O3D_LOG(LogO3DSenderAudio, Warning, "Audio sink rejected frame (Frames=%d Channels=%d SR=%d Label=%ls)", NumFrames, NumChannels, SampleRate, *LocalLabel);
                 Producer.LastRejectedLogTime = Now;
             }
         }
@@ -219,7 +220,7 @@ namespace
             const double Now = FPlatformTime::Seconds();
             if (Now - Producer.LastAcceptedLogTime > 0.25)
             {
-                UE_LOG(LogO3DSenderAudio, Verbose, TEXT("Audio frame accepted by transport Label='%s' Timestamp=%.3f"),
+                O3D_LOG(LogO3DSenderAudio, Verbose, "Audio frame accepted by transport Label='%ls' Timestamp=%.3f",
                     *LocalLabel,
                     TimestampSec);
                 Producer.LastAcceptedLogTime = Now;
@@ -296,7 +297,7 @@ void UO3DSenderAudioCaptureComponent::BeginPlay()
 
     if (CVarO3DSenderAudioDebug->GetInt() != 0)
     {
-        UE_LOG(LogO3DSenderAudio, Log, TEXT("Audio capture BeginPlay mode=%s sr=%d ch=%d"),
+        O3D_LOG(LogO3DSenderAudio, Log, "Audio capture BeginPlay mode=%ls sr=%d ch=%d",
             (CaptureMode == EO3DSenderCaptureMode::Mix) ? TEXT("Mix") : TEXT("Input"),
             Config.SampleRate,
             Config.NumChannels);
@@ -397,7 +398,7 @@ void UO3DSenderAudioCaptureComponent::SetAudioSink(const TSharedPtr<IO3DSenderAu
 
     if (bDebugLog)
     {
-        UE_LOG(LogO3DSenderAudio, Log, TEXT("Audio sink %s"), AudioSink.IsValid() ? TEXT("bound") : TEXT("cleared"));
+        O3D_LOG(LogO3DSenderAudio, Log, "Audio sink %ls", AudioSink.IsValid() ? TEXT("bound") : TEXT("cleared"));
     }
 
     if (bShouldStartMic && MicCaptureRaw)
@@ -409,7 +410,7 @@ void UO3DSenderAudioCaptureComponent::SetAudioSink(const TSharedPtr<IO3DSenderAu
         else
         {
             bMicStreamActive = false;
-            UE_LOG(LogO3DSenderAudio, Warning, TEXT("Failed to start mic stream (DeviceIndex=%d)"), Config.DeviceIndex);
+            O3D_LOG(LogO3DSenderAudio, Warning, "Failed to start mic stream (DeviceIndex=%d)", Config.DeviceIndex);
         }
     }
     else if (bShouldStopMic && MicCaptureRaw)
@@ -446,7 +447,7 @@ void UO3DSenderAudioCaptureComponent::StartCaptureWithMode(EO3DSenderCaptureMode
 
     if (CVarO3DSenderAudioDebug->GetInt() != 0)
     {
-        UE_LOG(LogO3DSenderAudio, Log, TEXT("Restarted audio capture in mode %s"), (CaptureMode == EO3DSenderCaptureMode::Mix) ? TEXT("Mix") : TEXT("Input"));
+        O3D_LOG(LogO3DSenderAudio, Log, "Restarted audio capture in mode %ls", (CaptureMode == EO3DSenderCaptureMode::Mix) ? TEXT("Mix") : TEXT("Input"));
     }
 }
 
@@ -531,7 +532,7 @@ void UO3DSenderAudioCaptureComponent::RebuildSubmixTap()
                 TappedSubmix = TargetSubmix;
                 if (CVarO3DSenderAudioDebug->GetInt() != 0)
                 {
-                    UE_LOG(LogO3DSenderAudio, Log, TEXT("Registered submix tap on %s"), *GetNameSafe(TargetSubmix));
+                    O3D_LOG(LogO3DSenderAudio, Log, "Registered submix tap on %ls", *GetNameSafe(TargetSubmix));
                 }
             }
         }
@@ -560,7 +561,7 @@ void UO3DSenderAudioCaptureComponent::TeardownSubmixTap()
     }
     else if (CVarO3DSenderAudioDebug->GetInt() != 0)
     {
-        UE_LOG(LogO3DSenderAudio, Log, TEXT("Submix tap teardown without a live submix or audio device; the listener holds no component reference."));
+        O3D_LOG(LogO3DSenderAudio, Log, "Submix tap teardown without a live submix or audio device; the listener holds no component reference.");
     }
 
     SubmixTap.Reset();
@@ -604,12 +605,12 @@ void UO3DSenderAudioCaptureComponent::InitializeMicCapture()
         StartMicCaptureIfReady();
         if (CVarO3DSenderAudioDebug->GetInt() != 0)
         {
-            UE_LOG(LogO3DSenderAudio, Log, TEXT("Mic stream opened (DeviceIndex=%d)"), Config.DeviceIndex);
+            O3D_LOG(LogO3DSenderAudio, Log, "Mic stream opened (DeviceIndex=%d)", Config.DeviceIndex);
         }
     }
     else
     {
-        UE_LOG(LogO3DSenderAudio, Warning, TEXT("Failed to open mic stream (DeviceIndex=%d)"), Config.DeviceIndex);
+        O3D_LOG(LogO3DSenderAudio, Warning, "Failed to open mic stream (DeviceIndex=%d)", Config.DeviceIndex);
         MicCapture.Reset();
         bMicStreamOpen = false;
         bMicStreamActive = false;
@@ -648,7 +649,7 @@ void UO3DSenderAudioCaptureComponent::StartMicCaptureIfReady()
         else
         {
             bMicStreamActive = false;
-            UE_LOG(LogO3DSenderAudio, Warning, TEXT("Failed to start mic stream (DeviceIndex=%d)"), Config.DeviceIndex);
+            O3D_LOG(LogO3DSenderAudio, Warning, "Failed to start mic stream (DeviceIndex=%d)", Config.DeviceIndex);
         }
     }
 }

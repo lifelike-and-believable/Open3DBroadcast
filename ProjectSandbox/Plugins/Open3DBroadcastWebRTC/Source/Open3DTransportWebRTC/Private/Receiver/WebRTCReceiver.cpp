@@ -12,6 +12,7 @@
 #include "Containers/StringConv.h"
 #include "O3DFfiContextRegistry.h"
 #include "O3DUnifiedMessage.h"
+#include "O3DEngineCompat.h"
 
 namespace
 {
@@ -60,11 +61,11 @@ namespace
         const FString Message = Ffi.TakeMessage(Result);
         if (Message.IsEmpty())
         {
-            UE_LOG(LogO3DWebRTCReceiver, Warning, TEXT("%s failed (code=%d)"), Context, Result.code);
+            O3D_LOG(LogO3DWebRTCReceiver, Warning, "%ls failed (code=%d)", Context, Result.code);
         }
         else
         {
-            UE_LOG(LogO3DWebRTCReceiver, Warning, TEXT("%s failed (code=%d): %s"), Context, Result.code, *Message);
+            O3D_LOG(LogO3DWebRTCReceiver, Warning, "%ls failed (code=%d): %ls", Context, Result.code, *Message);
         }
     }
 
@@ -83,8 +84,8 @@ namespace
             int64 Suppressed = 0;
             if (WebRTCOversizePayloadLog.ShouldLog(Suppressed))
             {
-                UE_LOG(LogO3DWebRTCReceiver, Error,
-                    TEXT("Rejecting oversized WebRTC data payload len=%zu (max=%zu); %lld similar since the last error"),
+                O3D_LOG(LogO3DWebRTCReceiver, Error,
+                    "Rejecting oversized WebRTC data payload len=%zu (max=%zu); %lld similar since the last error",
                     Len, MaxIncomingDataPayloadBytes, Suppressed);
             }
             return false;
@@ -161,7 +162,7 @@ void FWebRTCReceiverLink::LogControlDrop(const TCHAR* Reason)
     double Last = LastControlDropLogTime.load();
     if (Now - Last >= ControlDropLogIntervalSec && LastControlDropLogTime.compare_exchange_strong(Last, Now))
     {
-        UE_LOG(LogO3DWebRTCReceiver, Verbose, TEXT("WebRTC control envelope dropped (%s)"), Reason);
+        O3D_LOG(LogO3DWebRTCReceiver, Verbose, "WebRTC control envelope dropped (%ls)", Reason);
     }
 }
 
@@ -170,7 +171,7 @@ void FWebRTCReceiverLink::RequestReconnect()
     if (!bReconnectPending.Exchange(true))
     {
         // Log, not Warning: the connection loss that leads here is already a Warning (TRF-30).
-        UE_LOG(LogO3DWebRTCReceiver, Log, TEXT("WebRTC receiver scheduling reconnect"));
+        O3D_LOG(LogO3DWebRTCReceiver, Log, "WebRTC receiver scheduling reconnect");
     }
 }
 
@@ -187,11 +188,11 @@ void FO3DWebRTCReceiver::OnConnectionState(void* user, LkConnectionState state, 
     switch (state)
     {
     case LkConnConnecting:
-        UE_LOG(LogO3DWebRTCReceiver, Log, TEXT("WebRTC receiver connecting..."));
+        O3D_LOG(LogO3DWebRTCReceiver, Log, "WebRTC receiver connecting...");
         break;
 
     case LkConnConnected:
-        UE_LOG(LogO3DWebRTCReceiver, Log, TEXT("WebRTC receiver connected"));
+        O3D_LOG(LogO3DWebRTCReceiver, Log, "WebRTC receiver connected");
         Self->bConnected.Store(true);
         Self->bPendingAudioFormatApply.Store(true);
         Self->bReconnectPending.Store(false);
@@ -199,18 +200,18 @@ void FO3DWebRTCReceiver::OnConnectionState(void* user, LkConnectionState state, 
         break;
 
     case LkConnReconnecting:
-        UE_LOG(LogO3DWebRTCReceiver, Warning, TEXT("WebRTC receiver reconnecting..."));
+        O3D_LOG(LogO3DWebRTCReceiver, Warning, "WebRTC receiver reconnecting...");
         Self->bConnected.Store(false);
         break;
 
     case LkConnDisconnected:
-        UE_LOG(LogO3DWebRTCReceiver, Log, TEXT("WebRTC receiver disconnected: %s"), *WebRTCUtils::FromAnsi(message));
+        O3D_LOG(LogO3DWebRTCReceiver, Log, "WebRTC receiver disconnected: %ls", *WebRTCUtils::FromAnsi(message));
         Self->bConnected.Store(false);
         Self->RequestReconnect();
         break;
 
     case LkConnFailed:
-        UE_LOG(LogO3DWebRTCReceiver, Error, TEXT("WebRTC receiver connection failed (code=%d): %s"), reason_code, *WebRTCUtils::FromAnsi(message));
+        O3D_LOG(LogO3DWebRTCReceiver, Error, "WebRTC receiver connection failed (code=%d): %ls", reason_code, *WebRTCUtils::FromAnsi(message));
         Self->bConnected.Store(false);
         Self->RequestReconnect();
         break;
@@ -240,7 +241,7 @@ void FO3DWebRTCReceiver::OnDataReceivedEx(void* user, const char* label, LkRelia
         SubjectLabel = DefaultSubjectLabel;
     }
 
-    UE_LOG(LogO3DWebRTCReceiver, VeryVerbose, TEXT("OnDataReceivedEx label='%s' %d bytes (%s)"),
+    O3D_LOG(LogO3DWebRTCReceiver, VeryVerbose, "OnDataReceivedEx label='%ls' %d bytes (%ls)",
         *SubjectLabel, static_cast<int32>(len), reliability == LkReliable ? TEXT("Reliable") : TEXT("Lossy"));
 
     Self->EnqueueFrame(SubjectLabel, bytes, static_cast<int32>(len));
@@ -304,7 +305,7 @@ void FO3DWebRTCReceiver::OnAudioReceivedEx(void* user, const int16_t* pcm_interl
         double Last = Self->LastAudioDropLogTime.load();
         if (Now - Last > 1.0 && Self->LastAudioDropLogTime.compare_exchange_strong(Last, Now))
         {
-            UE_LOG(LogO3DWebRTCReceiver, Verbose, TEXT("WebRTC audio frame discarded (no sink) - participant='%s' track='%s' frames=%d channels=%d sr=%d"),
+            O3D_LOG(LogO3DWebRTCReceiver, Verbose, "WebRTC audio frame discarded (no sink) - participant='%ls' track='%ls' frames=%d channels=%d sr=%d",
                 *WebRTCUtils::FromAnsi(participant_name), *WebRTCUtils::FromAnsi(track_name), (int32)frames_per_channel, channels, sample_rate);
         }
     }
@@ -338,16 +339,16 @@ FO3DTransportResult FO3DWebRTCReceiver::Initialize(const FO3DTransportConfig& Co
 
     if (bInitialized.Load())
     {
-        UE_LOG(LogO3DWebRTCReceiver, Warning, TEXT("WebRTC receiver already initialized"));
+        O3D_LOG(LogO3DWebRTCReceiver, Warning, "WebRTC receiver already initialized");
         return FO3DTransportResult::Error(EO3DTransportError::Internal, TEXT("WebRTC receiver is already initialized; Stop() it first."));
     }
 
     // Platform validation: WebRTC module currently supports Windows 64-bit only. UE builds 64-bit
     // only, and UE 5.8 deprecates PLATFORM_64BITS, so the platform check is enough.
 #if !PLATFORM_WINDOWS
-    UE_LOG(LogO3DWebRTCReceiver, Error,
-        TEXT("Open3DTransportWebRTC requires Windows 64-bit. Current platform: %s %d-bit. "
-             "Please use alternative transport (TCP, UDP, NNG, or Loopback) or compile LiveKit FFI for your platform."),
+    O3D_LOG(LogO3DWebRTCReceiver, Error,
+        "Open3DTransportWebRTC requires Windows 64-bit. Current platform: %ls %d-bit. "
+             "Please use alternative transport (TCP, UDP, NNG, or Loopback) or compile LiveKit FFI for your platform.",
 #if PLATFORM_WINDOWS
         TEXT("Windows"),
 #elif PLATFORM_MAC
@@ -363,7 +364,7 @@ FO3DTransportResult FO3DWebRTCReceiver::Initialize(const FO3DTransportConfig& Co
 
     if (!Ffi.IsComplete())
     {
-        UE_LOG(LogO3DWebRTCReceiver, Error, TEXT("WebRTC receiver: LiveKit function table is incomplete"));
+        O3D_LOG(LogO3DWebRTCReceiver, Error, "WebRTC receiver: LiveKit function table is incomplete");
         return FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("The LiveKit library is not loaded or is incomplete."));
     }
 
@@ -379,7 +380,7 @@ FO3DTransportResult FO3DWebRTCReceiver::Initialize(const FO3DTransportConfig& Co
 
     if (!SetupClientHandle())
     {
-        UE_LOG(LogO3DWebRTCReceiver, Error, TEXT("WebRTC receiver: failed to set up the LiveKit client"));
+        O3D_LOG(LogO3DWebRTCReceiver, Error, "WebRTC receiver: failed to set up the LiveKit client");
         return FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("Failed to set up the LiveKit client."));
     }
 
@@ -410,7 +411,7 @@ FO3DTransportResult FO3DWebRTCReceiver::Initialize(const FO3DTransportConfig& Co
 
     bInitialized.Store(true);
 
-    UE_LOG(LogO3DWebRTCReceiver, Log, TEXT("WebRTC receiver initialized: URL=%s"), *O3DRedact::Url(RoomUrl));
+    O3D_LOG(LogO3DWebRTCReceiver, Log, "WebRTC receiver initialized: URL=%ls", *O3DRedact::Url(RoomUrl));
 
     return FO3DTransportResult::Ok();
 }
@@ -427,7 +428,7 @@ FO3DTransportResult FO3DWebRTCReceiver::Start()
 
     if (!bInitialized.Load())
     {
-        UE_LOG(LogO3DWebRTCReceiver, Error, TEXT("Cannot start WebRTC receiver: not initialized"));
+        O3D_LOG(LogO3DWebRTCReceiver, Error, "Cannot start WebRTC receiver: not initialized");
         return FO3DTransportResult::Error(EO3DTransportError::NotRunning, TEXT("WebRTC receiver Start() before a successful Initialize()."));
     }
 
@@ -502,7 +503,7 @@ void FO3DWebRTCReceiver::Stop()
     Link->bReconnectPending.Store(false);
     bInitialized.Store(false);
 
-    UE_LOG(LogO3DWebRTCReceiver, Log, TEXT("WebRTC receiver stopped"));
+    O3D_LOG(LogO3DWebRTCReceiver, Log, "WebRTC receiver stopped");
 }
 
 int32 FO3DWebRTCReceiver::Poll()
@@ -544,7 +545,7 @@ int32 FO3DWebRTCReceiver::Poll()
 
     if (DroppedWithoutConsumer > 0)
     {
-        UE_LOG(LogO3DWebRTCReceiver, Verbose, TEXT("Poll(): %lld frames dropped (no consumer)"), DroppedWithoutConsumer);
+        O3D_LOG(LogO3DWebRTCReceiver, Verbose, "Poll(): %lld frames dropped (no consumer)", DroppedWithoutConsumer);
         FScopeLock Lock(&StatsMutex);
         Stats.DroppedFrames += DroppedWithoutConsumer;
     }
@@ -670,7 +671,7 @@ FO3DTransportResult FO3DWebRTCReceiver::ParseConfig(const FO3DTransportConfig& C
     const FString HostAddress = Config.Uri;
     if (HostAddress.IsEmpty())
     {
-        UE_LOG(LogO3DWebRTCReceiver, Error, TEXT("WebRTC host address not specified"));
+        O3D_LOG(LogO3DWebRTCReceiver, Error, "WebRTC host address not specified");
         return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, TEXT("WebRTC receiver: no LiveKit server address."));
     }
 
@@ -697,18 +698,18 @@ FO3DTransportResult FO3DWebRTCReceiver::ParseConfig(const FO3DTransportConfig& C
 
         if (TokenConfig.EndpointUrl.IsEmpty())
         {
-            UE_LOG(LogO3DWebRTCReceiver, Error, TEXT("Auto-fetch enabled but no token endpoint URL provided"));
+            O3D_LOG(LogO3DWebRTCReceiver, Error, "Auto-fetch enabled but no token endpoint URL provided");
             return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, TEXT("WebRTC receiver: token auto-fetch is enabled but no token endpoint URL is set."));
         }
 
         if (TokenConfig.RoomName.IsEmpty())
         {
-            UE_LOG(LogO3DWebRTCReceiver, Error, TEXT("Auto-fetch enabled but no room set (transport option '%s')"), WebRTCUtils::RoomOptionKey);
+            O3D_LOG(LogO3DWebRTCReceiver, Error, "Auto-fetch enabled but no room set (transport option '%ls')", WebRTCUtils::RoomOptionKey);
             return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig,
                 FString::Printf(TEXT("WebRTC receiver: token auto-fetch is enabled but no room is set (transport option '%s')."), WebRTCUtils::RoomOptionKey));
         }
 
-        UE_LOG(LogO3DWebRTCReceiver, Log, TEXT("Token auto-fetch enabled: endpoint=%s, room=%s, identity=%s"),
+        O3D_LOG(LogO3DWebRTCReceiver, Log, "Token auto-fetch enabled: endpoint=%ls, room=%ls, identity=%ls",
             *O3DRedact::Url(TokenConfig.EndpointUrl), *TokenConfig.RoomName, *TokenConfig.Identity);
     }
     else
@@ -718,16 +719,16 @@ FO3DTransportResult FO3DWebRTCReceiver::ParseConfig(const FO3DTransportConfig& C
 
         if (TokenConfig.ManualToken.IsEmpty())
         {
-            UE_LOG(LogO3DWebRTCReceiver, Error, TEXT("WebRTC token not provided"));
+            O3D_LOG(LogO3DWebRTCReceiver, Error, "WebRTC token not provided");
             return FO3DTransportResult::Error(EO3DTransportError::AuthFailed, TEXT("WebRTC receiver: no LiveKit token (manual token mode)."));
         }
 
-        UE_LOG(LogO3DWebRTCReceiver, Log, TEXT("Manual token mode"));
+        O3D_LOG(LogO3DWebRTCReceiver, Log, "Manual token mode");
     }
 
     if (!TokenManager->Initialize(TokenConfig))
     {
-        UE_LOG(LogO3DWebRTCReceiver, Error, TEXT("Failed to initialize token manager"));
+        O3D_LOG(LogO3DWebRTCReceiver, Error, "Failed to initialize token manager");
         return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, TEXT("WebRTC receiver: the token settings were refused."));
     }
 
@@ -749,7 +750,7 @@ bool FO3DWebRTCReceiver::SetupClientHandle()
     ClientHandle = Ffi.lk_client_create();
     if (!ClientHandle)
     {
-        UE_LOG(LogO3DWebRTCReceiver, Error, TEXT("Failed to create LiveKit client"));
+        O3D_LOG(LogO3DWebRTCReceiver, Error, "Failed to create LiveKit client");
         return false;
     }
 
@@ -817,7 +818,7 @@ bool FO3DWebRTCReceiver::BeginConnect(const FString& InToken, uint64 TokenGenera
     if (Result.code != 0)
     {
         const double Delay = ReconnectPolicy.OnFailure(Now());
-        UE_LOG(LogO3DWebRTCReceiver, Error, TEXT("Failed to connect (code=%d): %s. Retrying in %.1f s."), Result.code, *Ffi.TakeMessage(Result), Delay);
+        O3D_LOG(LogO3DWebRTCReceiver, Error, "Failed to connect (code=%d): %ls. Retrying in %.1f s.", Result.code, *Ffi.TakeMessage(Result), Delay);
         return false;
     }
 
@@ -826,7 +827,7 @@ bool FO3DWebRTCReceiver::BeginConnect(const FString& InToken, uint64 TokenGenera
     Link->LastDataReceiveTime.store(Now());
     Link->bReconnectPending.Store(false);
 
-    UE_LOG(LogO3DWebRTCReceiver, Log, TEXT("WebRTC receiver connecting..."));
+    O3D_LOG(LogO3DWebRTCReceiver, Log, "WebRTC receiver connecting...");
     return true;
 }
 
@@ -884,7 +885,7 @@ void FO3DWebRTCReceiver::MaybeFetchToken(double NowSeconds)
         // The fetch timeout is enforced here, where it is checked every poll (TRF-24).
         if (NowSeconds - TokenFetchStartTime > TokenFetchTimeoutSec)
         {
-            UE_LOG(LogO3DWebRTCReceiver, Error, TEXT("Token fetch timed out after %.1f seconds"), TokenFetchTimeoutSec);
+            O3D_LOG(LogO3DWebRTCReceiver, Error, "Token fetch timed out after %.1f seconds", TokenFetchTimeoutSec);
             TokenManager->CancelRefresh();
             NextTokenFetchTime = NowSeconds + TokenFetchRetryIntervalSec;
         }
@@ -896,7 +897,7 @@ void FO3DWebRTCReceiver::MaybeFetchToken(double NowSeconds)
         return;
     }
 
-    UE_LOG(LogO3DWebRTCReceiver, Log, TEXT("Fetching token..."));
+    O3D_LOG(LogO3DWebRTCReceiver, Log, "Fetching token...");
     TokenFetchStartTime = NowSeconds;
     NextTokenFetchTime = NowSeconds + TokenFetchRetryIntervalSec;
     TokenManager->RefreshTokenAsync();
@@ -910,14 +911,14 @@ void FO3DWebRTCReceiver::ApplyRefreshedToken(const FString& InToken, uint64 Toke
     const LkResult Result = Ffi.lk_refresh_token(ClientHandle, TokenUtf8.Get());
     if (Result.code == 0)
     {
-        UE_LOG(LogO3DWebRTCReceiver, Log, TEXT("Applied refreshed LiveKit token"));
+        O3D_LOG(LogO3DWebRTCReceiver, Log, "Applied refreshed LiveKit token");
         return;
     }
 
     // livekit_ffi.h: "If not supported, returns error; fallback is disconnect + reconnect."
     // The reconnect path recreates the client and connects with the current token. A token change
     // is not a failure, so it does not wait for the backoff.
-    UE_LOG(LogO3DWebRTCReceiver, Warning, TEXT("lk_refresh_token failed (code=%d): %s. Reconnecting with the new token."),
+    O3D_LOG(LogO3DWebRTCReceiver, Warning, "lk_refresh_token failed (code=%d): %ls. Reconnecting with the new token.",
         Result.code, *Ffi.TakeMessage(Result));
     bReconnectScheduled = true;
     Link->RequestReconnect();
@@ -946,7 +947,7 @@ void FO3DWebRTCReceiver::ProcessReconnectIfNeeded()
     {
         const double Delay = ReconnectPolicy.OnFailure(NowSec);
         bReconnectScheduled = true;
-        UE_LOG(LogO3DWebRTCReceiver, Log, TEXT("WebRTC receiver reconnecting in %.1f s (attempt %d)"), Delay, ReconnectPolicy.GetFailedAttempts());
+        O3D_LOG(LogO3DWebRTCReceiver, Log, "WebRTC receiver reconnecting in %.1f s (attempt %d)", Delay, ReconnectPolicy.GetFailedAttempts());
     }
     if (!ReconnectPolicy.IsDue(NowSec))
     {
@@ -967,14 +968,14 @@ void FO3DWebRTCReceiver::ProcessReconnectIfNeeded()
 
     if (!SetupClientHandle())
     {
-        UE_LOG(LogO3DWebRTCReceiver, Error, TEXT("WebRTC receiver failed to recreate LiveKit client during reconnect"));
+        O3D_LOG(LogO3DWebRTCReceiver, Error, "WebRTC receiver failed to recreate LiveKit client during reconnect");
         return;
     }
 
     // Connect now if a token is available; otherwise UpdateConnection() connects once one is.
     UpdateConnection();
 
-    UE_LOG(LogO3DWebRTCReceiver, Log, TEXT("WebRTC receiver reconnect initiated"));
+    O3D_LOG(LogO3DWebRTCReceiver, Log, "WebRTC receiver reconnect initiated");
 }
 
 void FO3DWebRTCReceiver::ApplyPendingAudioFormatIfNeeded()

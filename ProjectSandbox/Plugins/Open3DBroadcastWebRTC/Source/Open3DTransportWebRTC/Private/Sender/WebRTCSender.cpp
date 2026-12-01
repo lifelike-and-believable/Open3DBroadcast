@@ -16,6 +16,7 @@
 #include "O3DLifetimeGate.h"
 #include "O3DUnifiedMessage.h"
 #include <vector>
+#include "O3DEngineCompat.h"
 
 
 
@@ -105,8 +106,8 @@ public:
             int64 Suppressed = 0;
             if (WebRTCAudioPublishLog.ShouldLog(Suppressed))
             {
-                UE_LOG(LogO3DWebRTCSender, Warning,
-                    TEXT("Failed to publish audio to track '%s' (frames=%d, ch=%d, sr=%d): %s; %lld similar since the last warning"),
+                O3D_LOG(LogO3DWebRTCSender, Warning,
+                    "Failed to publish audio to track '%ls' (frames=%d, ch=%d, sr=%d): %ls; %lld similar since the last warning",
                     *StreamLabel, NumFrames, NumChannels, SampleRate, *Message, Suppressed);
             }
             return false;
@@ -164,8 +165,8 @@ private:
             int64 Suppressed = 0;
             if (WebRTCAudioTrackLog.ShouldLog(Suppressed))
             {
-                UE_LOG(LogO3DWebRTCSender, Error,
-                    TEXT("Failed to create audio track for '%s' (ch=%d, sr=%d): %s; %lld similar since the last error"),
+                O3D_LOG(LogO3DWebRTCSender, Error,
+                    "Failed to create audio track for '%ls' (ch=%d, sr=%d): %ls; %lld similar since the last error",
                     *StreamLabel, NumChannels, SampleRate, *Message, Suppressed);
             }
             return nullptr;
@@ -173,8 +174,8 @@ private:
 
         // Store and return new track
         Link->AudioTracks.Add(StreamLabel, NewTrack);
-        UE_LOG(LogO3DWebRTCSender, Log,
-            TEXT("Created audio track '%s' (ch=%d, sr=%d kHz, buf=100ms)"),
+        O3D_LOG(LogO3DWebRTCSender, Log,
+            "Created audio track '%ls' (ch=%d, sr=%d kHz, buf=100ms)",
             *StreamLabel, NumChannels, SampleRate / 1000);
 
         return NewTrack;
@@ -193,24 +194,24 @@ void FO3DWebRTCSender::OnConnectionState(void* user, LkConnectionState state, in
     switch (state)
     {
     case LkConnConnecting:
-        UE_LOG(LogO3DWebRTCSender, Log, TEXT("WebRTC connecting..."));
+        O3D_LOG(LogO3DWebRTCSender, Log, "WebRTC connecting...");
         break;
 
     case LkConnConnected:
-        UE_LOG(LogO3DWebRTCSender, Log, TEXT("WebRTC connected"));
+        O3D_LOG(LogO3DWebRTCSender, Log, "WebRTC connected");
         bNewConnectedState = true;
         break;
 
     case LkConnReconnecting:
-        UE_LOG(LogO3DWebRTCSender, Warning, TEXT("WebRTC reconnecting..."));
+        O3D_LOG(LogO3DWebRTCSender, Warning, "WebRTC reconnecting...");
         break;
 
     case LkConnDisconnected:
-        UE_LOG(LogO3DWebRTCSender, Log, TEXT("WebRTC disconnected: %s"), *WebRTCUtils::FromAnsi(message));
+        O3D_LOG(LogO3DWebRTCSender, Log, "WebRTC disconnected: %ls", *WebRTCUtils::FromAnsi(message));
         break;
 
     case LkConnFailed:
-        UE_LOG(LogO3DWebRTCSender, Error, TEXT("WebRTC connection failed (code=%d): %s"), reason_code, *WebRTCUtils::FromAnsi(message));
+        O3D_LOG(LogO3DWebRTCSender, Error, "WebRTC connection failed (code=%d): %ls", reason_code, *WebRTCUtils::FromAnsi(message));
         break;
     }
 
@@ -253,16 +254,16 @@ FO3DTransportResult FO3DWebRTCSender::Initialize(const FO3DTransportConfig& Conf
 
     if (bInitialized.Load())
     {
-        UE_LOG(LogO3DWebRTCSender, Verbose, TEXT("WebRTC sender already initialized"));
+        O3D_LOG(LogO3DWebRTCSender, Verbose, "WebRTC sender already initialized");
         return FO3DTransportResult::Error(EO3DTransportError::Internal, TEXT("WebRTC sender is already initialized; Stop() it first."));
     }
 
     // Platform validation: WebRTC module currently supports Windows 64-bit only. UE builds 64-bit
     // only, and UE 5.8 deprecates PLATFORM_64BITS, so the platform check is enough.
 #if !PLATFORM_WINDOWS
-    UE_LOG(LogO3DWebRTCSender, Error,
-        TEXT("Open3DTransportWebRTC requires Windows 64-bit. Current platform: %s %d-bit. "
-             "Please use alternative transport (TCP, UDP, NNG, or Loopback) or compile LiveKit FFI for your platform."),
+    O3D_LOG(LogO3DWebRTCSender, Error,
+        "Open3DTransportWebRTC requires Windows 64-bit. Current platform: %ls %d-bit. "
+             "Please use alternative transport (TCP, UDP, NNG, or Loopback) or compile LiveKit FFI for your platform.",
 #if PLATFORM_WINDOWS
         TEXT("Windows"),
 #elif PLATFORM_MAC
@@ -278,7 +279,7 @@ FO3DTransportResult FO3DWebRTCSender::Initialize(const FO3DTransportConfig& Conf
 
     if (!Ffi.IsComplete())
     {
-        UE_LOG(LogO3DWebRTCSender, Error, TEXT("WebRTC sender: LiveKit function table is incomplete"));
+        O3D_LOG(LogO3DWebRTCSender, Error, "WebRTC sender: LiveKit function table is incomplete");
         return FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("The LiveKit library is not loaded or is incomplete."));
     }
 
@@ -300,7 +301,7 @@ FO3DTransportResult FO3DWebRTCSender::Initialize(const FO3DTransportConfig& Conf
     ClientHandle = Ffi.lk_client_create();
     if (!ClientHandle)
     {
-        UE_LOG(LogO3DWebRTCSender, Error, TEXT("Failed to create LiveKit client"));
+        O3D_LOG(LogO3DWebRTCSender, Error, "Failed to create LiveKit client");
         return FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("Failed to create the LiveKit client."));
     }
 
@@ -308,7 +309,7 @@ FO3DTransportResult FO3DWebRTCSender::Initialize(const FO3DTransportConfig& Conf
     LkResult Result = Ffi.lk_set_connection_callback(ClientHandle, FO3DWebRTCSender::OnConnectionState, LinkToken);
     if (Result.code != 0)
     {
-        UE_LOG(LogO3DWebRTCSender, Warning, TEXT("Failed to set connection callback: %s"), *Ffi.TakeMessage(Result));
+        O3D_LOG(LogO3DWebRTCSender, Warning, "Failed to set connection callback: %ls", *Ffi.TakeMessage(Result));
     }
 
     // Configure audio if enabled
@@ -320,7 +321,7 @@ FO3DTransportResult FO3DWebRTCSender::Initialize(const FO3DTransportConfig& Conf
         Result = Ffi.lk_set_audio_publish_options(ClientHandle, BitrateKbps * 1000, 0, ActiveAudioConfig.NumChannels > 1 ? 1 : 0);
         if (Result.code != 0)
         {
-            UE_LOG(LogO3DWebRTCSender, Warning, TEXT("Failed to set audio options: %s"), *Ffi.TakeMessage(Result));
+            O3D_LOG(LogO3DWebRTCSender, Warning, "Failed to set audio options: %ls", *Ffi.TakeMessage(Result));
         }
     }
 
@@ -344,7 +345,7 @@ FO3DTransportResult FO3DWebRTCSender::Initialize(const FO3DTransportConfig& Conf
 
     bInitialized.Store(true);
 
-    UE_LOG(LogO3DWebRTCSender, Log, TEXT("WebRTC sender initialized: URL=%s Audio=%s PreferLossy=%s"),
+    O3D_LOG(LogO3DWebRTCSender, Log, "WebRTC sender initialized: URL=%ls Audio=%ls PreferLossy=%ls",
         *O3DRedact::Url(RoomUrl),
         ActiveAudioConfig.bEnableAudio ? TEXT("true") : TEXT("false"),
         bPreferLossyData ? TEXT("true") : TEXT("false"));
@@ -358,7 +359,7 @@ FO3DTransportResult FO3DWebRTCSender::Start()
 
     if (!bInitialized.Load())
     {
-        UE_LOG(LogO3DWebRTCSender, Error, TEXT("Cannot start WebRTC sender: not initialized"));
+        O3D_LOG(LogO3DWebRTCSender, Error, "Cannot start WebRTC sender: not initialized");
         return FO3DTransportResult::Error(EO3DTransportError::NotRunning, TEXT("WebRTC sender Start() before a successful Initialize()."));
     }
 
@@ -418,8 +419,8 @@ void FO3DWebRTCSender::Stop()
                 const LkResult Result = Ffi.lk_audio_track_destroy(TrackEntry.Value);
                 if (Result.code != 0)
                 {
-                    UE_LOG(LogO3DWebRTCSender, Warning,
-                        TEXT("Failed to destroy audio track '%s': %s"),
+                    O3D_LOG(LogO3DWebRTCSender, Warning,
+                        "Failed to destroy audio track '%ls': %ls",
                         *TrackEntry.Key, *Ffi.TakeMessage(Result));
                 }
                 TrackEntry.Value = nullptr;
@@ -439,7 +440,7 @@ void FO3DWebRTCSender::Stop()
         const LkResult Result = Ffi.lk_disconnect(ClientHandle);
         if (Result.code != 0)
         {
-            UE_LOG(LogO3DWebRTCSender, Warning, TEXT("Disconnect warning: %s"), *Ffi.TakeMessage(Result));
+            O3D_LOG(LogO3DWebRTCSender, Warning, "Disconnect warning: %ls", *Ffi.TakeMessage(Result));
         }
     }
 
@@ -453,7 +454,7 @@ void FO3DWebRTCSender::Stop()
     Link->bConnected.Store(false);
     bInitialized.Store(false);
 
-    UE_LOG(LogO3DWebRTCSender, Log, TEXT("WebRTC sender stopped"));
+    O3D_LOG(LogO3DWebRTCSender, Log, "WebRTC sender stopped");
 }
 
 void FO3DWebRTCSender::RecordDroppedFrame()
@@ -512,8 +513,8 @@ EO3DSendResult FO3DWebRTCSender::SendBytes(const uint8* Data, int32 Len, const F
             int64 Suppressed = 0;
             if (WebRTCTooLargeLog.ShouldLog(Suppressed))
             {
-                UE_LOG(LogO3DWebRTCSender, Error,
-                    TEXT("Subject '%s' payload size (%d bytes) exceeds maximum (%d bytes), consider simplifying skeleton; %lld similar since the last error"),
+                O3D_LOG(LogO3DWebRTCSender, Error,
+                    "Subject '%ls' payload size (%d bytes) exceeds maximum (%d bytes), consider simplifying skeleton; %lld similar since the last error",
                     *SubjectName, Len, ReliableMaxBytes, Suppressed);
             }
             return EO3DSendResult::TooLarge;
@@ -524,8 +525,8 @@ EO3DSendResult FO3DWebRTCSender::SendBytes(const uint8* Data, int32 Len, const F
         int64 Suppressed = 0;
         if (WebRTCTooLargeLog.ShouldLog(Suppressed))
         {
-            UE_LOG(LogO3DWebRTCSender, Error,
-                TEXT("Subject '%s' payload size (%d bytes) exceeds maximum (%d bytes), consider simplifying skeleton; %lld similar since the last error"),
+            O3D_LOG(LogO3DWebRTCSender, Error,
+                "Subject '%ls' payload size (%d bytes) exceeds maximum (%d bytes), consider simplifying skeleton; %lld similar since the last error",
                 *SubjectName, Len, ReliableMaxBytes, Suppressed);
         }
         return EO3DSendResult::TooLarge;
@@ -546,7 +547,7 @@ EO3DSendResult FO3DWebRTCSender::SendBytes(const uint8* Data, int32 Len, const F
 
     if (Result.code != 0)
     {
-        UE_LOG(LogO3DWebRTCSender, Verbose, TEXT("Failed to send subject '%s' (code=%d): %s"),
+        O3D_LOG(LogO3DWebRTCSender, Verbose, "Failed to send subject '%ls' (code=%d): %ls",
             *SubjectLabel, Result.code, *Ffi.TakeMessage(Result));
         {
             FScopeLock Lock(&StatsMutex);
@@ -614,7 +615,7 @@ EO3DSendResult FO3DWebRTCSender::SendControl(const uint8* Envelope, int32 Len)
         double Last = LastControlErrorLogTime.load();
         if (Now - Last >= ControlErrorLogIntervalSec && LastControlErrorLogTime.compare_exchange_strong(Last, Now))
         {
-            UE_LOG(LogO3DWebRTCSender, Warning, TEXT("Failed to send a control envelope (code=%d): %s"), Result.code, *Message);
+            O3D_LOG(LogO3DWebRTCSender, Warning, "Failed to send a control envelope (code=%d): %ls", Result.code, *Message);
         }
         return EO3DSendResult::DroppedBackpressure;
     }
@@ -690,7 +691,7 @@ void FO3DWebRTCSender::MaybeFetchToken(double NowSeconds)
         // The fetch timeout is enforced here, where it is checked every tick (TRF-24).
         if (NowSeconds - TokenFetchStartTime > TokenFetchTimeoutSec)
         {
-            UE_LOG(LogO3DWebRTCSender, Error, TEXT("Token fetch timed out after %.1f seconds"), TokenFetchTimeoutSec);
+            O3D_LOG(LogO3DWebRTCSender, Error, "Token fetch timed out after %.1f seconds", TokenFetchTimeoutSec);
             TokenManager->CancelRefresh();
             NextTokenFetchTime = NowSeconds + TokenFetchRetryIntervalSec;
         }
@@ -702,7 +703,7 @@ void FO3DWebRTCSender::MaybeFetchToken(double NowSeconds)
         return;
     }
 
-    UE_LOG(LogO3DWebRTCSender, Log, TEXT("Fetching token..."));
+    O3D_LOG(LogO3DWebRTCSender, Log, "Fetching token...");
     TokenFetchStartTime = NowSeconds;
     // Cleared early when a new token generation is observed; otherwise this spaces out
     // retries after a failed fetch.
@@ -720,7 +721,7 @@ bool FO3DWebRTCSender::TryConnect(const FString& InToken, uint64 TokenGeneration
     if (Result.code != 0)
     {
         const double Delay = ReconnectPolicy.OnFailure(NowSeconds);
-        UE_LOG(LogO3DWebRTCSender, Error, TEXT("Failed to connect (code=%d): %s. Retrying in %.1f s."), Result.code, *Ffi.TakeMessage(Result), Delay);
+        O3D_LOG(LogO3DWebRTCSender, Error, "Failed to connect (code=%d): %ls. Retrying in %.1f s.", Result.code, *Ffi.TakeMessage(Result), Delay);
         return false;
     }
 
@@ -734,7 +735,7 @@ bool FO3DWebRTCSender::TryConnect(const FString& InToken, uint64 TokenGeneration
     {
         Link->LkState.compare_exchange_strong(Previous, static_cast<int32>(LkConnConnecting));
     }
-    UE_LOG(LogO3DWebRTCSender, Log, TEXT("WebRTC sender connecting..."));
+    O3D_LOG(LogO3DWebRTCSender, Log, "WebRTC sender connecting...");
     return true;
 }
 
@@ -746,7 +747,7 @@ void FO3DWebRTCSender::CloseHeldRoom()
     const LkResult Result = Ffi.lk_disconnect(ClientHandle);
     if (Result.code != 0)
     {
-        UE_LOG(LogO3DWebRTCSender, Warning, TEXT("Disconnect before reconnecting: %s"), *Ffi.TakeMessage(Result));
+        O3D_LOG(LogO3DWebRTCSender, Warning, "Disconnect before reconnecting: %ls", *Ffi.TakeMessage(Result));
     }
     bRoomHeld = false;
 
@@ -769,15 +770,15 @@ void FO3DWebRTCSender::ApplyRefreshedToken(const FString& InToken, uint64 TokenG
     const LkResult Result = Ffi.lk_refresh_token(ClientHandle, TokenUtf8.Get());
     if (Result.code == 0)
     {
-        UE_LOG(LogO3DWebRTCSender, Log, TEXT("Applied refreshed LiveKit token"));
+        O3D_LOG(LogO3DWebRTCSender, Log, "Applied refreshed LiveKit token");
         return;
     }
 
     // The header says the fallback is disconnect + reconnect. Tearing down the sender's
     // session would also destroy its audio tracks, so the sender keeps the session and the
     // new token is used on the next connect (after a drop, ADR 0015).
-    UE_LOG(LogO3DWebRTCSender, Warning,
-        TEXT("lk_refresh_token failed (code=%d): %s. The new token will be used on the next connect."),
+    O3D_LOG(LogO3DWebRTCSender, Warning,
+        "lk_refresh_token failed (code=%d): %ls. The new token will be used on the next connect.",
         Result.code, *Ffi.TakeMessage(Result));
 }
 
@@ -866,7 +867,7 @@ TSharedPtr<IO3DSenderAudioSink, ESPMode::ThreadSafe> FO3DWebRTCSender::CreateAud
     const LkResult Result = Ffi.lk_set_audio_publish_options(ClientHandle, BitrateKbps * 1000, 0, ActiveAudioConfig.NumChannels > 1 ? 1 : 0);
     if (Result.code != 0)
     {
-        UE_LOG(LogO3DWebRTCSender, Warning, TEXT("Failed to update audio options: %s"), *Ffi.TakeMessage(Result));
+        O3D_LOG(LogO3DWebRTCSender, Warning, "Failed to update audio options: %ls", *Ffi.TakeMessage(Result));
     }
 
     return MakeShared<FWebRTCSenderAudioSink, ESPMode::ThreadSafe>(Link);
@@ -877,7 +878,7 @@ FO3DTransportResult FO3DWebRTCSender::ParseConfig(const FO3DTransportConfig& Con
     const FString HostAddress = Config.Uri;
     if (HostAddress.IsEmpty())
     {
-        UE_LOG(LogO3DWebRTCSender, Verbose, TEXT("WebRTC host address not specified"));
+        O3D_LOG(LogO3DWebRTCSender, Verbose, "WebRTC host address not specified");
         return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, TEXT("WebRTC sender: no LiveKit server address."));
     }
 
@@ -904,18 +905,18 @@ FO3DTransportResult FO3DWebRTCSender::ParseConfig(const FO3DTransportConfig& Con
 
         if (TokenConfig.EndpointUrl.IsEmpty())
         {
-            UE_LOG(LogO3DWebRTCSender, Error, TEXT("Auto-fetch enabled but no token endpoint URL provided"));
+            O3D_LOG(LogO3DWebRTCSender, Error, "Auto-fetch enabled but no token endpoint URL provided");
             return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, TEXT("WebRTC sender: token auto-fetch is enabled but no token endpoint URL is set."));
         }
 
         if (TokenConfig.RoomName.IsEmpty())
         {
-            UE_LOG(LogO3DWebRTCSender, Error, TEXT("Auto-fetch enabled but no room set (transport option '%s')"), WebRTCUtils::RoomOptionKey);
+            O3D_LOG(LogO3DWebRTCSender, Error, "Auto-fetch enabled but no room set (transport option '%ls')", WebRTCUtils::RoomOptionKey);
             return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig,
                 FString::Printf(TEXT("WebRTC sender: token auto-fetch is enabled but no room is set (transport option '%s')."), WebRTCUtils::RoomOptionKey));
         }
 
-        UE_LOG(LogO3DWebRTCSender, Log, TEXT("Token auto-fetch enabled: endpoint=%s, room=%s, identity=%s"),
+        O3D_LOG(LogO3DWebRTCSender, Log, "Token auto-fetch enabled: endpoint=%ls, room=%ls, identity=%ls",
             *O3DRedact::Url(TokenConfig.EndpointUrl), *TokenConfig.RoomName, *TokenConfig.Identity);
     }
     else
@@ -925,16 +926,16 @@ FO3DTransportResult FO3DWebRTCSender::ParseConfig(const FO3DTransportConfig& Con
 
         if (TokenConfig.ManualToken.IsEmpty())
         {
-            UE_LOG(LogO3DWebRTCSender, Verbose, TEXT("WebRTC token not provided"));
+            O3D_LOG(LogO3DWebRTCSender, Verbose, "WebRTC token not provided");
             return FO3DTransportResult::Error(EO3DTransportError::AuthFailed, TEXT("WebRTC sender: no LiveKit token (manual token mode)."));
         }
 
-        UE_LOG(LogO3DWebRTCSender, Log, TEXT("Manual token mode"));
+        O3D_LOG(LogO3DWebRTCSender, Log, "Manual token mode");
     }
 
     if (!TokenManager->Initialize(TokenConfig))
     {
-        UE_LOG(LogO3DWebRTCSender, Error, TEXT("Failed to initialize token manager"));
+        O3D_LOG(LogO3DWebRTCSender, Error, "Failed to initialize token manager");
         return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, TEXT("WebRTC sender: the token settings were refused."));
     }
 

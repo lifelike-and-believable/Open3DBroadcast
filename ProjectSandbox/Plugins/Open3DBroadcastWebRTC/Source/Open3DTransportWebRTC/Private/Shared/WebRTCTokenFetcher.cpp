@@ -12,6 +12,7 @@
 #include "Logging/LogMacros.h"
 #include "O3DHelpers.h"
 #include "O3DRedact.h"
+#include "O3DEngineCompat.h"
 
 FO3DTokenFetcher::FO3DTokenFetcher()
 	: State(MakeShared<FState, ESPMode::ThreadSafe>())
@@ -28,7 +29,7 @@ void FO3DTokenFetcher::FetchTokenAsync(const FO3DTokenFetchRequest& Request, TFu
 	// Validate request
 	if (Request.EndpointUrl.IsEmpty())
 	{
-		UE_LOG(LogO3DWebRTCTokenManager, Error, TEXT("Token fetch failed: Endpoint URL is empty"));
+		O3D_LOG(LogO3DWebRTCTokenManager, Error, "Token fetch failed: Endpoint URL is empty");
 
 		FO3DTokenResult Result;
 		Result.bSuccess = false;
@@ -49,7 +50,7 @@ void FO3DTokenFetcher::FetchTokenAsync(const FO3DTokenFetchRequest& Request, TFu
 		Result.ErrorMessage = FString::Printf(
 			TEXT("Token endpoint %s refused: use https:// (plain http:// is allowed only for localhost, 127.0.0.1 and ::1)"),
 			*O3DRedact::Url(Request.EndpointUrl));
-		UE_LOG(LogO3DWebRTCTokenManager, Error, TEXT("Token fetch failed: %s"), *Result.ErrorMessage);
+		O3D_LOG(LogO3DWebRTCTokenManager, Error, "Token fetch failed: %ls", *Result.ErrorMessage);
 
 		if (OnComplete)
 		{
@@ -96,11 +97,11 @@ void FO3DTokenFetcher::ExecuteFetchWithRetry(const FStateWeak& WeakState, uint64
 
 	if (RetryAttempt == 0)
 	{
-		UE_LOG(LogO3DWebRTCTokenManager, Verbose, TEXT("Sending token fetch request to: %s"), *O3DRedact::Url(Request.EndpointUrl));
+		O3D_LOG(LogO3DWebRTCTokenManager, Verbose, "Sending token fetch request to: %ls", *O3DRedact::Url(Request.EndpointUrl));
 	}
 	else
 	{
-		UE_LOG(LogO3DWebRTCTokenManager, Warning, TEXT("Retrying token fetch (attempt %d/%d) to: %s"),
+		O3D_LOG(LogO3DWebRTCTokenManager, Warning, "Retrying token fetch (attempt %d/%d) to: %ls",
 			RetryAttempt, Request.MaxRetries, *O3DRedact::Url(Request.EndpointUrl));
 	}
 
@@ -129,13 +130,13 @@ void FO3DTokenFetcher::ExecuteFetchWithRetry(const FStateWeak& WeakState, uint64
 		{
 			Result.bSuccess = false;
 			Result.ErrorMessage = TEXT("HTTP request failed (network error or timeout)");
-			UE_LOG(LogO3DWebRTCTokenManager, Warning, TEXT("%s"), *Result.ErrorMessage);
+			O3D_LOG(LogO3DWebRTCTokenManager, Warning, "%ls", *Result.ErrorMessage);
 		}
 		else if (!Resp.IsValid())
 		{
 			Result.bSuccess = false;
 			Result.ErrorMessage = TEXT("Invalid HTTP response");
-			UE_LOG(LogO3DWebRTCTokenManager, Warning, TEXT("%s"), *Result.ErrorMessage);
+			O3D_LOG(LogO3DWebRTCTokenManager, Warning, "%ls", *Result.ErrorMessage);
 		}
 		else
 		{
@@ -150,7 +151,7 @@ void FO3DTokenFetcher::ExecuteFetchWithRetry(const FStateWeak& WeakState, uint64
 				{
 					Result.ErrorMessage += TEXT(": the token endpoint rejected the request; check the token endpoint credential");
 				}
-				UE_LOG(LogO3DWebRTCTokenManager, Warning, TEXT("Token fetch failed: %s"), *Result.ErrorMessage);
+				O3D_LOG(LogO3DWebRTCTokenManager, Warning, "Token fetch failed: %ls", *Result.ErrorMessage);
 			}
 			else
 			{
@@ -159,11 +160,11 @@ void FO3DTokenFetcher::ExecuteFetchWithRetry(const FStateWeak& WeakState, uint64
 
 				if (Result.bSuccess)
 				{
-					UE_LOG(LogO3DWebRTCTokenManager, Log, TEXT("Token fetched successfully (expires at: %lld)"), Result.ExpiresAt);
+					O3D_LOG(LogO3DWebRTCTokenManager, Log, "Token fetched successfully (expires at: %lld)", Result.ExpiresAt);
 				}
 				else
 				{
-					UE_LOG(LogO3DWebRTCTokenManager, Warning, TEXT("Failed to parse token response: %s"), *Result.ErrorMessage);
+					O3D_LOG(LogO3DWebRTCTokenManager, Warning, "Failed to parse token response: %ls", *Result.ErrorMessage);
 				}
 			}
 		}
@@ -172,7 +173,7 @@ void FO3DTokenFetcher::ExecuteFetchWithRetry(const FStateWeak& WeakState, uint64
 		if (!Result.bSuccess && IsRetryableError(Result, ResponseCode) && RetryAttempt < Request.MaxRetries)
 		{
 			const float DelaySeconds = CalculateBackoffDelay(RetryAttempt);
-			UE_LOG(LogO3DWebRTCTokenManager, Log, TEXT("Will retry after %.1f seconds..."), DelaySeconds);
+			O3D_LOG(LogO3DWebRTCTokenManager, Log, "Will retry after %.1f seconds...", DelaySeconds);
 
 			// Core ticker instead of a world timer: independent of GWorld and PIE (TRF-24).
 			// The ticker delegate runs once (returns false) and holds the state weakly.
@@ -194,7 +195,7 @@ void FO3DTokenFetcher::ExecuteFetchWithRetry(const FStateWeak& WeakState, uint64
 
 		if (!Result.bSuccess && RetryAttempt >= Request.MaxRetries)
 		{
-			UE_LOG(LogO3DWebRTCTokenManager, Error, TEXT("Token fetch failed after %d attempts: %s"),
+			O3D_LOG(LogO3DWebRTCTokenManager, Error, "Token fetch failed after %d attempts: %ls",
 				RetryAttempt + 1, *Result.ErrorMessage);
 		}
 
@@ -225,7 +226,7 @@ void FO3DTokenFetcher::ExecuteFetchWithRetry(const FStateWeak& WeakState, uint64
 			Pinned->ActiveRequests.Remove(HttpRequest);
 		}
 
-		UE_LOG(LogO3DWebRTCTokenManager, Error, TEXT("Failed to initiate HTTP request"));
+		O3D_LOG(LogO3DWebRTCTokenManager, Error, "Failed to initiate HTTP request");
 
 		FO3DTokenResult Result;
 		Result.bSuccess = false;
@@ -300,7 +301,7 @@ FString FO3DTokenFetcher::BuildRequestBody(const FO3DTokenFetchRequest& Request)
 		return OutputString;
 	}
 
-	UE_LOG(LogO3DWebRTCTokenManager, Warning, TEXT("Failed to serialize JSON request body"));
+	O3D_LOG(LogO3DWebRTCTokenManager, Warning, "Failed to serialize JSON request body");
 	return TEXT("{}");
 }
 
@@ -369,7 +370,7 @@ FO3DTokenResult FO3DTokenFetcher::ParseResponse(FHttpResponsePtr Response)
 		Result.bSuccess = false;
 		Result.ErrorMessage = TEXT("Failed to parse JSON response");
 		// The body is not logged: it may contain the token.
-		UE_LOG(LogO3DWebRTCTokenManager, Verbose, TEXT("Unparseable token response (%d characters)"), ResponseBody.Len());
+		O3D_LOG(LogO3DWebRTCTokenManager, Verbose, "Unparseable token response (%d characters)", ResponseBody.Len());
 		return Result;
 	}
 

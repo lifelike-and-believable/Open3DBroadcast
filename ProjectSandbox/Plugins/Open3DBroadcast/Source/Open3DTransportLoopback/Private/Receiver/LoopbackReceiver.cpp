@@ -5,6 +5,7 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/ScopeLock.h"
 #include "Logging/LogMacros.h"
+#include "O3DEngineCompat.h"
 
 FO3DTransportResult FO3DLoopbackReceiver::Initialize(const FO3DTransportConfig& Config)
 {
@@ -91,11 +92,11 @@ int32 FO3DLoopbackReceiver::Poll()
 			}
 			if (Result == EO3DDemuxResult::AudioRejected)
 			{
-				UE_LOG(LogO3DLoopbackTransport, Verbose, TEXT("Loopback audio frame rejected on '%s'."), *ChannelKey);
+				O3D_LOG(LogO3DLoopbackTransport, Verbose, "Loopback audio frame rejected on '%ls'.", *ChannelKey);
 			}
 			else if (DebugLevel > 0 && (DebugLevel > 1 || NowSeconds - LastAudioLogTime > 0.25))
 			{
-				UE_LOG(LogO3DLoopbackTransport, Log, TEXT("Loopback audio dequeued channel='%s' bytes=%d result=%s pending=%d"),
+				O3D_LOG(LogO3DLoopbackTransport, Log, "Loopback audio dequeued channel='%ls' bytes=%d result=%ls pending=%d",
 					*ChannelKey, Item.Bytes.Num(), LexToString(Result), Channel->GetPendingItems(EO3DSendItemKind::Audio));
 				LastAudioLogTime = NowSeconds;
 			}

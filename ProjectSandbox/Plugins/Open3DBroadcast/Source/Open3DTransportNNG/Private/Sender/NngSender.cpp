@@ -14,6 +14,7 @@
 #include "O3DSinkAudioEncoder.h"
 #include "O3DUnifiedMessage.h"
 #include "O3DPerformanceMetrics.h"
+#include "O3DEngineCompat.h"
 
 THIRD_PARTY_INCLUDES_START
 #include "o3ds/model.h"
@@ -71,7 +72,7 @@ namespace O3DNngSenderPrivate
         {
             const int32 Count = Pipe->PipeCount.fetch_add(1) + 1;
             Pipe->bConnected.store(true);
-            UE_LOG(LogO3DNngSender, Log, TEXT("NNG sender connection established (pipe count=%d)"), Count);
+            O3D_LOG(LogO3DNngSender, Log, "NNG sender connection established (pipe count=%d)", Count);
 
             // ADR 0005 (vi): the new peer has no full Subject yet. Copied under the lock and
             // called outside it.
@@ -92,7 +93,7 @@ namespace O3DNngSenderPrivate
             {
                 Pipe->bConnected.store(Pipe->bConnectedWithoutPipes.load());
             }
-            UE_LOG(LogO3DNngSender, Log, TEXT("NNG sender connection lost (pipe count=%d)"), FMath::Max(0, Count));
+            O3D_LOG(LogO3DNngSender, Log, "NNG sender connection lost (pipe count=%d)", FMath::Max(0, Count));
         }
     }
 }
@@ -156,13 +157,13 @@ FO3DTransportResult FO3DNngSender::Initialize(const FO3DTransportConfig& Config)
     FString Error;
     if (!O3DNNG::ParseSenderOptions(Config, Options, Error))
     {
-        UE_LOG(LogO3DNngSender, Warning, TEXT("Failed to parse NNG sender config: %s"), *Error);
+        O3D_LOG(LogO3DNngSender, Warning, "Failed to parse NNG sender config: %ls", *Error);
         bInitialized = false;
         return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, FString::Printf(TEXT("NNG sender config: %s"), *Error));
     }
 
     Options.MaxQueueBytes = FMath::Clamp<uint64>(Options.MaxQueueBytes, O3DNngSenderPrivate::MinQueueBytes, O3DNngSenderPrivate::MaxQueueBytes);
-    UE_LOG(LogO3DNngSender, Verbose, TEXT("NNG sender queue limit set to %llu bytes"), Options.MaxQueueBytes);
+    O3D_LOG(LogO3DNngSender, Verbose, "NNG sender queue limit set to %llu bytes", Options.MaxQueueBytes);
     CapabilityMode.store(Options.Mode);
     QueueLimitBytes.store(Options.MaxQueueBytes);
 
@@ -218,7 +219,7 @@ FO3DTransportResult FO3DNngSender::Start()
 {
     if (!bInitialized.load())
     {
-        UE_LOG(LogO3DNngSender, Warning, TEXT("NNG sender Start called before Initialize"));
+        O3D_LOG(LogO3DNngSender, Warning, "NNG sender Start called before Initialize");
         return FO3DTransportResult::Error(EO3DTransportError::NotRunning, TEXT("NNG sender Start() before a successful Initialize()."));
     }
 
@@ -249,7 +250,7 @@ FO3DTransportResult FO3DNngSender::Start()
     }
     if (Options.bListen && !O3DTransportOptions::IsLoopbackHost(Options.Host))
     {
-        UE_LOG(LogO3DNngSender, Warning, TEXT("NNG sender listens on %s:%d, reachable from other machines. The stream has no authentication or encryption; set 127.0.0.1 to accept only this machine (USER_GUIDE, Network Exposure)."), *Options.Host, Options.Port);
+        O3D_LOG(LogO3DNngSender, Warning, "NNG sender listens on %ls:%d, reachable from other machines. The stream has no authentication or encryption; set 127.0.0.1 to accept only this machine (USER_GUIDE, Network Exposure).", *Options.Host, Options.Port);
     }
 
     PublishState->Open();
@@ -261,7 +262,7 @@ FO3DTransportResult FO3DNngSender::Start()
 
     if (!Worker.Start(TEXT("O3D_NNG_Sender_Worker"), [this]() { return RunWorkerIteration(); }, Queue))
     {
-        UE_LOG(LogO3DNngSender, Warning, TEXT("NNG sender could not start its worker thread."));
+        O3D_LOG(LogO3DNngSender, Warning, "NNG sender could not start its worker thread.");
         CloseSocket();
         const FO3DTransportResult Result = FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("NNG sender could not start its worker thread."));
         ConnectionState.End(EO3DConnectionState::Failed, Result);
@@ -269,7 +270,7 @@ FO3DTransportResult FO3DNngSender::Start()
     }
     bRunning = true;
 
-    UE_LOG(LogO3DNngSender, Log, TEXT("NNG sender started - Mode=%s Role=%s URI=%s (queue=%llu bytes)"),
+    O3D_LOG(LogO3DNngSender, Log, "NNG sender started - Mode=%ls Role=%ls URI=%ls (queue=%llu bytes)",
         *O3DNNG::ModeToString(Options.Mode),
         *O3DNNG::RoleToString(Options.Role),
         *O3DRedact::Url(Options.CanonicalUri),
@@ -277,7 +278,7 @@ FO3DTransportResult FO3DNngSender::Start()
 
     if (!bOpened)
     {
-        UE_LOG(LogO3DNngSender, Warning, TEXT("NNG sender could not dial %s yet; retrying with backoff (check host/port)"), *O3DRedact::Url(Options.CanonicalUri));
+        O3D_LOG(LogO3DNngSender, Warning, "NNG sender could not dial %ls yet; retrying with backoff (check host/port)", *O3DRedact::Url(Options.CanonicalUri));
     }
 
     return FO3DTransportResult::Ok();
@@ -306,7 +307,7 @@ void FO3DNngSender::Stop()
     PipeContext->bConnected.store(false);
     // The worker, the only thread that reports changes while running, has exited.
     ConnectionState.End(EO3DConnectionState::Idle);
-    UE_LOG(LogO3DNngSender, Log, TEXT("NNG sender stopped"));
+    O3D_LOG(LogO3DNngSender, Log, "NNG sender stopped");
 }
 
 EO3DSendResult FO3DNngSender::SendSerialized(FO3DSendPayload&& Payload)
@@ -346,7 +347,7 @@ EO3DSendResult FO3DNngSender::EnqueueFrame(TArray<uint8>&& Bytes, FString Subjec
         double Last = LastBackpressureLogTimestamp.load();
         if (Now - Last > 2.0 && LastBackpressureLogTimestamp.compare_exchange_strong(Last, Now))
         {
-            UE_LOG(LogO3DNngSender, Warning, TEXT("NNG sender queue full (pending=%lld / limit=%llu bytes). Dropping frame."),
+            O3D_LOG(LogO3DNngSender, Warning, "NNG sender queue full (pending=%lld / limit=%llu bytes). Dropping frame.",
                 Queue->GetStats().Mocap.PendingBytes, QueueLimitBytes.load());
         }
         return Result;
@@ -418,7 +419,7 @@ bool FO3DNngSender::OpenSocket(int32* OutNngError)
         Ret = nng_push0_open(&NewSocket->Socket);
         break;
     default:
-        UE_LOG(LogO3DNngSender, Warning, TEXT("NNG sender unsupported mode %s"), *O3DNNG::ModeToString(Options.Mode));
+        O3D_LOG(LogO3DNngSender, Warning, "NNG sender unsupported mode %ls", *O3DNNG::ModeToString(Options.Mode));
         delete NewSocket;
         return false;
     }
@@ -433,12 +434,12 @@ bool FO3DNngSender::OpenSocket(int32* OutNngError)
         const int NotifyAdd = nng_pipe_notify(NewSocket->Socket, NNG_PIPE_EV_ADD_POST, O3DNngSenderPrivate::SenderPipeCallback, PipeToken);
         if (NotifyAdd != 0)
         {
-            UE_LOG(LogO3DNngSender, Warning, TEXT("NNG sender pipe notify add failed (%d) %s"), NotifyAdd, UTF8_TO_TCHAR(nng_strerror(NotifyAdd)));
+            O3D_LOG(LogO3DNngSender, Warning, "NNG sender pipe notify add failed (%d) %ls", NotifyAdd, UTF8_TO_TCHAR(nng_strerror(NotifyAdd)));
         }
         const int NotifyRem = nng_pipe_notify(NewSocket->Socket, NNG_PIPE_EV_REM_POST, O3DNngSenderPrivate::SenderPipeCallback, PipeToken);
         if (NotifyRem != 0)
         {
-            UE_LOG(LogO3DNngSender, Warning, TEXT("NNG sender pipe notify remove failed (%d) %s"), NotifyRem, UTF8_TO_TCHAR(nng_strerror(NotifyRem)));
+            O3D_LOG(LogO3DNngSender, Warning, "NNG sender pipe notify remove failed (%d) %ls", NotifyRem, UTF8_TO_TCHAR(nng_strerror(NotifyRem)));
         }
 
         // NNG's send buffer is an int counting messages (0-8192), not bytes (TRB-36). With the
@@ -449,7 +450,7 @@ bool FO3DNngSender::OpenSocket(int32* OutNngError)
         const int SetSendBufRet = nng_socket_set_int(NewSocket->Socket, NNG_OPT_SENDBUF, NngSendBufMessages);
         if (SetSendBufRet != 0)
         {
-            UE_LOG(LogO3DNngSender, Warning, TEXT("NNG sender could not set send buffer to %d messages (%d %s)"),
+            O3D_LOG(LogO3DNngSender, Warning, "NNG sender could not set send buffer to %d messages (%d %ls)",
                 NngSendBufMessages, SetSendBufRet, UTF8_TO_TCHAR(nng_strerror(SetSendBufRet)));
         }
 
@@ -471,7 +472,7 @@ bool FO3DNngSender::OpenSocket(int32* OutNngError)
 
     if (Ret != 0)
     {
-        UE_LOG(LogO3DNngSender, Warning, TEXT("NNG sender could not %s %s (%d) %s"),
+        O3D_LOG(LogO3DNngSender, Warning, "NNG sender could not %ls %ls (%d) %ls",
             Options.bListen ? TEXT("listen on") : TEXT("dial"),
             *O3DRedact::Url(Options.CanonicalUri), Ret, UTF8_TO_TCHAR(nng_strerror(Ret)));
         if (OutNngError)
@@ -651,7 +652,7 @@ void FO3DNngSender::RecordSendDrop()
     const double Now = FPlatformTime::Seconds();
     if (Now - LastDropLogTimestamp > 2.0)
     {
-        UE_LOG(LogO3DNngSender, Log, TEXT("NNG sender dropped %lld frame(s): no peer ready or NNG send buffer full (%s)"),
+        O3D_LOG(LogO3DNngSender, Log, "NNG sender dropped %lld frame(s): no peer ready or NNG send buffer full (%ls)",
             DropsSinceLastLog, *O3DRedact::Url(Options.CanonicalUri));
         LastDropLogTimestamp = Now;
         DropsSinceLastLog = 0;
@@ -676,7 +677,7 @@ void FO3DNngSender::HandleSendError(int ErrorCode, bool bFrame)
     const double Now = FPlatformTime::Seconds();
     if (Now - LastErrorLogTimestamp > 2.0)
     {
-        UE_LOG(LogO3DNngSender, Warning, TEXT("NNG sender send failed (%d) %s"), ErrorCode, UTF8_TO_TCHAR(nng_strerror(ErrorCode)));
+        O3D_LOG(LogO3DNngSender, Warning, "NNG sender send failed (%d) %ls", ErrorCode, UTF8_TO_TCHAR(nng_strerror(ErrorCode)));
         LastErrorLogTimestamp = Now;
     }
 

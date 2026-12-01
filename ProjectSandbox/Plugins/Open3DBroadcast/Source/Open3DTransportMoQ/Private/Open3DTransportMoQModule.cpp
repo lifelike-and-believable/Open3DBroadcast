@@ -2,6 +2,7 @@
 
 #include "Modules/ModuleManager.h"
 #include "Logging/LogMacros.h"
+#include "O3DEngineCompat.h"
 
 #if O3D_WITH_TRANSPORT_MOQ
 
@@ -109,14 +110,14 @@ public:
 		Library = MakeShared<FO3DFfiLibrary, ESPMode::ThreadSafe>(FMoQFfiSupport::MakeLibraryDesc());
 		if (!Library->Load())
 		{
-			UE_LOG(LogO3DMoQSender, Error, TEXT("MoQ transport not registered: %s"), *Library->GetStatusMessage());
+			O3D_LOG(LogO3DMoQSender, Error, "MoQ transport not registered: %ls", *Library->GetStatusMessage());
 			return;
 		}
 
 		FString ValidationError;
 		if (!FMoQFfiSupport::ValidateLibrary(*Library, ValidationError))
 		{
-			UE_LOG(LogO3DMoQSender, Error, TEXT("MoQ transport not registered: %s"), *ValidationError);
+			O3D_LOG(LogO3DMoQSender, Error, "MoQ transport not registered: %ls", *ValidationError);
 			Library->Unload();
 			return;
 		}
@@ -125,7 +126,7 @@ public:
 		// BUG-1 fix: Check return value of moq_init()
 		if (!FMoQFfiApi::GetProduction()->Init())
 		{
-			UE_LOG(LogO3DMoQSender, Error, TEXT("MoQ transport not registered: failed to initialize the MoQ FFI crypto provider"));
+			O3D_LOG(LogO3DMoQSender, Error, "MoQ transport not registered: failed to initialize the MoQ FFI crypto provider");
 			Library->Unload();
 			return;
 		}
@@ -135,7 +136,7 @@ public:
 
 		RegisterTransports();
 
-		UE_LOG(LogO3DMoQSender, Log, TEXT("Open3D MoQ transport module started"));
+		O3D_LOG(LogO3DMoQSender, Log, "Open3D MoQ transport module started");
 	}
 
 	virtual void ShutdownModule() override
@@ -155,7 +156,7 @@ public:
 			Library->Unload();
 		}
 
-		UE_LOG(LogO3DMoQSender, Log, TEXT("Open3D MoQ transport module shut down"));
+		O3D_LOG(LogO3DMoQSender, Log, "Open3D MoQ transport module shut down");
 	}
 
 private:
@@ -223,14 +224,14 @@ private:
 		Descriptor.ReceiverOptions.OptionSchema = MoQSchema::Make(/*bSender=*/false);
 
 		Registration = FO3DTransportRegistry::Get().Register(MoveTemp(Descriptor));
-		UE_LOG(LogO3DMoQSender, Verbose, TEXT("MoQ transport registered"));
+		O3D_LOG(LogO3DMoQSender, Verbose, "MoQ transport registered");
 	}
 
 	/** Unregisters "MoQ"; the registry drains its live instances before this returns. */
 	void UnregisterTransports()
 	{
 		Registration.Reset();
-		UE_LOG(LogO3DMoQSender, Verbose, TEXT("MoQ transport unregistered"));
+		O3D_LOG(LogO3DMoQSender, Verbose, "MoQ transport unregistered");
 	}
 };
 
@@ -250,7 +251,7 @@ class FOpen3DTransportMoQModule : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
-		UE_LOG(LogOpen3DTransportMoQModule, Display, TEXT("Open3D MoQ transport is not available in this build (O3D_WITH_TRANSPORT_MOQ=0)."));
+		O3D_LOG(LogOpen3DTransportMoQModule, Display, "Open3D MoQ transport is not available in this build (O3D_WITH_TRANSPORT_MOQ=0).");
 	}
 
 	virtual void ShutdownModule() override {}

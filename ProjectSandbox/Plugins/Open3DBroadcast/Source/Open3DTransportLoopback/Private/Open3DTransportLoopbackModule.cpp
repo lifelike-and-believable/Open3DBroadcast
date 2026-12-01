@@ -9,6 +9,7 @@
 #include "Transport/O3DTransportOptions.h"
 #include "Transport/O3DTransportRegistry.h"
 #include "Transport/O3DTransportTypes.h"
+#include "O3DEngineCompat.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOpen3DTransportLoopbackModule, Log, All);
 
@@ -100,7 +101,7 @@ public:
 
 		Registration = FO3DTransportRegistry::Get().Register(MoveTemp(Loopback));
 
-		UE_LOG(LogOpen3DTransportLoopbackModule, Log, TEXT("Open3D loopback transport module started."));
+		O3D_LOG(LogOpen3DTransportLoopbackModule, Log, "Open3D loopback transport module started.");
 	}
 
 	virtual void ShutdownModule() override
@@ -110,7 +111,7 @@ public:
 		// left, before this module's code goes away. There is no FFI handle to free afterwards.
 		Registration.Reset();
 
-		UE_LOG(LogOpen3DTransportLoopbackModule, Log, TEXT("Open3D loopback transport module shut down."));
+		O3D_LOG(LogOpen3DTransportLoopbackModule, Log, "Open3D loopback transport module shut down.");
 	}
 
 private:

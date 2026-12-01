@@ -3,6 +3,7 @@
 #if O3D_WITH_TRANSPORT_MOQ // Whole file: without the transport the module is a stub (O3DBuildFlags).
 
 #include "Shared/MoQHandles.h"
+#include "O3DEngineCompat.h"
 
 FMoQSessionHandle::FMoQSessionHandle(FMoQFfiApiRef InApi)
     : Api(MoveTemp(InApi))
@@ -14,7 +15,7 @@ FMoQSessionHandle::FMoQSessionHandle(FMoQFfiApiRef InApi)
 
     if (Client == nullptr)
     {
-        UE_LOG(LogMoQBridge, Error, TEXT("moq_client_create returned null"));
+        O3D_LOG(LogMoQBridge, Error, "moq_client_create returned null");
     }
 }
 

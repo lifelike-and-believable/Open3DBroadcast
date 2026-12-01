@@ -15,7 +15,7 @@
  *     int64 Suppressed = 0;
  *     if (OversizeLog.ShouldLog(Suppressed))
  *     {
- *         UE_LOG(LogX, Warning, TEXT("Datagram too large (%d bytes); %lld similar since the last warning."), Bytes, Suppressed);
+ *         O3D_LOG(LogX, Warning, "Datagram too large (%d bytes); %lld similar since the last warning.", Bytes, Suppressed);
  *     }
  */
 class FO3DLogThrottle

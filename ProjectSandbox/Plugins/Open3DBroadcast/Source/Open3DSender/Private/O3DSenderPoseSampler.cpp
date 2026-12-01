@@ -9,6 +9,7 @@
 #include "GameFramework/Actor.h"
 #include "O3DHelpers.h"
 #include "O3DSenderLogs.h"
+#include "O3DEngineCompat.h"
 
 void FO3DSenderPoseSampler::SetCallbacks(FDescriptorChanged InOnDescriptorChanged, FSubjectNameChanged InOnSubjectNameChanged)
 {
@@ -73,7 +74,7 @@ void FO3DSenderPoseSampler::RefreshSkeleton(const USkeletalMeshComponent* Mesh, 
 
 	if (bDebugLog)
 	{
-		UE_LOG(LogO3DSenderComponent, Log, TEXT("Cached skeleton for %s: %d bones, Hash=0x%llx%s"),
+		O3D_LOG(LogO3DSenderComponent, Log, "Cached skeleton for %ls: %d bones, Hash=0x%llx%ls",
 			*GetNameSafe(Mesh), NumBones, (unsigned long long)Descriptor.Hash, bDescriptorDirty ? TEXT(" [Changed]") : TEXT(""));
 	}
 
@@ -260,7 +261,7 @@ void FO3DSenderPoseSampler::SampleBones(const USkeletalMeshComponent* Mesh, FO3D
 			const FTransform& Relative = Frame.BoneLocalTransforms[BoneIndex];
 			const FVector Translation = Relative.GetTranslation();
 			const FVector Scale = Relative.GetScale3D();
-			UE_LOG(LogO3DSenderComponent, Verbose, TEXT("[%d] %s Parent=%d Pos(%.2f,%.2f,%.2f) Scale(%.2f,%.2f,%.2f)"),
+			O3D_LOG(LogO3DSenderComponent, Verbose, "[%d] %ls Parent=%d Pos(%.2f,%.2f,%.2f) Scale(%.2f,%.2f,%.2f)",
 				BoneIndex,
 				*CachedBoneNames[BoneIndex].ToString(),
 				ResolvedParents[BoneIndex],

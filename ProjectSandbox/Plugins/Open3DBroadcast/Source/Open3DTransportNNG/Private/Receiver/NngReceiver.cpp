@@ -11,6 +11,7 @@
 #include "Logging/LogMacros.h"
 #include "HAL/PlatformTime.h"
 #include "O3DFfiContextRegistry.h"
+#include "O3DEngineCompat.h"
 
 #if !defined(NNG_STATIC_LIB)
 #define NNG_STATIC_LIB 1
@@ -61,7 +62,7 @@ namespace O3DNngReceiverPrivate
         {
             const int32 Count = Pipe->PipeCount.fetch_add(1) + 1;
             Pipe->bConnected.store(true);
-            UE_LOG(LogO3DNngReceiver, Log, TEXT("NNG receiver pipe added (count=%d)"), Count);
+            O3D_LOG(LogO3DNngReceiver, Log, "NNG receiver pipe added (count=%d)", Count);
         }
         else if (Event == NNG_PIPE_EV_REM_POST)
         {
@@ -70,7 +71,7 @@ namespace O3DNngReceiverPrivate
             {
                 Pipe->bConnected.store(Pipe->bConnectedWithoutPipes.load());
             }
-            UE_LOG(LogO3DNngReceiver, Log, TEXT("NNG receiver pipe removed (count=%d)"), FMath::Max(0, Count));
+            O3D_LOG(LogO3DNngReceiver, Log, "NNG receiver pipe removed (count=%d)", FMath::Max(0, Count));
         }
     }
 }
@@ -103,7 +104,7 @@ FO3DTransportResult FO3DNngReceiver::Initialize(const FO3DTransportConfig& Confi
     FString Error;
     if (!O3DNNG::ParseReceiverOptions(Config, Options, Error))
     {
-        UE_LOG(LogO3DNngReceiver, Warning, TEXT("Failed to parse NNG receiver config: %s"), *Error);
+        O3D_LOG(LogO3DNngReceiver, Warning, "Failed to parse NNG receiver config: %ls", *Error);
         bInitialized = false;
         return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, FString::Printf(TEXT("NNG receiver config: %s"), *Error));
     }
@@ -112,7 +113,7 @@ FO3DTransportResult FO3DNngReceiver::Initialize(const FO3DTransportConfig& Confi
     const FString IgnoredTopic = O3DNNG::FindIgnoredTopic(Config);
     if (!IgnoredTopic.IsEmpty())
     {
-        UE_LOG(LogO3DNngReceiver, Warning, TEXT("NNG subscription topics are not supported; ignoring '%s' and receiving every message."), *IgnoredTopic);
+        O3D_LOG(LogO3DNngReceiver, Warning, "NNG subscription topics are not supported; ignoring '%ls' and receiving every message.", *IgnoredTopic);
     }
 
     CapabilityMode.store(Options.Mode);
@@ -163,7 +164,7 @@ FO3DTransportResult FO3DNngReceiver::Start()
 {
     if (!bInitialized.load())
     {
-        UE_LOG(LogO3DNngReceiver, Warning, TEXT("NNG receiver Start called before Initialize"));
+        O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver Start called before Initialize");
         return FO3DTransportResult::Error(EO3DTransportError::NotRunning, TEXT("NNG receiver Start() before a successful Initialize()."));
     }
 
@@ -197,14 +198,14 @@ FO3DTransportResult FO3DNngReceiver::Start()
     }
     if (Options.bListen && !O3DTransportOptions::IsLoopbackHost(Options.Host))
     {
-        UE_LOG(LogO3DNngReceiver, Warning, TEXT("NNG receiver listens on %s:%d, reachable from other machines. The stream has no authentication or encryption; set 127.0.0.1 to accept only this machine (USER_GUIDE, Network Exposure)."), *Options.Host, Options.Port);
+        O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver listens on %ls:%d, reachable from other machines. The stream has no authentication or encryption; set 127.0.0.1 to accept only this machine (USER_GUIDE, Network Exposure).", *Options.Host, Options.Port);
     }
     bRunning = true;
     bSawPeer = false;
     // No peer pipe yet; Poll reports the first one (a dialer keeps retrying in the background).
     ConnectionState.Begin(EO3DConnectionState::Connecting);
 
-    UE_LOG(LogO3DNngReceiver, Log, TEXT("NNG receiver started - Mode=%s Role=%s URI=%s"),
+    O3D_LOG(LogO3DNngReceiver, Log, "NNG receiver started - Mode=%ls Role=%ls URI=%ls",
         *O3DNNG::ModeToString(Options.Mode),
         *O3DNNG::RoleToString(Options.Role),
         *O3DRedact::Url(Options.CanonicalUri));
@@ -278,7 +279,7 @@ int32 FO3DNngReceiver::Poll()
             int64 Suppressed = 0;
             if (NngOversizeLog.ShouldLog(Suppressed))
             {
-                UE_LOG(LogO3DNngReceiver, Warning, TEXT("NNG receiver payload %llu bytes exceeds safety cap; dropping. %lld oversized since the last warning."), static_cast<unsigned long long>(Size), Suppressed);
+                O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver payload %llu bytes exceeds safety cap; dropping. %lld oversized since the last warning.", static_cast<unsigned long long>(Size), Suppressed);
             }
             nng_free(Buffer, Size);
             ReceiveErrors.fetch_add(1);
@@ -376,7 +377,7 @@ bool FO3DNngReceiver::OpenSocket(int32* OutNngError)
             const int SetRecvBufRet = nng_socket_set_int(NewSocket->Socket, NNG_OPT_RECVBUF, NngRecvBufMessages);
             if (SetRecvBufRet != 0)
             {
-                UE_LOG(LogO3DNngReceiver, Warning, TEXT("NNG receiver could not set receive buffer to %d messages (%d %s)"),
+                O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver could not set receive buffer to %d messages (%d %ls)",
                     NngRecvBufMessages, SetRecvBufRet, UTF8_TO_TCHAR(nng_strerror(SetRecvBufRet)));
             }
         }
@@ -388,7 +389,7 @@ bool FO3DNngReceiver::OpenSocket(int32* OutNngError)
         Ret = nng_pull0_open(&NewSocket->Socket);
         break;
     default:
-        UE_LOG(LogO3DNngReceiver, Warning, TEXT("NNG receiver unsupported mode %s"), *O3DNNG::ModeToString(Options.Mode));
+        O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver unsupported mode %ls", *O3DNNG::ModeToString(Options.Mode));
         delete NewSocket;
         return false;
     }
@@ -401,7 +402,7 @@ bool FO3DNngReceiver::OpenSocket(int32* OutNngError)
         const int SetMaxSizeRet = nng_socket_set_size(NewSocket->Socket, NNG_OPT_RECVMAXSZ, static_cast<size_t>(O3DNngReceiverPrivate::MaxPayloadBytes));
         if (SetMaxSizeRet != 0)
         {
-            UE_LOG(LogO3DNngReceiver, Warning, TEXT("NNG receiver could not set the maximum message size to %llu bytes (%d %s)"),
+            O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver could not set the maximum message size to %llu bytes (%d %ls)",
                 static_cast<unsigned long long>(O3DNngReceiverPrivate::MaxPayloadBytes), SetMaxSizeRet, UTF8_TO_TCHAR(nng_strerror(SetMaxSizeRet)));
         }
 
@@ -411,12 +412,12 @@ bool FO3DNngReceiver::OpenSocket(int32* OutNngError)
         const int AddNotify = nng_pipe_notify(NewSocket->Socket, NNG_PIPE_EV_ADD_POST, O3DNngReceiverPrivate::ReceiverPipeCallback, PipeToken);
         if (AddNotify != 0)
         {
-            UE_LOG(LogO3DNngReceiver, Warning, TEXT("NNG receiver pipe notify add failed (%d) %s"), AddNotify, UTF8_TO_TCHAR(nng_strerror(AddNotify)));
+            O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver pipe notify add failed (%d) %ls", AddNotify, UTF8_TO_TCHAR(nng_strerror(AddNotify)));
         }
         const int RemoveNotify = nng_pipe_notify(NewSocket->Socket, NNG_PIPE_EV_REM_POST, O3DNngReceiverPrivate::ReceiverPipeCallback, PipeToken);
         if (RemoveNotify != 0)
         {
-            UE_LOG(LogO3DNngReceiver, Warning, TEXT("NNG receiver pipe notify remove failed (%d) %s"), RemoveNotify, UTF8_TO_TCHAR(nng_strerror(RemoveNotify)));
+            O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver pipe notify remove failed (%d) %ls", RemoveNotify, UTF8_TO_TCHAR(nng_strerror(RemoveNotify)));
         }
 
         const FTCHARToUTF8 AddressUtf8(*Options.TcpAddress);
@@ -433,7 +434,7 @@ bool FO3DNngReceiver::OpenSocket(int32* OutNngError)
 
     if (Ret != 0)
     {
-        UE_LOG(LogO3DNngReceiver, Warning, TEXT("NNG receiver could not %s %s (%d) %s"),
+        O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver could not %ls %ls (%d) %ls",
             Options.bListen ? TEXT("listen on") : TEXT("dial"),
             *O3DRedact::Url(Options.CanonicalUri), Ret, UTF8_TO_TCHAR(nng_strerror(Ret)));
         if (OutNngError)
@@ -468,7 +469,7 @@ void FO3DNngReceiver::HandleReceiveError(int ErrorCode)
     const double Now = FPlatformTime::Seconds();
     if (Now - LastErrorLogTimestamp > 2.0)
     {
-        UE_LOG(LogO3DNngReceiver, Warning, TEXT("NNG receiver recv failed (%d) %s"), ErrorCode, UTF8_TO_TCHAR(nng_strerror(ErrorCode)));
+        O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver recv failed (%d) %ls", ErrorCode, UTF8_TO_TCHAR(nng_strerror(ErrorCode)));
         LastErrorLogTimestamp = Now;
     }
 

@@ -5,6 +5,7 @@
 #include "Shared/MoQAsyncDispatcher.h"
 
 #include "Shared/MoQTypes.h"
+#include "O3DEngineCompat.h"
 
 FMoQAsyncDispatcher& FMoQAsyncDispatcher::Get()
 {
@@ -56,7 +57,7 @@ void FMoQAsyncDispatcher::Shutdown()
     }
     if (Discarded > 0)
     {
-        UE_LOG(LogMoQBridge, Verbose, TEXT("MoQ dispatcher discarded %d task(s) at shutdown"), Discarded);
+        O3D_LOG(LogMoQBridge, Verbose, "MoQ dispatcher discarded %d task(s) at shutdown", Discarded);
     }
 }
 

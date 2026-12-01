@@ -8,6 +8,7 @@
 #include "Misc/Paths.h"
 #include "O3DSharedLogs.h"
 #include "Transport/O3DTransportRegistry.h"
+#include "O3DEngineCompat.h"
 
 FO3DFfiLibraryOps FO3DFfiLibraryOps::MakePlatform()
 {
@@ -54,7 +55,7 @@ bool FO3DFfiLibrary::Load()
 	{
 		StatusMessage = FString::Printf(TEXT("%s: plugin '%s' not found, cannot locate %s"),
 			*Desc.DisplayName, *Desc.OwningPluginName, *Desc.RelativePath);
-		UE_LOG(LogO3DShared, Error, TEXT("%s"), *StatusMessage);
+		O3D_LOG(LogO3DShared, Error, "%ls", *StatusMessage);
 		return false;
 	}
 
@@ -62,7 +63,7 @@ bool FO3DFfiLibrary::Load()
 	if (!Ops.FileExists || !Ops.FileExists(LibraryPath))
 	{
 		StatusMessage = FString::Printf(TEXT("%s: library not found at %s"), *Desc.DisplayName, *LibraryPath);
-		UE_LOG(LogO3DShared, Error, TEXT("%s"), *StatusMessage);
+		O3D_LOG(LogO3DShared, Error, "%ls", *StatusMessage);
 		return false;
 	}
 
@@ -70,12 +71,12 @@ bool FO3DFfiLibrary::Load()
 	if (Handle == nullptr)
 	{
 		StatusMessage = FString::Printf(TEXT("%s: failed to load %s"), *Desc.DisplayName, *LibraryPath);
-		UE_LOG(LogO3DShared, Error, TEXT("%s"), *StatusMessage);
+		O3D_LOG(LogO3DShared, Error, "%ls", *StatusMessage);
 		return false;
 	}
 
 	StatusMessage = FString::Printf(TEXT("%s: loaded from %s"), *Desc.DisplayName, *LibraryPath);
-	UE_LOG(LogO3DShared, Log, TEXT("%s"), *StatusMessage);
+	O3D_LOG(LogO3DShared, Log, "%ls", *StatusMessage);
 	return true;
 }
 
@@ -114,7 +115,7 @@ EO3DFfiUnloadResult FO3DFfiLibrary::Unload()
 	{
 		StatusMessage = FString::Printf(TEXT("%s: %d transport instance(s) still referenced; library left loaded until process exit"),
 			*Desc.DisplayName, StillReferenced);
-		UE_LOG(LogO3DShared, Warning, TEXT("%s"), *StatusMessage);
+		O3D_LOG(LogO3DShared, Warning, "%ls", *StatusMessage);
 		return EO3DFfiUnloadResult::KeptLoaded;
 	}
 
@@ -124,6 +125,6 @@ EO3DFfiUnloadResult FO3DFfiLibrary::Unload()
 	}
 	Handle = nullptr;
 	StatusMessage = FString::Printf(TEXT("%s: unloaded"), *Desc.DisplayName);
-	UE_LOG(LogO3DShared, Log, TEXT("%s"), *StatusMessage);
+	O3D_LOG(LogO3DShared, Log, "%ls", *StatusMessage);
 	return EO3DFfiUnloadResult::Unloaded;
 }

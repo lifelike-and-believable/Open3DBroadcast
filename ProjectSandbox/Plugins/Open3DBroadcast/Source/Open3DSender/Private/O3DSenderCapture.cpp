@@ -8,6 +8,7 @@
 #include "Misc/DateTime.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
+#include "O3DEngineCompat.h"
 
 THIRD_PARTY_INCLUDES_START
 #include "o3ds/capture.h"
@@ -63,14 +64,14 @@ bool FO3DSenderCapture::Start(const FString& InPath)
 	Header.source_desc = "Open3DBroadcast sender capture";
 	if (!*Stream || !O3DS::WriteCaptureHeader(*Stream, Header))
 	{
-		UE_LOG(LogO3DSenderComponent, Error, TEXT("Sender capture: cannot write '%s'."), *Path);
+		O3D_LOG(LogO3DSenderComponent, Error, "Sender capture: cannot write '%ls'.", *Path);
 		return false;
 	}
 	State.Stream = MoveTemp(Stream);
 	State.Path = Path;
 	State.Records = 0;
 	GActive.store(true);
-	UE_LOG(LogO3DSenderComponent, Log, TEXT("Sender capture started: %s"), *Path);
+	O3D_LOG(LogO3DSenderComponent, Log, "Sender capture started: %ls", *Path);
 	return true;
 }
 
@@ -86,7 +87,7 @@ int64 FO3DSenderCapture::Stop()
 	GActive.store(false);
 	State.Stream->flush();
 	State.Stream.reset();
-	UE_LOG(LogO3DSenderComponent, Log, TEXT("Sender capture stopped: %lld payloads in %s"), State.Records, *State.Path);
+	O3D_LOG(LogO3DSenderComponent, Log, "Sender capture stopped: %lld payloads in %ls", State.Records, *State.Path);
 	return State.Records;
 }
 
