@@ -399,7 +399,10 @@ Recorded while the ADR is still Proposed; they narrow it, they do not accept it.
   hook through Media Foundation or Electra. The MoQ path and WebRTC Path B share the encoder seam (`FO3DVideoEncoder`)
   with a Media Foundation H.264 backend. AVCodecs' WMF module is AAC-only, so that backend is ours to write
   (**needs-verification** that the MFT exposes low-latency CBR and keyframe on demand). H.264 stays behind W1, the
-  counsel question. On WebRTC it arrives with Path B, which is in 1.1 unless the maintainer moves it.
+  counsel question. On WebRTC it arrives with Path B.
+- **Path B moves into 1.0** (the maintainer, 2026-12-01, choosing "Bring the host encoder into 1.0"). This replaces
+  the earlier "software codecs only in 1.0" call and answers W4: vendor and patch webrtc-sys on the current pin. Path B
+  in 1.0 includes a host decoder hook, because receiving H.264 needs one.
 - **Shared video seams.** The video-over-MoQ work (ADR 0016) owns and lands the shared seams first: the `Open3DVideo`
   module, the sinks, a CPU BGRA readback off the game thread, and a receiver sink that takes I420 planes as well as a
   texture. WR-5 and WR-6 build the WebRTC sink and receiver on top of them.
