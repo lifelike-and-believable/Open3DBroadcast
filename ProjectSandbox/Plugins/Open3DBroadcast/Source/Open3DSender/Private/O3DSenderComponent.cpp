@@ -32,6 +32,7 @@
 #include "UObject/WeakObjectPtrTemplates.h"
 #include "O3DAudioFrameCodec.h"
 #include "O3DAudioInputDevices.h"
+#include "O3DEngineCompat.h"
 
 THIRD_PARTY_INCLUDES_START
 #include "o3ds/sender_sync.h"
@@ -142,7 +143,7 @@ void UO3DSenderComponent::BeginPlay()
 
 	ResolveTargetMesh();
 
-	UE_LOG(LogO3DSenderComponent, Log, TEXT("Sender component BeginPlay on %s"), *GetNameSafe(GetOwner()));
+	O3D_LOG(LogO3DSenderComponent, Log, "Sender component BeginPlay on %ls", *GetNameSafe(GetOwner()));
 
 	if (bAutoStartCapture)
 	{
@@ -169,7 +170,7 @@ void UO3DSenderComponent::ResolveTargetMesh()
 			TargetMesh = Picked;
 			return;
 		}
-		UE_LOG(LogO3DSenderComponent, Warning, TEXT("Sender on %s: Target Mesh does not name a skeletal mesh component of the actor; using the automatic choice."), *Owner->GetName());
+		O3D_LOG(LogO3DSenderComponent, Warning, "Sender on %ls: Target Mesh does not name a skeletal mesh component of the actor; using the automatic choice.", *Owner->GetName());
 	}
 
 	if (TargetMesh.IsValid())
@@ -197,7 +198,7 @@ void UO3DSenderComponent::ResolveTargetMesh()
 	TargetMesh = Chosen;
 	if (Chosen && Meshes.Num() > 1)
 	{
-		UE_LOG(LogO3DSenderComponent, Log, TEXT("Sender on %s captures %s, one of %d skeletal meshes (the first that drives its own pose). Set Target Mesh to choose another."),
+		O3D_LOG(LogO3DSenderComponent, Log, "Sender on %ls captures %ls, one of %d skeletal meshes (the first that drives its own pose). Set Target Mesh to choose another.",
 			*Owner->GetName(), *Chosen->GetName(), Meshes.Num());
 	}
 }
@@ -270,7 +271,7 @@ void UO3DSenderComponent::StartCapture()
 	{
 		if (!World->IsGameWorld())
 		{
-			UE_LOG(LogO3DSenderComponent, Verbose, TEXT("Skip StartCapture outside of game world (editor change)"));
+			O3D_LOG(LogO3DSenderComponent, Verbose, "Skip StartCapture outside of game world (editor change)");
 			return;
 		}
 	}
@@ -285,7 +286,7 @@ void UO3DSenderComponent::StartCapture()
 	if (!TargetMesh.IsValid() && !bEnableAudio && !bAllowControlOnly)
 	{
 		LastStartCaptureError = TEXT("No valid TargetMesh, audio is disabled and control-only is off.");
-		UE_LOG(LogO3DSenderComponent, Warning, TEXT("Sender capture not started on %s: %s"), *GetNameSafe(GetOwner()), *LastStartCaptureError);
+		O3D_LOG(LogO3DSenderComponent, Warning, "Sender capture not started on %ls: %ls", *GetNameSafe(GetOwner()), *LastStartCaptureError);
 		NotifyOnScreen(FString::Printf(TEXT("O3D Sender: not started (%s)"), *LastStartCaptureError), FColor::Red, 4.0f);
 		DrainConnectionState({ LastStartCaptureError });
 		return;
@@ -324,7 +325,7 @@ void UO3DSenderComponent::StartCapture()
 	// UX-3: without a transport nothing leaves this component unless C++ code takes the frames.
 	if (!bAutoCreateTransport && !OnSerializedFrame.IsBound() && !OnPoseFrameReady.IsBound())
 	{
-		UE_LOG(LogO3DSenderComponent, Warning, TEXT("Sender on %s captures, but Auto Create Transport is off and nothing consumes the frames: no transport is started, so nothing is sent. Turn on Auto Create Transport in the Transport section."),
+		O3D_LOG(LogO3DSenderComponent, Warning, "Sender on %ls captures, but Auto Create Transport is off and nothing consumes the frames: no transport is started, so nothing is sent. Turn on Auto Create Transport in the Transport section.",
 			*GetNameSafe(GetOwner()));
 	}
 
@@ -344,12 +345,12 @@ void UO3DSenderComponent::StartCapture()
 
 		if (bHasValidMesh)
 		{
-			UE_LOG(LogO3DSenderComponent, Log, TEXT("Sender capture started on %s"), *GetNameSafe(TargetMesh.Get()));
+			O3D_LOG(LogO3DSenderComponent, Log, "Sender capture started on %ls", *GetNameSafe(TargetMesh.Get()));
 			NotifyOnScreen(FString::Printf(TEXT("O3D Sender: Started on %s"), *GetNameSafe(TargetMesh.Get())), FColor::Green, 2.0f);
 		}
 		else
 		{
-			UE_LOG(LogO3DSenderComponent, Log, TEXT("Sender audio capture started without a skeletal mesh."));
+			O3D_LOG(LogO3DSenderComponent, Log, "Sender audio capture started without a skeletal mesh.");
 			NotifyOnScreen(TEXT("O3D Sender: Audio capture active"), FColor::Green, 2.0f);
 		}
 
@@ -367,7 +368,7 @@ void UO3DSenderComponent::StartCapture()
 		// serializer is left running while bIsCapturing is false, which
 		// StopCapture() would not clean up.
 		LastStartCaptureError = TEXT("No valid skeletal mesh.");
-		UE_LOG(LogO3DSenderComponent, Warning, TEXT("Sender capture failed to start on %s: %s"), *GetNameSafe(GetOwner()), *LastStartCaptureError);
+		O3D_LOG(LogO3DSenderComponent, Warning, "Sender capture failed to start on %ls: %ls", *GetNameSafe(GetOwner()), *LastStartCaptureError);
 		NotifyOnScreen(FString::Printf(TEXT("O3D Sender: not started (%s)"), *LastStartCaptureError), FColor::Red, 4.0f);
 		if (Pipeline.IsValid())
 		{
@@ -419,7 +420,7 @@ void UO3DSenderComponent::StopCapture()
 	// Detaches the transport from the pipeline before stopping it (FO3DSenderTransportController::Stop).
 	TeardownTransport();
 
-	UE_LOG(LogO3DSenderComponent, Log, TEXT("Sender capture stopped on %s"), *GetNameSafe(TargetMesh.Get()));
+	O3D_LOG(LogO3DSenderComponent, Log, "Sender capture stopped on %ls", *GetNameSafe(TargetMesh.Get()));
 	NotifyOnScreen(FString::Printf(TEXT("O3D Sender: Stopped on %s"), *GetNameSafe(TargetMesh.Get())), FColor::Yellow, 2.0f);
 
 	// Stopped means Idle, also after a transport that never started (Failed until now). Last: a
@@ -522,7 +523,7 @@ void UO3DSenderComponent::InitializeTransport()
 	// returns; binding it here as well opened the capture device twice per start (SND-18).
 
 	StartControl();
-	UE_LOG(LogO3DSenderComponent, Log, TEXT("Auto transport '%s' initialized."), *TransportController->GetConfig().Transport.ToString());
+	O3D_LOG(LogO3DSenderComponent, Log, "Auto transport '%ls' initialized.", *TransportController->GetConfig().Transport.ToString());
 }
 
 EO3DSenderEncodingMode UO3DSenderComponent::ResolveEncodingMode(bool bResidual, bool bQuantization, EO3DDeliveryGuarantee Delivery)
@@ -589,7 +590,7 @@ void UO3DSenderComponent::WarnResidualFallback(EO3DDeliveryGuarantee Delivery)
 		return;
 	}
 	ResidualFallbackWarnedFor = Key;
-	UE_LOG(LogO3DSenderComponent, Warning, TEXT("%s: %s"), *GetPathName(), *GetResidualFallbackWarning(Transport, Delivery).ToString());
+	O3D_LOG(LogO3DSenderComponent, Warning, "%ls: %ls", *GetPathName(), *GetResidualFallbackWarning(Transport, Delivery).ToString());
 }
 
 FO3DTransportConfig UO3DSenderComponent::BuildTransportConfig() const
@@ -835,9 +836,9 @@ int32 UO3DSenderComponent::MigrateLegacySecretOptions()
 	{
 		// Names the asset and the keys, never a value. Not saved automatically (ADR 0004 item 4).
 		const UPackage* Package = GetPackage();
-		UE_LOG(LogO3DSenderComponent, Warning,
-			TEXT("Moved credential option(s) [%s] of '%s' out of the saved data into this session's secret store. ")
-			TEXT("Resave '%s' so the credential is removed from the asset on disk; it is not saved automatically."),
+		O3D_LOG(LogO3DSenderComponent, Warning,
+			"Moved credential option(s) [%ls] of '%ls' out of the saved data into this session's secret store. "
+			"Resave '%ls' so the credential is removed from the asset on disk; it is not saved automatically.",
 			*FString::Join(Moved, TEXT(", ")), *GetPathName(), Package ? *Package->GetName() : TEXT("<unknown>"));
 	}
 	return Moved.Num();
@@ -898,7 +899,7 @@ void UO3DSenderComponent::BindToTarget()
 	if (!TargetMesh.IsValid())
 	{
 		SetTickPrerequisiteMesh(nullptr);
-		UE_LOG(LogO3DSenderComponent, Warning, TEXT("No TargetMesh set for sender component on %s"), *GetNameSafe(GetOwner()));
+		O3D_LOG(LogO3DSenderComponent, Warning, "No TargetMesh set for sender component on %ls", *GetNameSafe(GetOwner()));
 		return;
 	}
 
@@ -1206,7 +1207,7 @@ void UO3DSenderComponent::HandleBoneTransformsFinalized()
 		// Every pooled frame is out. The pool holds the queue depth plus two (ADR 0008 item 4) and
 		// the queue drops its oldest frame first, so this is not expected; the sample is skipped
 		// rather than allocating past the pool's bound.
-		UE_LOG(LogO3DSenderComponent, Verbose, TEXT("No free pose frame; sample skipped on %s"), *GetNameSafe(GetOwner()));
+		O3D_LOG(LogO3DSenderComponent, Verbose, "No free pose frame; sample skipped on %ls", *GetNameSafe(GetOwner()));
 		return;
 	}
 
@@ -1360,7 +1361,7 @@ bool UO3DSenderComponent::FireControlEvent(const FString& EventName, const FO3DC
 	FString Error;
 	if (!EnsureControlPublisher().FireEvent(EventName, TargetSubject, Payload, &Error))
 	{
-		UE_LOG(LogO3DSenderComponent, Warning, TEXT("FireControlEvent('%s') on %s was not sent: %s"), *EventName, *GetNameSafe(GetOwner()), *Error);
+		O3D_LOG(LogO3DSenderComponent, Warning, "FireControlEvent('%ls') on %ls was not sent: %ls", *EventName, *GetNameSafe(GetOwner()), *Error);
 		return false;
 	}
 	return true;
@@ -1371,7 +1372,7 @@ bool UO3DSenderComponent::SetControlValue(const FString& Key, const FO3DControlV
 	FString Error;
 	if (!EnsureControlPublisher().SetValue(Key, TargetSubject, Value, &Error))
 	{
-		UE_LOG(LogO3DSenderComponent, Warning, TEXT("SetControlValue('%s') on %s was refused: %s"), *Key, *GetNameSafe(GetOwner()), *Error);
+		O3D_LOG(LogO3DSenderComponent, Warning, "SetControlValue('%ls') on %ls was refused: %ls", *Key, *GetNameSafe(GetOwner()), *Error);
 		return false;
 	}
 	return true;

@@ -11,6 +11,7 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/ScopeLock.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
+#include "O3DEngineCompat.h"
 
 THIRD_PARTY_INCLUDES_START
 #include "o3ds/model.h"
@@ -161,7 +162,7 @@ void FO3DSenderSerializer::RemoveSubjectCache(const FString& Subject)
 	FScopeLock StateGuard(&StateLock);
 	if (SubjectState.Remove(Subject) > 0)
 	{
-		UE_LOG(LogO3DSenderSerializer, Verbose, TEXT("Removed serializer cache for subject '%s'"), *Subject);
+		O3D_LOG(LogO3DSenderSerializer, Verbose, "Removed serializer cache for subject '%ls'", *Subject);
 	}
 
 	// Drop the persistent residual/quantized Subject too, so if this name
@@ -219,7 +220,7 @@ void FO3DSenderSerializer::DropFrame(const FString& Subject, FSubjectCache& Cach
 	const double Now = FPlatformTime::Seconds();
 	if (Now - Cache.LastDropWarningTime >= DropWarningIntervalSeconds)
 	{
-		UE_LOG(LogO3DSenderSerializer, Warning, TEXT("Dropping frame for subject '%s': %s (%llu frame(s) dropped since the last warning)."),
+		O3D_LOG(LogO3DSenderSerializer, Warning, "Dropping frame for subject '%ls': %ls (%llu frame(s) dropped since the last warning).",
 			*Subject,
 			*Reason,
 			(unsigned long long)Cache.DroppedSinceLastWarning);
@@ -495,7 +496,7 @@ void FO3DSenderSerializer::SerializeFrameLegacy(const FString& Subject, const FO
 
 	if (CVarO3DSenderDebugSerialize.GetValueOnAnyThread() != 0)
 	{
-		UE_LOG(LogO3DSenderSerializer, Verbose, TEXT("Serialized Subject=%s Bones=%d Curves=%d Bytes=%d"),
+		O3D_LOG(LogO3DSenderSerializer, Verbose, "Serialized Subject=%ls Bones=%d Curves=%d Bytes=%d",
 			*Subject,
 			Frame.BoneLocalTransforms.Num(),
 			Frame.CurveValues.Num(),
@@ -625,7 +626,7 @@ bool FO3DSenderSerializer::SerializeFramePersistent(const FString& Subject, cons
 
 	if (CVarO3DSenderDebugSerialize.GetValueOnAnyThread() != 0)
 	{
-		UE_LOG(LogO3DSenderSerializer, Verbose, TEXT("Serialized%s Subject=%s Bones=%d Curves=%d Bytes=%d FullSync=%s Reasons=0x%x"),
+		O3D_LOG(LogO3DSenderSerializer, Verbose, "Serialized%ls Subject=%ls Bones=%d Curves=%d Bytes=%d FullSync=%ls Reasons=0x%x",
 			bResidual ? TEXT("Residual") : TEXT("Quantized"),
 			*Subject,
 			Frame.BoneLocalTransforms.Num(),
@@ -656,7 +657,7 @@ void FO3DSenderSerializer::BroadcastSerializedBuffer(const FString& Subject, con
 
 	if (CVarO3DSenderDebugStats.GetValueOnAnyThread() != 0)
 	{
-		UE_LOG(LogO3DSenderSerializer, Verbose, TEXT("Stats Subject=%s Frames=%llu Bytes=%llu Dropped=%llu"),
+		O3D_LOG(LogO3DSenderSerializer, Verbose, "Stats Subject=%ls Frames=%llu Bytes=%llu Dropped=%llu",
 			*Subject,
 			(unsigned long long)Cache.FramesSerialized,
 			(unsigned long long)Cache.BytesSerialized,
@@ -674,24 +675,24 @@ void FO3DSenderSerializer::DumpStatsInstance() const
 	{
 		const FString& Subject = Pair.Key;
 		const FSubjectCache& Cache = Pair.Value;
-		UE_LOG(LogO3DSenderSerializer, Display, TEXT("Subject=%s Frames=%llu Bytes=%llu Dropped=%llu LastError=%s"),
+		O3D_LOG(LogO3DSenderSerializer, Display, "Subject=%ls Frames=%llu Bytes=%llu Dropped=%llu LastError=%ls",
 			*Subject,
 			(unsigned long long)Cache.FramesSerialized,
 			(unsigned long long)Cache.BytesSerialized,
 			(unsigned long long)Cache.DroppedFrames,
 			Cache.LastError.IsEmpty() ? TEXT("<none>") : *Cache.LastError);
 	}
-	UE_LOG(LogO3DSenderSerializer, Display, TEXT("Serializer(%s) subjects=%d"), StatsLabel.IsEmpty() ? TEXT("<unnamed>") : *StatsLabel, SubjectState.Num());
+	O3D_LOG(LogO3DSenderSerializer, Display, "Serializer(%ls) subjects=%d", StatsLabel.IsEmpty() ? TEXT("<unnamed>") : *StatsLabel, SubjectState.Num());
 }
 
 /** Console command handler that walks all live serializer instances and logs aggregate stats. */
 void FO3DSenderSerializer::DumpAllStats()
 {
-	UE_LOG(LogO3DSenderSerializer, Display, TEXT("---- O3DS Sender Serializer Stats ----"));
+	O3D_LOG(LogO3DSenderSerializer, Display, "---- O3DS Sender Serializer Stats ----");
 	FScopeLock InstancesScopeLock(&GetSerializerInstancesLock());
 	if (GInstances.Num() == 0)
 	{
-		UE_LOG(LogO3DSenderSerializer, Display, TEXT("(no active serializer instances)"));
+		O3D_LOG(LogO3DSenderSerializer, Display, "(no active serializer instances)");
 		return;
 	}
 

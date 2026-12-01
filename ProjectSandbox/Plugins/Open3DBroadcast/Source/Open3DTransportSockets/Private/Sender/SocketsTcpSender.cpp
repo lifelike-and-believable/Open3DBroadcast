@@ -14,6 +14,7 @@
 #include "IPAddress.h"
 #include "HAL/PlatformTime.h"
 #include "Logging/LogMacros.h"
+#include "O3DEngineCompat.h"
 
 THIRD_PARTY_INCLUDES_START
 #include "o3ds/model.h"
@@ -93,13 +94,13 @@ FO3DTransportResult FO3DSocketsTcpSender::Initialize(const FO3DTransportConfig& 
 
 	if (!O3DSockets::ParseEndpoint(Config, TEXT("tcp"), BindEndpoint))
 	{
-		UE_LOG(LogSocketsTcpSender, Warning, TEXT("TCP sender requires tcp://host:port URI or explicit host/port options."));
+		O3D_LOG(LogSocketsTcpSender, Warning, "TCP sender requires tcp://host:port URI or explicit host/port options.");
 		BindEndpoint = FO3DHostPort();
 		return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, TEXT("TCP sender requires a tcp://host:port URI or explicit host/port options."));
 	}
 	if (!O3DSocketsTcpSenderPrivate::IsBindableLiteral(BindEndpoint))
 	{
-		UE_LOG(LogSocketsTcpSender, Warning, TEXT("TCP sender bind address '%s' is not an IP address."), *BindEndpoint.Host);
+		O3D_LOG(LogSocketsTcpSender, Warning, "TCP sender bind address '%ls' is not an IP address.", *BindEndpoint.Host);
 		const FString Message = FString::Printf(TEXT("TCP sender bind address '%s' must be an IP address, 0.0.0.0 or *."), *BindEndpoint.Host);
 		BindEndpoint = FO3DHostPort();
 		return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, Message);
@@ -114,7 +115,7 @@ FO3DTransportResult FO3DSocketsTcpSender::Initialize(const FO3DTransportConfig& 
 	SocketSubsystem = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
 	if (!SocketSubsystem)
 	{
-		UE_LOG(LogSocketsTcpSender, Warning, TEXT("TCP sender could not access socket subsystem."));
+		O3D_LOG(LogSocketsTcpSender, Warning, "TCP sender could not access socket subsystem.");
 		return FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("TCP sender could not access the socket subsystem."));
 	}
 
@@ -149,7 +150,7 @@ FO3DTransportResult FO3DSocketsTcpSender::Start()
 	}
 	if (!SocketSubsystem || BindEndpoint.Port <= 0)
 	{
-		UE_LOG(LogSocketsTcpSender, Warning, TEXT("TCP sender cannot start: not initialized."));
+		O3D_LOG(LogSocketsTcpSender, Warning, "TCP sender cannot start: not initialized.");
 		return FO3DTransportResult::Error(EO3DTransportError::NotRunning, TEXT("TCP sender Start() before a successful Initialize()."));
 	}
 
@@ -171,7 +172,7 @@ FO3DTransportResult FO3DSocketsTcpSender::Start()
 	LastSendTime = LastProgressTime = LastPeerCheckTime = FPlatformTime::Seconds();
 	if (!Worker.Start(TEXT("O3D_TCP_Sender_Worker"), [this]() { return RunWorkerIteration(); }, Queue))
 	{
-		UE_LOG(LogSocketsTcpSender, Warning, TEXT("TCP sender could not start its worker thread."));
+		O3D_LOG(LogSocketsTcpSender, Warning, "TCP sender could not start its worker thread.");
 		DestroySocket();
 		const FO3DTransportResult Result = FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("TCP sender could not start its worker thread."));
 		ConnectionState.End(EO3DConnectionState::Failed, Result);
@@ -318,14 +319,14 @@ FO3DTransportResult FO3DSocketsTcpSender::CreateListenSocket()
 	FString ResolveError;
 	if (!O3DTransportOptions::ResolveHostPort(BindEndpoint, BindAddr, &ResolveError) || !BindAddr.IsValid())
 	{
-		UE_LOG(LogSocketsTcpSender, Warning, TEXT("Invalid bind address %s: %s"), *BindEndpoint.ToString(), *ResolveError);
+		O3D_LOG(LogSocketsTcpSender, Warning, "Invalid bind address %ls: %ls", *BindEndpoint.ToString(), *ResolveError);
 		return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, FString::Printf(TEXT("Invalid bind address %s."), *BindEndpoint.ToString()));
 	}
 
 	ListenSocket = SocketSubsystem->CreateSocket(NAME_Stream, TEXT("O3DS_TCP_LISTEN"), BindAddr->GetProtocolType());
 	if (!ListenSocket)
 	{
-		UE_LOG(LogSocketsTcpSender, Warning, TEXT("Failed to create listen socket."));
+		O3D_LOG(LogSocketsTcpSender, Warning, "Failed to create listen socket.");
 		return FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("Failed to create the TCP listen socket."));
 	}
 
@@ -336,7 +337,7 @@ FO3DTransportResult FO3DSocketsTcpSender::CreateListenSocket()
 	if (!ListenSocket->Bind(*BindAddr))
 	{
 		const ESocketErrors Error = SocketSubsystem->GetLastErrorCode();
-		UE_LOG(LogSocketsTcpSender, Warning, TEXT("Bind failed on %s"), *BindAddr->ToString(true));
+		O3D_LOG(LogSocketsTcpSender, Warning, "Bind failed on %ls", *BindAddr->ToString(true));
 		const FString Message = FString::Printf(TEXT("Bind failed on %s (socket error %d)."), *BindAddr->ToString(true), static_cast<int32>(Error));
 		DestroySocket();
 		return FO3DTransportResult::Error(Error == SE_EADDRINUSE ? EO3DTransportError::AddressInUse : EO3DTransportError::ConnectFailed, Message);
@@ -344,16 +345,16 @@ FO3DTransportResult FO3DSocketsTcpSender::CreateListenSocket()
 
 	if (!ListenSocket->Listen(8))
 	{
-		UE_LOG(LogSocketsTcpSender, Warning, TEXT("Listen failed on %s"), *BindAddr->ToString(true));
+		O3D_LOG(LogSocketsTcpSender, Warning, "Listen failed on %ls", *BindAddr->ToString(true));
 		const FString Message = FString::Printf(TEXT("Listen failed on %s."), *BindAddr->ToString(true));
 		DestroySocket();
 		return FO3DTransportResult::Error(EO3DTransportError::ConnectFailed, Message);
 	}
 
-	UE_LOG(LogSocketsTcpSender, Log, TEXT("TCP sender listening on %s"), *BindAddr->ToString(true));
+	O3D_LOG(LogSocketsTcpSender, Log, "TCP sender listening on %ls", *BindAddr->ToString(true));
 	if (!O3DTransportOptions::IsLoopbackHost(BindEndpoint.Host))
 	{
-		UE_LOG(LogSocketsTcpSender, Warning, TEXT("TCP sender listens on %s, reachable from other machines. The stream has no authentication or encryption; set 127.0.0.1 to accept only this machine (USER_GUIDE, Network Exposure)."), *BindAddr->ToString(true));
+		O3D_LOG(LogSocketsTcpSender, Warning, "TCP sender listens on %ls, reachable from other machines. The stream has no authentication or encryption; set 127.0.0.1 to accept only this machine (USER_GUIDE, Network Exposure).", *BindAddr->ToString(true));
 	}
 	return FO3DTransportResult::Ok();
 }
@@ -403,7 +404,7 @@ bool FO3DSocketsTcpSender::TryAcceptClient()
 	Accepted->SetNoDelay(true);
 
 	ClientSocket = Accepted;
-	UE_LOG(LogSocketsTcpSender, Log, TEXT("TCP sender accepted client %s (sendBuf=%d, TCP_NODELAY=true)"), *PeerAddr->ToString(true), AppliedSize);
+	O3D_LOG(LogSocketsTcpSender, Log, "TCP sender accepted client %ls (sendBuf=%d, TCP_NODELAY=true)", *PeerAddr->ToString(true), AppliedSize);
 	ConnectionState.Set(EO3DConnectionState::Connected); // on the worker thread (ADR 0007 item 3)
 	PublishState->SetPeerReady(true); // Fast check in SendSerialized and the audio sinks
 
@@ -448,7 +449,7 @@ void FO3DSocketsTcpSender::NotifyFramesDropped()
 
 void FO3DSocketsTcpSender::DropClient(const TCHAR* Reason)
 {
-	UE_LOG(LogSocketsTcpSender, Log, TEXT("TCP sender dropping client: %s"), Reason);
+	O3D_LOG(LogSocketsTcpSender, Log, "TCP sender dropping client: %ls", Reason);
 	PublishState->SetPeerReady(false);
 	if (ClientSocket && SocketSubsystem)
 	{

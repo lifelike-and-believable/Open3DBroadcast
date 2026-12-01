@@ -2,6 +2,7 @@
 
 #include "Modules/ModuleManager.h"
 #include "Logging/LogMacros.h"
+#include "O3DEngineCompat.h"
 
 #if O3D_WITH_TRANSPORT_WEBRTC
 #include "O3DFfiLibrary.h"
@@ -171,7 +172,7 @@ public:
 		FString VersionError;
 		if (!O3DWebRTCAddOn::CheckHostApiVersion(O3DTransport::GetHostApiVersion(), VersionError))
 		{
-			UE_LOG(LogO3DWebRTCSender, Error, TEXT("WebRTC transport not registered: %s"), *VersionError);
+			O3D_LOG(LogO3DWebRTCSender, Error, "WebRTC transport not registered: %ls", *VersionError);
 			return;
 		}
 
@@ -182,7 +183,7 @@ public:
 		TSharedRef<FO3DFfiLibrary, ESPMode::ThreadSafe> NewLibrary = MakeShared<FO3DFfiLibrary, ESPMode::ThreadSafe>(O3DWebRTCAddOn::MakeLiveKitLibraryDesc());
 		if (!NewLibrary->Load())
 		{
-			UE_LOG(LogO3DWebRTCSender, Error, TEXT("WebRTC transport not registered: %s"), *NewLibrary->GetStatusMessage());
+			O3D_LOG(LogO3DWebRTCSender, Error, "WebRTC transport not registered: %ls", *NewLibrary->GetStatusMessage());
 			return;
 		}
 		Library = NewLibrary;
@@ -232,11 +233,11 @@ public:
 		{
 			// The registry logged why (for example the name is already taken). The library stays
 			// loaded so ShutdownModule unloads it as usual.
-			UE_LOG(LogO3DWebRTCSender, Error, TEXT("WebRTC transport not registered; see the previous message."));
+			O3D_LOG(LogO3DWebRTCSender, Error, "WebRTC transport not registered; see the previous message.");
 			return;
 		}
 
-		UE_LOG(LogO3DWebRTCSender, Log, TEXT("Open3D WebRTC transport module started (LiveKit FFI backend)"));
+		O3D_LOG(LogO3DWebRTCSender, Log, "Open3D WebRTC transport module started (LiveKit FFI backend)");
 	}
 
 	virtual void ShutdownModule() override
@@ -259,7 +260,7 @@ public:
 		Library->Unload();
 		Library.Reset();
 
-		UE_LOG(LogO3DWebRTCSender, Log, TEXT("Open3D WebRTC transport module shut down"));
+		O3D_LOG(LogO3DWebRTCSender, Log, "Open3D WebRTC transport module shut down");
 	}
 
 private:
@@ -287,7 +288,7 @@ class FOpen3DTransportWebRTCModule : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
-		UE_LOG(LogOpen3DTransportWebRTCModule, Display, TEXT("Open3D WebRTC transport is not available in this build (O3D_WITH_TRANSPORT_WEBRTC=0)."));
+		O3D_LOG(LogOpen3DTransportWebRTCModule, Display, "Open3D WebRTC transport is not available in this build (O3D_WITH_TRANSPORT_WEBRTC=0).");
 	}
 
 	virtual void ShutdownModule() override {}

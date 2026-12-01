@@ -386,7 +386,7 @@ This will cause a crash if the component has been destroyed or garbage collected
 if (IsValid(ActorComponent)) {
     ActorComponent->DoSomething();
 } else {
-    UE_LOG(LogOpen3D, Warning, TEXT("ActorComponent is invalid"));
+    O3D_LOG(LogOpen3D, Warning, "ActorComponent is invalid");
     return;
 }
 ```

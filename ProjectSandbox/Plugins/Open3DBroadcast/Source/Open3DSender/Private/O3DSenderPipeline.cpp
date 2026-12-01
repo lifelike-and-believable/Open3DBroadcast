@@ -15,6 +15,7 @@
 #include "Misc/ScopeLock.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Tasks/Task.h"
+#include "O3DEngineCompat.h"
 
 namespace
 {
@@ -411,7 +412,7 @@ void FO3DSenderPipeline::SendLocked(const FO3DSPoseFrame& Frame, TArray<uint8>&&
 		int64 Suppressed = 0;
 		if (TooLargeLog.ShouldLog(Suppressed))
 		{
-			UE_LOG(LogO3DSenderComponent, Warning, TEXT("Subject '%s': the %d-byte frame is larger than the transport accepts and was not sent (%lld more since the last warning). Reduce the skeleton or raise the transport's queue capacity."),
+			O3D_LOG(LogO3DSenderComponent, Warning, "Subject '%ls': the %d-byte frame is larger than the transport accepts and was not sent (%lld more since the last warning). Reduce the skeleton or raise the transport's queue capacity.",
 				*Frame.Subject, PayloadBytes, Suppressed);
 		}
 		return;
@@ -419,7 +420,7 @@ void FO3DSenderPipeline::SendLocked(const FO3DSPoseFrame& Frame, TArray<uint8>&&
 	RequestFullSyncAfterUndelivered(Frame, bFullSync);
 	// Not retried: the next frame supersedes this one. DroppedBackpressure is counted in the
 	// transport's DroppedFrames; NotConnected is expected while a peer or session is missing.
-	UE_LOG(LogO3DSenderComponent, Verbose, TEXT("Transport did not take subject '%s' (%s)."), *Frame.Subject, LexToString(Result));
+	O3D_LOG(LogO3DSenderComponent, Verbose, "Transport did not take subject '%ls' (%ls).", *Frame.Subject, LexToString(Result));
 }
 
 void FO3DSenderPipeline::RequestFullSyncAfterUndelivered(const FO3DSPoseFrame& Frame, bool bFullSync)
@@ -561,11 +562,11 @@ int32 FO3DSenderPipeline::GetNumActiveDrainTasks()
 
 void FO3DSenderPipeline::DumpAllStats()
 {
-	UE_LOG(LogO3DSender, Display, TEXT("---- O3D Sender Pipeline Stats ----"));
+	O3D_LOG(LogO3DSender, Display, "---- O3D Sender Pipeline Stats ----");
 	FScopeLock InstancesGuard(&GetSenderPipelineInstancesLock());
 	if (GetSenderPipelineInstances().Num() == 0)
 	{
-		UE_LOG(LogO3DSender, Display, TEXT("(no sender pipelines)"));
+		O3D_LOG(LogO3DSender, Display, "(no sender pipelines)");
 		return;
 	}
 	for (const FO3DSenderPipeline* Instance : GetSenderPipelineInstances())
@@ -580,8 +581,8 @@ void FO3DSenderPipeline::DumpAllStats()
 			FScopeLock QueueGuard(&Instance->QueueLock);
 			Label = Instance->StatsLabel;
 		}
-		UE_LOG(LogO3DSender, Display,
-			TEXT("Pipeline(%s) async=%d depth=%d submitted=%llu dropped=%llu discardedOnStop=%llu processed=%llu sent=%llu accepted=%llu refused=%llu noTransport=%llu lastSeq=%llu queued=%d maxQueued=%d workerMs(last=%.3f max=%.3f) captureToSendMs(last=%.3f max=%.3f)"),
+		O3D_LOG(LogO3DSender, Display,
+			"Pipeline(%ls) async=%d depth=%d submitted=%llu dropped=%llu discardedOnStop=%llu processed=%llu sent=%llu accepted=%llu refused=%llu noTransport=%llu lastSeq=%llu queued=%d maxQueued=%d workerMs(last=%.3f max=%.3f) captureToSendMs(last=%.3f max=%.3f)",
 			Label.IsEmpty() ? TEXT("<unnamed>") : *Label,
 			Stats.bAsync ? 1 : 0,
 			Instance->GetDepth(),

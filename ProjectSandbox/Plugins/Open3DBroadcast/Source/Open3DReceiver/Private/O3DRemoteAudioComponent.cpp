@@ -19,6 +19,7 @@
 #include "Sound/SoundSubmix.h"
 #include "Sound/SoundSubmixSend.h"
 #include "Sound/SoundWaveProcedural.h"
+#include "O3DEngineCompat.h"
 
 static TAutoConsoleVariable<int32> CVarO3DSRemoteAudioDebug(
     TEXT("o3ds.RemoteAudio.Debug"),
@@ -89,15 +90,15 @@ void UO3DRemoteAudioComponent::BeginPlay()
 
     // Per component (RCV-25): a function-static flag logged only for the first component in the process.
     bLoggedFirstFrame = false;
-    UE_LOG(LogO3DReceiverAudio, Log, TEXT("Subscribed to the audio bus of context '%s' (Gain=%.2f, owner '%s')"), *ContextName.ToString(), Gain, *GetNameSafe(GetOwner()));
+    O3D_LOG(LogO3DReceiverAudio, Log, "Subscribed to the audio bus of context '%ls' (Gain=%.2f, owner '%ls')", *ContextName.ToString(), Gain, *GetNameSafe(GetOwner()));
     if (!AudioComp)
     {
-        UE_LOG(LogO3DReceiverAudio, Warning, TEXT("No UAudioComponent present/created on owner '%s'"), *GetNameSafe(GetOwner()));
+        O3D_LOG(LogO3DReceiverAudio, Warning, "No UAudioComponent present/created on owner '%ls'", *GetNameSafe(GetOwner()));
     }
 
     if (CVarO3DSRemoteAudioDebug->GetInt() != 0)
     {
-        UE_LOG(LogO3DReceiverAudio, Log, TEXT("Remote audio debug enabled"));
+        O3D_LOG(LogO3DReceiverAudio, Log, "Remote audio debug enabled");
     }
 }
 
@@ -199,7 +200,7 @@ bool UO3DRemoteAudioComponent::MatchesFilter(const FString& InSubject, const FSt
 
     if (CVarO3DSRemoteAudioDebug->GetInt() != 0)
     {
-        UE_LOG(LogO3DReceiverAudio, Verbose, TEXT("Filter pass subject='%s' stream='%s'"), *InSubject, *InStream);
+        O3D_LOG(LogO3DReceiverAudio, Verbose, "Filter pass subject='%ls' stream='%ls'", *InSubject, *InStream);
     }
 
     return true;
@@ -249,7 +250,7 @@ void UO3DRemoteAudioComponent::EnsureSoundWave(int32 NumChannels, int32 SampleRa
 
             if (CVarO3DSRemoteAudioDebug->GetInt() != 0)
             {
-                UE_LOG(LogO3DReceiverAudio, Log, TEXT("SoundWave prepared ch=%d sr=%d; AudioComp playing=%d"),
+                O3D_LOG(LogO3DReceiverAudio, Log, "SoundWave prepared ch=%d sr=%d; AudioComp playing=%d",
                     NumChannels,
                     SampleRate,
                     AudioComp->IsPlaying() ? 1 : 0);
@@ -267,7 +268,7 @@ bool UO3DRemoteAudioComponent::AcceptStream(const O3DS::FAudioFrameMeta& Meta, d
         {
             return false;
         }
-        UE_LOG(LogO3DReceiverAudio, Log, TEXT("Stream '%s' went idle; now playing '%s'"), *LockedLabel, *Meta.StreamLabel);
+        O3D_LOG(LogO3DReceiverAudio, Log, "Stream '%ls' went idle; now playing '%ls'", *LockedLabel, *Meta.StreamLabel);
     }
     if (!bLockedStream)
     {
@@ -315,7 +316,7 @@ void UO3DRemoteAudioComponent::HandleAudioPcm16(const O3DS::FAudioFrameMeta& Met
     if (!bLoggedFirstFrame)
     {
         bLoggedFirstFrame = true;
-        UE_LOG(LogO3DReceiverAudio, Log, TEXT("First PCM16 frame received (%d samples) stream='%s' subject='%s'"), NumSamples, *StreamLabel, *SubjectName);
+        O3D_LOG(LogO3DReceiverAudio, Log, "First PCM16 frame received (%d samples) stream='%ls' subject='%ls'", NumSamples, *StreamLabel, *SubjectName);
     }
 
     if (AudioComp)

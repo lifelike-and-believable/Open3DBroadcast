@@ -2,6 +2,7 @@
 
 #include "Modules/ModuleManager.h"
 #include "Logging/LogMacros.h"
+#include "O3DEngineCompat.h"
 
 #if O3D_WITH_TRANSPORT_SOCKETS
 
@@ -190,7 +191,7 @@ public:
 		Udp.ReceiverOptions.OptionSchema = SocketsSchema::MakeUdpReceiver();
 		UdpRegistration = FO3DTransportRegistry::Get().Register(MoveTemp(Udp));
 
-		UE_LOG(LogOpen3DTransportSocketsModule, Log, TEXT("Open3D sockets transport module started."));
+		O3D_LOG(LogOpen3DTransportSocketsModule, Log, "Open3D sockets transport module started.");
 	}
 
 	virtual void ShutdownModule() override
@@ -201,7 +202,7 @@ public:
 		TcpRegistration.Reset();
 		UdpRegistration.Reset();
 
-		UE_LOG(LogOpen3DTransportSocketsModule, Log, TEXT("Open3D sockets transport module shut down."));
+		O3D_LOG(LogOpen3DTransportSocketsModule, Log, "Open3D sockets transport module shut down.");
 	}
 
 private:
@@ -225,7 +226,7 @@ class FOpen3DTransportSocketsModule : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
-		UE_LOG(LogOpen3DTransportSocketsModule, Display, TEXT("Open3D sockets transport is not available in this build (O3D_WITH_TRANSPORT_SOCKETS=0)."));
+		O3D_LOG(LogOpen3DTransportSocketsModule, Display, "Open3D sockets transport is not available in this build (O3D_WITH_TRANSPORT_SOCKETS=0).");
 	}
 
 	virtual void ShutdownModule() override {}

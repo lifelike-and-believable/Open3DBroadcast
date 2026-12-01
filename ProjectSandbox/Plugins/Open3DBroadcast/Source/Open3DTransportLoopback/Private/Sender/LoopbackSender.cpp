@@ -6,6 +6,7 @@
 #include "HAL/PlatformTime.h"
 #include "Logging/LogMacros.h"
 #include "O3DUnifiedMessage.h"
+#include "O3DEngineCompat.h"
 
 THIRD_PARTY_INCLUDES_START
 #include "o3ds/model.h"
@@ -46,7 +47,7 @@ FO3DTransportResult FO3DLoopbackSender::Initialize(const FO3DTransportConfig& Co
 
 	if (O3DLoopback::GetAudioDebugLevel() > 0)
 	{
-		UE_LOG(LogO3DLoopbackTransport, Log, TEXT("Loopback sender initialized channel='%s' queueCapacity=%d audioCapacity=%d"),
+		O3D_LOG(LogO3DLoopbackTransport, Log, "Loopback sender initialized channel='%ls' queueCapacity=%d audioCapacity=%d",
 			*ChannelKey, Limits.Mocap.MaxItems, Limits.Audio.MaxItems);
 	}
 	return FO3DTransportResult::Ok();
@@ -100,7 +101,7 @@ EO3DSendResult FO3DLoopbackSender::EnqueueFrame(TArray<uint8>&& Bytes, FString S
 		int64 Suppressed = 0;
 		if (QueueFullLog.ShouldLog(Suppressed))
 		{
-			UE_LOG(LogO3DLoopbackTransport, Warning, TEXT("Loopback queue full for '%s': no receiver is reading it fast enough, so frames are dropped (%lld more since the last warning)."), *ChannelKey, Suppressed);
+			O3D_LOG(LogO3DLoopbackTransport, Warning, "Loopback queue full for '%ls': no receiver is reading it fast enough, so frames are dropped (%lld more since the last warning).", *ChannelKey, Suppressed);
 		}
 	}
 	return Result;

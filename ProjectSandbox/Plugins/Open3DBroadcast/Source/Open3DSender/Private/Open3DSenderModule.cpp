@@ -23,7 +23,7 @@ class FOpen3DSenderModule : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
-		UE_LOG(LogO3DSender, Verbose, TEXT("Open3DSender module started"));
+		O3D_LOG(LogO3DSender, Verbose, "Open3DSender module started");
 
 #if WITH_EDITOR
 		// ADR 0008 item 8: the device pickers read a cached list and never enumerate, so the editor
@@ -47,10 +47,10 @@ public:
 		// give it a moment (1 s at most) so none runs this module's code after it shuts down.
 		if (!FO3DSenderPipeline::WaitForAllIdle(1.0))
 		{
-			UE_LOG(LogO3DSender, Error, TEXT("%d sender pipeline task(s) still running after 1 s at module shutdown."), FO3DSenderPipeline::GetNumActiveDrainTasks());
+			O3D_LOG(LogO3DSender, Error, "%d sender pipeline task(s) still running after 1 s at module shutdown.", FO3DSenderPipeline::GetNumActiveDrainTasks());
 		}
 
-		UE_LOG(LogO3DSender, Verbose, TEXT("Open3DSender module shutdown"));
+		O3D_LOG(LogO3DSender, Verbose, "Open3DSender module shutdown");
 	}
 
 private:

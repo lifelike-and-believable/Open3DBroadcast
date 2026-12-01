@@ -336,6 +336,8 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
 
 ### Fixed
 
+- Core tests: `Repeater_OversizeMessageClosesOnlyThatSender` no longer fails at random. It read the relay's relayed-message count straight after the subscriber received the message, but the relay sends first and counts afterwards (`apps/Repeater/relay.cpp`), so the count could still be 0. It now waits for the count, as the test above it does. Test-only; no change to the Repeater.
+
 - Receiver: LiveLink subjects interpolate. The receiver created its subjects with settings that
   named only the Animation role, and `FLiveLinkClient::CreateSubject` keeps the settings it is given,
   so the subjects had no interpolation processor and LiveLink showed the closest frame: motion
@@ -593,6 +595,8 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
   frame (SHR-18).
 
 ### Changed
+
+- Logging moves off `UE_LOG` and `UE_CLOG`, which UE 6.0 deprecates for `UE_LOGF` and `UE_CLOGF` (the plugins' UE 6 builds failed on 388 and 498 of these warnings under `-FailOnWarnings`). `UE_LOGF` takes a UTF-8 format string and exists from UE 5.8 only, so the 505 calls in both plugins (all modules, editor and tests included) now use `O3D_LOG` and `O3D_CLOG` from `Open3DShared/Public/O3DEngineCompat.h`: `UE_LOGF`/`UE_CLOGF` from UE 5.8, `UE_LOG`/`UE_CLOG` with `TEXT(Format)` on 5.7. Formats are plain `"..."` literals that name each string's width (`%ls` for `TCHAR*`, `%hs` for `char*`), which both engines read the same way. Log lines, verbosities and categories are unchanged, and so is the text they render, so no test expectation changes. `Build/Scripts/migrate-ue-log.py` did the conversion; run it again after a merge that brings in `UE_LOG` calls (`--check` reports them). Not verified here: the UE 5.7 and 5.8 builds (CI builds both) and UE 6.0, which needs the spike workflow.
 
 - Workflow leftovers: `linux.yml` and `windows.yml` lose the `tag` input of their manual trigger, which nothing read (a manual run builds the ref it is started on, as before). The generated-header checks in `core-tests.yml` compare line endings too: the comment said the committed headers had CRLF, but `.gitattributes` stores them with LF, so `--strip-trailing-cr` hid nothing.
 

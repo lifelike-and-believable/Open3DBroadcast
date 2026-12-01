@@ -11,6 +11,7 @@
 #include "Transport/O3DTransportOptionsView.h"
 
 #include "UObject/Class.h"
+#include "O3DEngineCompat.h"
 
 // ── Receiver secret helpers ─────────────────────────────────────────────────────────────
 
@@ -79,9 +80,9 @@ int32 O3DReceiver::MigrateLegacySecretOptions(FO3DReceiverSourceConfig& Settings
     if (Moved.Num() > 0)
     {
         // Names the source and the keys, never a value (ADR 0004 item 4).
-        UE_LOG(LogO3DReceiver, Warning,
-            TEXT("Moved credential option(s) [%s] for transport '%s' out of %s into this session's secret store. ")
-            TEXT("Recreate or resave that source so the credential is no longer stored there; it is not rewritten automatically."),
+        O3D_LOG(LogO3DReceiver, Warning,
+            "Moved credential option(s) [%ls] for transport '%ls' out of %ls into this session's secret store. "
+            "Recreate or resave that source so the credential is no longer stored there; it is not rewritten automatically.",
             *FString::Join(Moved, TEXT(", ")), *Transport, *SourceDescription);
     }
 

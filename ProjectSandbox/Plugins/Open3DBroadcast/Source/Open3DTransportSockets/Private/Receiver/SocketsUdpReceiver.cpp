@@ -14,6 +14,7 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/ScopeLock.h"
 #include "Logging/LogMacros.h"
+#include "O3DEngineCompat.h"
 
 THIRD_PARTY_INCLUDES_START
 #include "o3ds/udp_fragment.h"
@@ -105,7 +106,7 @@ FO3DTransportResult FO3DSocketsUdpReceiver::Initialize(const FO3DTransportConfig
 	MulticastGroup = O3DTransportOptions::GetString(Options, O3DSockets::MulticastGroupOptionKey).TrimStartAndEnd();
 	if (!MulticastGroup.IsEmpty() && !O3DSockets::IsIPv4Multicast(MulticastGroup))
 	{
-		UE_LOG(LogSocketsUdpReceiver, Warning, TEXT("UDP receiver: '%s' is not an IPv4 multicast group (224.0.0.0 to 239.255.255.255)."), *MulticastGroup);
+		O3D_LOG(LogSocketsUdpReceiver, Warning, "UDP receiver: '%ls' is not an IPv4 multicast group (224.0.0.0 to 239.255.255.255).", *MulticastGroup);
 		return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, FString::Printf(TEXT("'%s' is not an IPv4 multicast group."), *MulticastGroup));
 	}
 	AllowedSources.Reset();
@@ -123,7 +124,7 @@ FO3DTransportResult FO3DSocketsUdpReceiver::Initialize(const FO3DTransportConfig
 		}
 		if (!O3DTransportOptions::IsIpLiteral(Candidate))
 		{
-			UE_LOG(LogSocketsUdpReceiver, Warning, TEXT("UDP receiver: allowed sender '%s' is not an IP address."), *Source);
+			O3D_LOG(LogSocketsUdpReceiver, Warning, "UDP receiver: allowed sender '%ls' is not an IP address.", *Source);
 			return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, FString::Printf(TEXT("Allowed sender '%s' is not an IP address."), *Source));
 		}
 		AllowedSources.Add(Source);
@@ -137,7 +138,7 @@ FO3DTransportResult FO3DSocketsUdpReceiver::Initialize(const FO3DTransportConfig
 	FO3DHostPort Parsed;
 	if (!O3DSockets::ParseEndpoint(Config, TEXT("udp"), Parsed))
 	{
-		UE_LOG(LogSocketsUdpReceiver, Warning, TEXT("UDP receiver requires udp://host:port URI or explicit host/port options."));
+		O3D_LOG(LogSocketsUdpReceiver, Warning, "UDP receiver requires udp://host:port URI or explicit host/port options.");
 		return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, TEXT("UDP receiver requires a udp://host:port URI or explicit host/port options."));
 	}
 	BindEndpoint = Parsed;
@@ -152,7 +153,7 @@ FO3DTransportResult FO3DSocketsUdpReceiver::Initialize(const FO3DTransportConfig
 	SocketSubsystem = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
 	if (!SocketSubsystem)
 	{
-		UE_LOG(LogSocketsUdpReceiver, Warning, TEXT("UDP receiver could not access socket subsystem."));
+		O3D_LOG(LogSocketsUdpReceiver, Warning, "UDP receiver could not access socket subsystem.");
 		return FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("UDP receiver could not access the socket subsystem."));
 	}
 
@@ -235,7 +236,7 @@ int32 FO3DSocketsUdpReceiver::Poll()
 			int64 Suppressed = 0;
 			if (UdpRecvFailedLog.ShouldLog(Suppressed))
 			{
-				UE_LOG(LogSocketsUdpReceiver, Warning, TEXT("UDP recv failed (error=%d); %lld similar since the last warning."), static_cast<int32>(Error), Suppressed);
+				O3D_LOG(LogSocketsUdpReceiver, Warning, "UDP recv failed (error=%d); %lld similar since the last warning.", static_cast<int32>(Error), Suppressed);
 			}
 			break;
 		}
@@ -272,7 +273,7 @@ int32 FO3DSocketsUdpReceiver::Poll()
 			int64 Suppressed = 0;
 			if (UdpOversizeLog.ShouldLog(Suppressed))
 			{
-				UE_LOG(LogSocketsUdpReceiver, Warning, TEXT("UDP payload exceeds safety cap (%d bytes). Dropping; %lld oversized since the last warning."), Frame.Num(), Suppressed);
+				O3D_LOG(LogSocketsUdpReceiver, Warning, "UDP payload exceeds safety cap (%d bytes). Dropping; %lld oversized since the last warning.", Frame.Num(), Suppressed);
 			}
 			continue;
 		}
@@ -370,7 +371,7 @@ FO3DTransportResult FO3DSocketsUdpReceiver::CreateSocket()
 	TSharedPtr<FInternetAddr> BindAddrPtr;
 	if (!O3DTransportOptions::IsIpLiteral(BindTarget) || !O3DTransportOptions::ResolveHostPort(BindTarget, BindAddrPtr) || !BindAddrPtr.IsValid())
 	{
-		UE_LOG(LogSocketsUdpReceiver, Warning, TEXT("Invalid UDP bind host '%s'."), *BindEndpoint.Host);
+		O3D_LOG(LogSocketsUdpReceiver, Warning, "Invalid UDP bind host '%ls'.", *BindEndpoint.Host);
 		return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, FString::Printf(TEXT("Invalid UDP bind host '%s'."), *BindEndpoint.Host));
 	}
 	FInternetAddr& BindAddr = *BindAddrPtr;
@@ -379,7 +380,7 @@ FO3DTransportResult FO3DSocketsUdpReceiver::CreateSocket()
 	Socket = SocketSubsystem->CreateSocket(NAME_DGram, TEXT("O3DS_UDP_RECEIVER"), BindAddr.GetProtocolType());
 	if (!Socket)
 	{
-		UE_LOG(LogSocketsUdpReceiver, Warning, TEXT("Failed to create UDP socket."));
+		O3D_LOG(LogSocketsUdpReceiver, Warning, "Failed to create UDP socket.");
 		return FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("Failed to create the UDP socket."));
 	}
 
@@ -395,7 +396,7 @@ FO3DTransportResult FO3DSocketsUdpReceiver::CreateSocket()
 	if (!Socket->Bind(BindAddr))
 	{
 		const ESocketErrors Error = SocketSubsystem->GetLastErrorCode();
-		UE_LOG(LogSocketsUdpReceiver, Warning, TEXT("Failed to bind UDP socket to %s."), *BindAddr.ToString(true));
+		O3D_LOG(LogSocketsUdpReceiver, Warning, "Failed to bind UDP socket to %ls.", *BindAddr.ToString(true));
 		const FString Message = FString::Printf(TEXT("Failed to bind the UDP socket to %s (socket error %d)."), *BindAddr.ToString(true), static_cast<int32>(Error));
 		DestroySocket();
 		return FO3DTransportResult::Error(Error == SE_EADDRINUSE ? EO3DTransportError::AddressInUse : EO3DTransportError::ConnectFailed, Message);
@@ -418,18 +419,18 @@ FO3DTransportResult FO3DSocketsUdpReceiver::CreateSocket()
 		if (!bGroupValid || !Socket->JoinMulticastGroup(*GroupAddr))
 		{
 			const ESocketErrors Error = SocketSubsystem->GetLastErrorCode();
-			UE_LOG(LogSocketsUdpReceiver, Warning, TEXT("UDP receiver could not join multicast group %s (socket error %d)."), *MulticastGroup, static_cast<int32>(Error));
+			O3D_LOG(LogSocketsUdpReceiver, Warning, "UDP receiver could not join multicast group %ls (socket error %d).", *MulticastGroup, static_cast<int32>(Error));
 			DestroySocket();
 			return FO3DTransportResult::Error(EO3DTransportError::ConnectFailed, FString::Printf(TEXT("Could not join multicast group %s (socket error %d)."), *MulticastGroup, static_cast<int32>(Error)));
 		}
 		JoinedGroupAddr = GroupAddr;
 	}
 
-	UE_LOG(LogSocketsUdpReceiver, Log, TEXT("UDP receiver listening on %s:%d (multicast=%s, allowed senders=%d, recvBuf=%d)."),
+	O3D_LOG(LogSocketsUdpReceiver, Log, "UDP receiver listening on %ls:%d (multicast=%ls, allowed senders=%d, recvBuf=%d).",
 		*BindAddr.ToString(false), BindAddr.GetPort(), MulticastGroup.IsEmpty() ? TEXT("none") : *MulticastGroup, AllowedSources.Num(), AppliedSize);
 	if (!O3DTransportOptions::IsLoopbackHost(BindTarget.Host))
 	{
-		UE_LOG(LogSocketsUdpReceiver, Warning, TEXT("UDP receiver listens on %s:%d, reachable from other machines. The stream has no authentication or encryption; set 127.0.0.1 to accept only this machine (USER_GUIDE, Network Exposure)."), *BindAddr.ToString(false), BindAddr.GetPort());
+		O3D_LOG(LogSocketsUdpReceiver, Warning, "UDP receiver listens on %ls:%d, reachable from other machines. The stream has no authentication or encryption; set 127.0.0.1 to accept only this machine (USER_GUIDE, Network Exposure).", *BindAddr.ToString(false), BindAddr.GetPort());
 	}
 
 	return FO3DTransportResult::Ok();
@@ -465,7 +466,7 @@ bool FO3DSocketsUdpReceiver::ProcessDatagram(const uint8* Data, int32 Bytes, TAr
 		int64 Suppressed = 0;
 		if (UdpOversizeLog.ShouldLog(Suppressed))
 		{
-			UE_LOG(LogSocketsUdpReceiver, Warning, TEXT("UDP datagram too large (%d bytes); %lld oversized since the last warning."), Bytes, Suppressed);
+			O3D_LOG(LogSocketsUdpReceiver, Warning, "UDP datagram too large (%d bytes); %lld oversized since the last warning.", Bytes, Suppressed);
 		}
 		return false;
 	}
@@ -482,7 +483,7 @@ bool FO3DSocketsUdpReceiver::ProcessDatagram(const uint8* Data, int32 Bytes, TAr
 				FScopeLock Lock(&StatsMutex);
 				Stats.ReceiveErrors++;
 			}
-			UE_LOG(LogSocketsUdpReceiver, Verbose, TEXT("Discarded UDP fragment with an inconsistent header (size=%d)."), Bytes);
+			O3D_LOG(LogSocketsUdpReceiver, Verbose, "Discarded UDP fragment with an inconsistent header (size=%d).", Bytes);
 			return false;
 		}
 		return HandleFragment(Data, Bytes, OutFrame, InState);
@@ -511,7 +512,7 @@ bool FO3DSocketsUdpReceiver::HandleFragment(const uint8* Data, int32 Bytes, TArr
 
 	if (!InState->Mapper.addFragment(SourceKey, reinterpret_cast<const char*>(Data), static_cast<size_t>(Bytes), UdpReceiverNowMilliseconds()))
 	{
-		UE_LOG(LogSocketsUdpReceiver, Verbose, TEXT("Discarded malformed UDP fragment (size=%d)."), Bytes);
+		O3D_LOG(LogSocketsUdpReceiver, Verbose, "Discarded malformed UDP fragment (size=%d).", Bytes);
 		return false;
 	}
 
@@ -523,7 +524,7 @@ bool FO3DSocketsUdpReceiver::HandleFragment(const uint8* Data, int32 Bytes, TArr
 			int64 Suppressed = 0;
 			if (UdpOversizeLog.ShouldLog(Suppressed))
 			{
-				UE_LOG(LogSocketsUdpReceiver, Warning, TEXT("Reassembled UDP payload exceeds safety cap (%llu bytes). Dropping; %lld oversized since the last warning."), static_cast<unsigned long long>(Combined.size()), Suppressed);
+				O3D_LOG(LogSocketsUdpReceiver, Warning, "Reassembled UDP payload exceeds safety cap (%llu bytes). Dropping; %lld oversized since the last warning.", static_cast<unsigned long long>(Combined.size()), Suppressed);
 			}
 			return false;
 		}

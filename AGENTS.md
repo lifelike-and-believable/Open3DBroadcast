@@ -34,6 +34,7 @@ reads it directly). Rules for Claude Code are in `.claude/rules/` (rules-for-rob
 - Quantization is never switched on implicitly. Defaults change only after real takes and a live test by the maintainer.
 - Threads: nothing blocks the game thread; network I/O and encoding run asynchronously. Capture happens on the game thread after animation evaluation.
 - No hard-coded credentials, ports or absolute paths in source control. Hot paths stay quiet in logs: state changes and errors only.
+- Plugin code logs with `O3D_LOG` and `O3D_CLOG` (`O3DEngineCompat.h`), not `UE_LOG`/`UE_CLOG`, which UE 6.0 deprecates. The format is a plain `"..."` literal with `%ls` for `TCHAR*` (`*FString`) and `%hs` for `char*`, never a bare `%s`. `python3 Build/Scripts/migrate-ue-log.py` converts `UE_LOG` calls; `--check` reports any left.
 - Tests (ADR 0006): the main plugin's UE tests live in the editor-only `Source/Open3DBroadcastTests/Private/<Area>/` (the add-on's in `Source/Open3DTransportWebRTC/Private/Tests/`), named `Open3DBroadcast.<Area>.<Unit>.<Case>`, wrapped in `#if WITH_DEV_AUTOMATION_TESTS`, with white-box access through the owning module's `Public/Testing/*.h`. A new transport registers a conformance profile. Internet tests register only with `O3DB_NETWORK_TESTS=1` (rule O3D-003).
 - Docs describe the intended behaviour. When code and docs disagree, fix the code unless the docs are demonstrably wrong; then fix the docs and say why in the commit.
 - Rename or move files with `git mv`; don't delete and recreate them.

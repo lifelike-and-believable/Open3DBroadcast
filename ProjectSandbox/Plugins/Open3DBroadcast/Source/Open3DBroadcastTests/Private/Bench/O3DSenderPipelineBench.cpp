@@ -12,6 +12,7 @@
 // measures depends on the frame rate.
 
 #include "O3DTestHarness.h"
+#include "O3DEngineCompat.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -265,7 +266,7 @@ bool FO3DSenderPipelineBench::RunTest(const FString& Parameters)
 		*Parameters, NumSenders, MeasuredFrames, MeasureSeconds,
 		(unsigned long long)Submitted, (unsigned long long)Dropped, (unsigned long long)Accepted, (unsigned long long)Refused,
 		MaxQueued, MaxWorkerMs, Percentile(LatencyMs, 0.5), Percentile(LatencyMs, 0.99), MaxLatencyMs);
-	UE_LOG(LogTemp, Display, TEXT("%s"), *Result);
+	O3D_LOG(LogTemp, Display, "%ls", *Result);
 	AddInfo(Result);
 	return true;
 }

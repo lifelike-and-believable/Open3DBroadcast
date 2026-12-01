@@ -7,6 +7,7 @@
 #include "O3DSenderComponentCustomization.h"
 #include "PropertyEditorModule.h"
 #include "SO3DReceiverSourceFactoryPanel.h"
+#include "O3DEngineCompat.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOpen3DBroadcastEditor, Log, All);
 
@@ -35,7 +36,7 @@ public:
 				.OnSourceCreated(MoveTemp(OnSourceCreated));
 		});
 
-		UE_LOG(LogOpen3DBroadcastEditor, Verbose, TEXT("Open3DBroadcastEditor module started"));
+		O3D_LOG(LogOpen3DBroadcastEditor, Verbose, "Open3DBroadcastEditor module started");
 	}
 
 	virtual void ShutdownModule() override
@@ -51,7 +52,7 @@ public:
 		}
 		SenderComponentClassName = NAME_None;
 
-		UE_LOG(LogOpen3DBroadcastEditor, Verbose, TEXT("Open3DBroadcastEditor module shut down"));
+		O3D_LOG(LogOpen3DBroadcastEditor, Verbose, "Open3DBroadcastEditor module shut down");
 	}
 
 private:

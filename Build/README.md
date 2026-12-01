@@ -338,6 +338,17 @@ python3 Build/Scripts/check-runtime-editor-deps.py --self-test
 python3 Build/Scripts/check-runtime-editor-deps.py
 ```
 
+## Logging macros
+
+UE 6.0 deprecates `UE_LOG` and `UE_CLOG`; their replacements `UE_LOGF` and `UE_CLOGF` take a UTF-8 format string and do not exist in UE 5.7. Plugin code logs with `O3D_LOG` and `O3D_CLOG` from `Open3DShared/Public/O3DEngineCompat.h`, which map to `UE_LOGF`/`UE_CLOGF` from UE 5.8 and to `UE_LOG`/`UE_CLOG` with `TEXT(Format)` on 5.7. The format is a plain `"..."` literal; a `TCHAR*` argument (`*FString`) takes `%ls` and a `char*` argument `%hs`, which both engines read the same way.
+
+- **Conversion:** `Build/Scripts/migrate-ue-log.py` (Python 3.8+, standard library) rewrites the `UE_LOG`/`UE_CLOG` calls in both plugins' `Source/` (ThirdParty and generated files skipped): it renames the macro, drops `TEXT(...)` around the format, turns `%s` into `%ls` and `%S` into `%hs`, and adds the include. It prints each call it cannot convert safely (a format that is not `TEXT("...")` literals, non-ASCII text, `%c`, a conversion and argument count that differ) as `manual: path:line: reason` and exits `1` when there is one. A second run changes nothing. `--check` changes nothing and exits `1` when a file would change or a call needs manual handling.
+
+```bash
+python3 Build/Scripts/migrate-ue-log.py --check
+python3 Build/Scripts/migrate-ue-log.py
+```
+
 ## Markdown links
 
 The docs link to each other and into the plugins' folders, and files move. The check keeps those links from rotting (WP-D4).

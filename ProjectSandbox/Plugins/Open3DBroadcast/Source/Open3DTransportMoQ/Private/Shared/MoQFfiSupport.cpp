@@ -4,6 +4,7 @@
 
 #include "Shared/MoQFfiSupport.h"
 #include "MoQFfiApi.h"
+#include "O3DEngineCompat.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMoQFfiSupport, Log, All);
 
@@ -59,12 +60,12 @@ bool FMoQFfiSupport::ValidateLibrary(const FO3DFfiLibrary& Library, FString& Out
 	{
 		if (Library.GetExport(SymbolName) == nullptr)
 		{
-			UE_LOG(LogMoQFfiSupport, Error, TEXT("Required symbol '%s' not found in MoQ FFI library"), SymbolName);
+			O3D_LOG(LogMoQFfiSupport, Error, "Required symbol '%ls' not found in MoQ FFI library", SymbolName);
 			bAllValid = false;
 		}
 		else
 		{
-			UE_LOG(LogMoQFfiSupport, Verbose, TEXT("Found symbol: %s"), SymbolName);
+			O3D_LOG(LogMoQFfiSupport, Verbose, "Found symbol: %ls", SymbolName);
 		}
 	}
 
@@ -86,7 +87,7 @@ bool FMoQFfiSupport::ValidateLibrary(const FO3DFfiLibrary& Library, FString& Out
 		return false;
 	}
 
-	UE_LOG(LogMoQFfiSupport, Log, TEXT("MoQ FFI version: %s"), *Version);
+	O3D_LOG(LogMoQFfiSupport, Log, "MoQ FFI version: %ls", *Version);
 	return true;
 }
 

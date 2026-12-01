@@ -37,6 +37,7 @@
 #include "O3DControlConvert.h"
 #include "O3DControlSettings.h"
 #include "Open3DBroadcastSettings.h"
+#include "O3DEngineCompat.h"
 
 THIRD_PARTY_INCLUDES_START
 #include "o3ds_generated.h"
@@ -233,7 +234,7 @@ public:
                 Context->GetAudioBus().PublishPcm16(MetaCopy, Payload.GetData(), Payload.Num());
                 if (bDebug)
                 {
-                    UE_LOG(LogO3DReceiverAudio, Verbose, TEXT("Published audio frame label='%s' subject='%s' bytes=%d sr=%d ch=%d"),
+                    O3D_LOG(LogO3DReceiverAudio, Verbose, "Published audio frame label='%ls' subject='%ls' bytes=%d sr=%d ch=%d",
                         *MetaCopy.StreamLabel,
                         *MetaCopy.SubjectName,
                         Payload.Num(),
@@ -379,7 +380,7 @@ bool FO3DReceiverSource::StartTransport()
     ActiveConfig.Context = RuntimeContext;
     if (ActiveConfig.Transport.IsNone())
     {
-        UE_LOG(LogO3DReceiverSource, Warning, TEXT("No transport selected for receiver source."));
+        O3D_LOG(LogO3DReceiverSource, Warning, "No transport selected for receiver source.");
         FailStart(FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, TEXT("No transport selected.")));
         return false;
     }
@@ -388,7 +389,7 @@ bool FO3DReceiverSource::StartTransport()
     LastTransportResult = O3DTransportOptions::ValidateOptions(ActiveConfig.GetOptions());
     if (!LastTransportResult.IsOk())
     {
-        UE_LOG(LogO3DReceiverSource, Warning, TEXT("Receiver transport '%s' not started: %s"), *ActiveConfig.Transport.ToString(), *LexToString(LastTransportResult));
+        O3D_LOG(LogO3DReceiverSource, Warning, "Receiver transport '%ls' not started: %ls", *ActiveConfig.Transport.ToString(), *LexToString(LastTransportResult));
         bStartFailed = true;
         SetStatus(FText::Format(LOCTEXT("StatusInvalidOptionsFmt", "Invalid options: {0}"), FText::FromString(LastTransportResult.Message)), false);
         return false;
@@ -398,7 +399,7 @@ bool FO3DReceiverSource::StartTransport()
     ActiveReceiver = FO3DTransportRegistry::Get().CreateReceiver(TransportName);
     if (!ActiveReceiver.IsValid())
     {
-        UE_LOG(LogO3DReceiverSource, Warning, TEXT("No receiver registered for transport '%s'."), *ActiveConfig.Transport.ToString());
+        O3D_LOG(LogO3DReceiverSource, Warning, "No receiver registered for transport '%ls'.", *ActiveConfig.Transport.ToString());
         FailStart(FO3DTransportResult::Error(EO3DTransportError::Unsupported, FString::Printf(TEXT("No receiver is registered for transport '%s'."), *ActiveConfig.Transport.ToString())));
         return false;
     }
@@ -414,7 +415,7 @@ bool FO3DReceiverSource::StartTransport()
     const FO3DTransportResult InitResult = ActiveReceiver->Initialize(ActiveConfig);
     if (!InitResult.IsOk())
     {
-        UE_LOG(LogO3DReceiverSource, Warning, TEXT("Failed to initialize transport '%s': %s"), *ActiveConfig.Transport.ToString(), *LexToString(InitResult));
+        O3D_LOG(LogO3DReceiverSource, Warning, "Failed to initialize transport '%ls': %ls", *ActiveConfig.Transport.ToString(), *LexToString(InitResult));
         ActiveReceiver.Reset();
         StopTransport();
         FailStart(InitResult);
@@ -428,12 +429,12 @@ bool FO3DReceiverSource::StartTransport()
         {
             ActiveAudioSink = MakeAudioSink();
             ActiveReceiver->SetAudioSink(ActiveAudioSink, ActiveConfig.Audio);
-            UE_LOG(LogO3DReceiverAudio, Log, TEXT("Audio sink bound for transport '%s'."),
+            O3D_LOG(LogO3DReceiverAudio, Log, "Audio sink bound for transport '%ls'.",
                 *ActiveConfig.Transport.ToString());
         }
         else
         {
-            UE_LOG(LogO3DReceiverAudio, Warning, TEXT("Transport '%s' does not support audio; disabling audio for this source."), *ActiveConfig.Transport.ToString());
+            O3D_LOG(LogO3DReceiverAudio, Warning, "Transport '%ls' does not support audio; disabling audio for this source.", *ActiveConfig.Transport.ToString());
         }
     }
 
@@ -453,7 +454,7 @@ bool FO3DReceiverSource::StartTransport()
     const FO3DTransportResult StartResult = ActiveReceiver->Start();
     if (!StartResult.IsOk())
     {
-        UE_LOG(LogO3DReceiverSource, Warning, TEXT("Failed to start transport '%s': %s"), *ActiveConfig.Transport.ToString(), *LexToString(StartResult));
+        O3D_LOG(LogO3DReceiverSource, Warning, "Failed to start transport '%ls': %ls", *ActiveConfig.Transport.ToString(), *LexToString(StartResult));
         ActiveReceiver->Stop();
         ActiveReceiver->SetConsumer(nullptr);
         if (ActiveAudioSink.IsValid() && ActiveReceiver->GetCapabilities().bAudioReceive)
@@ -480,7 +481,7 @@ bool FO3DReceiverSource::StartTransport()
     // DumpMetrics names this source by its transport and redacted endpoint (ADR 0012 item 4).
     MetricsHandle->SetOwnerName(FString::Printf(TEXT("Receiver (%s %s)"), *ActiveConfig.Transport.ToString(), *SourceMachineName.ToString()));
 
-    UE_LOG(LogO3DReceiverSource, Log, TEXT("Receiver transport '%s' started (Uri=%s, StreamId=%s)."),
+    O3D_LOG(LogO3DReceiverSource, Log, "Receiver transport '%ls' started (Uri=%ls, StreamId=%ls).",
         *ActiveConfig.Transport.ToString(),
         *O3DRedact::Url(ActiveConfig.Uri),
         *O3DRedact::Url(ActiveConfig.StreamId));
@@ -537,7 +538,7 @@ void FO3DReceiverSource::HandleTransportUnregistering(FName TransportName)
         return;
     }
 
-    UE_LOG(LogO3DReceiverSource, Warning, TEXT("Receiver transport '%s' is being unregistered (its module is shutting down); stopping and releasing the receiver."), *ActiveConfig.Transport.ToString());
+    O3D_LOG(LogO3DReceiverSource, Warning, "Receiver transport '%ls' is being unregistered (its module is shutting down); stopping and releasing the receiver.", *ActiveConfig.Transport.ToString());
     StopTransport();
     SetStatus(FText::Format(LOCTEXT("StatusTransportUnregisteredFmt", "Transport {0} unloaded"), FText::FromName(ActiveConfig.Transport)), false);
 }
@@ -778,17 +779,17 @@ void FO3DReceiverSource::HandleSerializedFrame(const FString& Subject, TConstArr
             // side to update.
             if (Meta.check == O3DS::Wire::FrameCheck::VersionTooNew)
             {
-                UE_LOG(LogO3DReceiverSource, Warning, TEXT("Sender on '%s' requires wire protocol %d; this receiver implements %d. Update this receiver."),
+                O3D_LOG(LogO3DReceiverSource, Warning, "Sender on '%ls' requires wire protocol %d; this receiver implements %d. Update this receiver.",
                     *Subject, static_cast<int32>(Meta.min_reader_version), static_cast<int32>(O3DS::Wire::kProtocolVersion));
             }
             else if (SuppressedMalformedWarnings > 0)
             {
-                UE_LOG(LogO3DReceiverSource, Warning, TEXT("Rejected malformed packet for subject '%s' (%d bytes); %d similar rejected since the last warning"),
+                O3D_LOG(LogO3DReceiverSource, Warning, "Rejected malformed packet for subject '%ls' (%d bytes); %d similar rejected since the last warning",
                     *Subject, Buffer.Num(), SuppressedMalformedWarnings);
             }
             else
             {
-                UE_LOG(LogO3DReceiverSource, Warning, TEXT("Rejected malformed packet for subject '%s' (%d bytes)"), *Subject, Buffer.Num());
+                O3D_LOG(LogO3DReceiverSource, Warning, "Rejected malformed packet for subject '%ls' (%d bytes)", *Subject, Buffer.Num());
             }
             LastMalformedWarningTime = NowSeconds;
             SuppressedMalformedWarnings = 0;
@@ -940,12 +941,12 @@ void FO3DReceiverSource::ApplyReleasedFrame(O3DS::ReceiverStream& Stream, const 
     {
         if (GatedFrame != nullptr)
         {
-            UE_LOG(LogO3DReceiverSource, VeryVerbose, TEXT("Processed gated subject list (subjects=%d bytes=%d seq=%llu)"),
+            O3D_LOG(LogO3DReceiverSource, VeryVerbose, "Processed gated subject list (subjects=%d bytes=%d seq=%llu)",
                 PoseUpdateCount, (int32)Len, GatedFrame->seq);
         }
         else
         {
-            UE_LOG(LogO3DReceiverSource, VeryVerbose, TEXT("Processed subject list (subjects=%d bytes=%d dt=%.6fms)"),
+            O3D_LOG(LogO3DReceiverSource, VeryVerbose, "Processed subject list (subjects=%d bytes=%d dt=%.6fms)",
                 PoseUpdateCount, (int32)Len, (FPlatformTime::Seconds() - ParseStartWall) * 1000.0);
         }
     }
@@ -967,7 +968,7 @@ bool FO3DReceiverSource::ParseSubjectListRaw(O3DS::SubjectList& List, const FStr
         const double NowSeconds = FPlatformTime::Seconds();
         if (NowSeconds - LastParseFailedWarningTime >= MalformedWarningIntervalSeconds)
         {
-            UE_LOG(LogO3DReceiverSource, Warning, TEXT("Parse failed for subject '%s' (%d bytes): %s; %d similar since the last warning"),
+            O3D_LOG(LogO3DReceiverSource, Warning, "Parse failed for subject '%ls' (%d bytes): %ls; %d similar since the last warning",
                 *Subject, (int32)Len, UTF8_TO_TCHAR(List.mError.c_str()), SuppressedParseFailedWarnings);
             LastParseFailedWarningTime = NowSeconds;
             SuppressedParseFailedWarnings = 0;

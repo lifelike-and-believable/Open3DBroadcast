@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Modules/ModuleManager.h"
 #include "Logging/LogMacros.h"
+#include "O3DEngineCompat.h"
 
 #if O3D_WITH_TRANSPORT_NNG
 
@@ -236,7 +237,7 @@ public:
 			}
 			else
 			{
-				UE_LOG(LogOpen3DTransportNNGModule, Warning, TEXT("NNG sender configuration parse failed: %s"), *ErrorMessage);
+				O3D_LOG(LogOpen3DTransportNNGModule, Warning, "NNG sender configuration parse failed: %ls", *ErrorMessage);
 				Config.Uri = O3DNNG::BuildCanonicalUri(Mode, Host, Port, Role);
 				Config.StreamId = O3DNNG::MakeStreamId(Host, Port);
 				// The NNG socket role (listen or dial side) is the "nng.role" option; Role is the side (TRB-27).
@@ -286,7 +287,7 @@ public:
 			}
 			else
 			{
-				UE_LOG(LogOpen3DTransportNNGModule, Warning, TEXT("NNG receiver configuration parse failed: %s"), *ErrorMessage);
+				O3D_LOG(LogOpen3DTransportNNGModule, Warning, "NNG receiver configuration parse failed: %ls", *ErrorMessage);
 				Config.Uri = O3DNNG::BuildCanonicalUri(Mode, Host, Port, Role);
 				Config.StreamId = O3DNNG::MakeStreamId(Host, Port);
 				// The NNG socket role (listen or dial side) is the "nng.role" option; Role is the side (TRB-27).
@@ -297,7 +298,7 @@ public:
 
 		Registration = FO3DTransportRegistry::Get().Register(MoveTemp(Descriptor));
 
-		UE_LOG(LogOpen3DTransportNNGModule, Log, TEXT("Open3D NNG transport module started."));
+		O3D_LOG(LogOpen3DTransportNNGModule, Log, "Open3D NNG transport module started.");
 	}
 
 	virtual void ShutdownModule() override
@@ -307,7 +308,7 @@ public:
 		// left, before this module's code goes away. There is no FFI handle to free afterwards.
 		Registration.Reset();
 
-		UE_LOG(LogOpen3DTransportNNGModule, Log, TEXT("Open3D NNG transport module shut down."));
+		O3D_LOG(LogOpen3DTransportNNGModule, Log, "Open3D NNG transport module shut down.");
 	}
 
 private:
@@ -328,7 +329,7 @@ class FOpen3DTransportNNGModule : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
-		UE_LOG(LogOpen3DTransportNNGModule, Display, TEXT("Open3D NNG transport is not available in this build (O3D_WITH_TRANSPORT_NNG=0)."));
+		O3D_LOG(LogOpen3DTransportNNGModule, Display, "Open3D NNG transport is not available in this build (O3D_WITH_TRANSPORT_NNG=0).");
 	}
 
 	virtual void ShutdownModule() override {}

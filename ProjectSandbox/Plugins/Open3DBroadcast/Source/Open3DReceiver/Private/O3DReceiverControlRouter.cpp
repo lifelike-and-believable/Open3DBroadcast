@@ -7,6 +7,7 @@
 #include "O3DControlSettings.h"
 #include "O3DReceiverLogs.h"
 #include "O3DRuntimeContext.h"
+#include "O3DEngineCompat.h"
 
 FO3DReceiverControlRouter::FO3DReceiverControlRouter(FO3DControlBus::FInstance& InBus)
 	: Bus(InBus)
@@ -51,7 +52,7 @@ void FO3DReceiverControlRouter::HandlePayload(bool bEnabled, const uint8* Data, 
 	const O3DS::Control::ParseError Error = Receiver.Submit(Data, static_cast<size_t>(NumBytes), NowSeconds, Changes);
 	if (Error != O3DS::Control::ParseError::None)
 	{
-		UE_LOG(LogO3DReceiverSource, Verbose, TEXT("Rejected control message (%d bytes): %s"), NumBytes, UTF8_TO_TCHAR(O3DS::Control::ToString(Error)));
+		O3D_LOG(LogO3DReceiverSource, Verbose, "Rejected control message (%d bytes): %ls", NumBytes, UTF8_TO_TCHAR(O3DS::Control::ToString(Error)));
 		return;
 	}
 	for (O3DS::Control::Change& Change : Changes)

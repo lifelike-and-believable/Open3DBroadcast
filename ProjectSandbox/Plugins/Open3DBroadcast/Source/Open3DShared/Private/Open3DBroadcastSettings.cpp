@@ -4,6 +4,7 @@
 
 #include "Misc/ScopeLock.h"
 #include "Transport/O3DTransportRegistry.h"
+#include "O3DEngineCompat.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogO3DProjectSettings, Log, All);
 
@@ -32,8 +33,8 @@ namespace
 				return;
 			}
 		}
-		UE_LOG(LogO3DProjectSettings, Warning,
-			TEXT("Project Settings > Open3DBroadcast: the %s default for '%s' option '%s' is ignored because the option is a secret (ADR 0004). Remove it from DefaultGame.ini and use the secret store or the option's environment variable."),
+		O3D_LOG(LogO3DProjectSettings, Warning,
+			"Project Settings > Open3DBroadcast: the %ls default for '%ls' option '%ls' is ignored because the option is a secret (ADR 0004). Remove it from DefaultGame.ini and use the secret store or the option's environment variable.",
 			Side, *Transport.ToString(), *Key);
 	}
 }
