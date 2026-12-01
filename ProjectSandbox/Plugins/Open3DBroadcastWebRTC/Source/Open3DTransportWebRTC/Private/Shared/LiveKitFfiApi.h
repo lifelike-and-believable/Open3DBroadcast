@@ -23,7 +23,7 @@ THIRD_PARTY_INCLUDES_END
  * lk_client_is_ready and lk_set_reconnect_backoff (candidates for TRF-6 and TRF-26, not
  * wired yet; the backoff is a no-op in livekit_ffi 0.4.0), lk_client_set_data_callback (since
  * livekit_ffi 0.4 the extended callback gets every packet) and lk_set_send_timeout_ms (the
- * default 1000 ms bound is kept until the send queue of WR-2).
+ * default 1000 ms bound is kept; since WR-2 only the sender's worker and SendControl wait on it).
  * WP-T2 is expected to generalise this seam; keep it a plain struct of function pointers.
  */
 struct FLkFfiApi

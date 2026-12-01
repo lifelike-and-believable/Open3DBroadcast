@@ -32,6 +32,7 @@ THIRD_PARTY_INCLUDES_START
 #include "o3ds/model.h"
 THIRD_PARTY_INCLUDES_END
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -69,6 +70,7 @@ namespace WebRTCS7Test
 		TArray<FString> ConnectTokens;
 		TArray<LkRole> ConnectRoles;
 		TArray<FString> RefreshTokens;
+		/** Written by the sender's worker thread (WR-2); read them after WaitForWorkerIdleForTesting. */
 		TArray<std::string> SentLabelsUtf8;
 		TArray<int32> SentSizes;
 		TArray<TUniquePtr<FFakeTrack>> Tracks;
@@ -131,7 +133,8 @@ namespace WebRTCS7Test
 
 		TArray<TUniquePtr<FFakeClient>> Clients;
 		int32 RefreshTokenResult = 0;
-		int32 SendDataResult = 0;
+		/** lk_send_data_ex result; read on the sender's worker thread (WR-2). */
+		std::atomic<int32> SendDataResult{ 0 };
 
 		FFakeClient* LastClient() const
 		{
@@ -296,7 +299,7 @@ namespace WebRTCS7Test
 	static LkResult Fake_send_data_ex(LkClientHandle* Handle, const uint8_t*, size_t Len, LkReliability, int32_t, const char* Label)
 	{
 		FFakeClient* Client = AsClient(Handle);
-		const int32 Code = FFakeLiveKit::Active ? FFakeLiveKit::Active->SendDataResult : 0;
+		const int32 Code = FFakeLiveKit::Active ? FFakeLiveKit::Active->SendDataResult.load() : 0;
 		if (Code == 0)
 		{
 			Client->SentLabelsUtf8.Add(Label ? std::string(Label) : std::string());
@@ -815,12 +818,16 @@ bool FWebRTCS7SendFailureNoDoubleFreeTest::RunTest(const FString& Parameters)
 		Subject->addTransform("Spine", 0);
 		const std::vector<O3DS::Transform*> Before = Subject->mTransforms.mItems;
 
+		// WR-2: the frame is queued, and the worker meets LiveKit's refusal later.
 		Fake.SendDataResult = 201;
-		TestFalse(TEXT("lk_send_data_ex failure is reported"), WebRTCSubjectListTest::SendSubjectList(Sender, List));
+		TestTrue(TEXT("The frame is queued"), WebRTCSubjectListTest::SendSubjectList(Sender, List));
+		TestTrue(TEXT("The worker tried it"), Sender.WaitForWorkerIdleForTesting());
+		TestEqual(TEXT("lk_send_data_ex failure is counted"), Sender.GetStats().SendErrors, static_cast<int64>(1));
 		TestTrue(TEXT("Caller keeps the same transform pointers"), Subject->mTransforms.mItems == Before);
 
 		Fake.SendDataResult = 0;
 		TestTrue(TEXT("Send succeeds when LiveKit accepts"), WebRTCSubjectListTest::SendSubjectList(Sender, List));
+		TestTrue(TEXT("The worker sent it"), Sender.WaitForWorkerIdleForTesting());
 		TestTrue(TEXT("Caller still owns its transforms after success"), Subject->mTransforms.mItems == Before);
 		if (Client->SentLabelsUtf8.Num() == 1)
 		{
@@ -921,6 +928,7 @@ bool FWebRTCS7Utf8LabelRoundTripTest::RunTest(const FString& Parameters)
 
 		const uint8 Payload[4] = { 1, 2, 3, 4 };
 		TestTrue(TEXT("SendSerialized"), Sender.SendSerialized(FO3DSendPayload::MakeCopy(Payload, 4, Name, 0.0)) == EO3DSendResult::Queued);
+		TestTrue(TEXT("The worker sent it"), Sender.WaitForWorkerIdleForTesting());
 		if (Client->SentLabelsUtf8.Num() == 1)
 		{
 			SentLabel = Client->SentLabelsUtf8[0];
@@ -1105,8 +1113,10 @@ bool FWebRTCA1SendResultCodesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("A frame over the reliable data limit is TooLarge"), Sender.SendSerialized(FO3DSendPayload(MoveTemp(Oversize), TEXT("A"), 0.0)) == EO3DSendResult::TooLarge);
 	TestEqual(TEXT("The capability names the same limit"), Sender.GetCapabilities().MaxPayloadBytes, WebRTCUtils::ReliableMaxDataBytes);
 
+	// WR-2: LiveKit's refusal reaches the worker, not the caller.
 	Fake.SendDataResult = 201;
-	TestTrue(TEXT("An lk_send_data_ex refusal is DroppedBackpressure"), Sender.SendSerialized(FO3DSendPayload::MakeCopy(Small, 4, TEXT("A"))) == EO3DSendResult::DroppedBackpressure);
+	TestTrue(TEXT("A frame LiveKit will refuse is still Queued"), Sender.SendSerialized(FO3DSendPayload::MakeCopy(Small, 4, TEXT("A"))) == EO3DSendResult::Queued);
+	TestTrue(TEXT("The worker tried it"), Sender.WaitForWorkerIdleForTesting());
 	Fake.SendDataResult = 0;
 	TestTrue(TEXT("The refusal is counted as a send error"), Sender.GetStats().SendErrors >= 1);
 
@@ -1144,27 +1154,36 @@ bool FWebRTCSendFailureCodesTest::RunTest(const FString& Parameters)
 	}
 	Client->FireConnection(LkConnConnected);
 
-	auto Send = [&Sender, &Small]() { return Sender.SendSerialized(FO3DSendPayload::MakeCopy(Small, 4, TEXT("A"))); };
+	// WR-2: the worker meets each code; SendSerialized has already returned Queued. A frame the
+	// worker could not send asks the pipeline for a full sync.
+	int32 DropReports = 0;
+	Sender.SetFramesDroppedCallback([&DropReports]() { ++DropReports; });
+	auto SendWith = [this, &Fake, &Sender, &Small](int32 Code)
+	{
+		Fake.SendDataResult = Code;
+		TestTrue(TEXT("Queued"), Sender.SendSerialized(FO3DSendPayload::MakeCopy(Small, 4, TEXT("A"))) == EO3DSendResult::Queued);
+		TestTrue(TEXT("The worker handled it"), Sender.WaitForWorkerIdleForTesting());
+	};
 
-	Fake.SendDataResult = 204;
-	TestTrue(TEXT("204 (reconnecting, not sent) is NotConnected"), Send() == EO3DSendResult::NotConnected);
+	SendWith(204);
 	TestEqual(TEXT("204 is a dropped frame"), Sender.GetStats().DroppedFrames, static_cast<int64>(1));
 	TestEqual(TEXT("204 is not a send error"), Sender.GetStats().SendErrors, static_cast<int64>(0));
+	TestEqual(TEXT("204 asks for a full sync"), DropReports, 1);
 
-	// The frame may have arrived: not Queued, so the pipeline sends a full sync next instead of
-	// counting on this one.
-	Fake.SendDataResult = 205;
-	TestTrue(TEXT("205 (send timeout, outcome unknown) is DroppedBackpressure"), Send() == EO3DSendResult::DroppedBackpressure);
-	Fake.SendDataResult = 203;
-	TestTrue(TEXT("203 (send failed, outcome unknown) is DroppedBackpressure"), Send() == EO3DSendResult::DroppedBackpressure);
+	// The frame may have arrived: never resend it, send a full sync instead (livekit_ffi.h).
+	SendWith(205);
+	SendWith(203);
 	TestEqual(TEXT("203 and 205 are send errors"), Sender.GetStats().SendErrors, static_cast<int64>(2));
+	TestEqual(TEXT("203 and 205 are dropped frames"), Sender.GetStats().DroppedFrames, static_cast<int64>(3));
+	TestEqual(TEXT("203 and 205 ask for a full sync"), DropReports, 3);
 
-	Fake.SendDataResult = 206;
-	TestTrue(TEXT("206 (send from a callback thread) is refused"), Send() == EO3DSendResult::DroppedBackpressure);
-	TestTrue(TEXT("206 again is refused"), Send() == EO3DSendResult::DroppedBackpressure);
+	SendWith(206);
+	SendWith(206);
+	TestEqual(TEXT("206 is refused and dropped"), Sender.GetStats().DroppedFrames, static_cast<int64>(5));
 
-	Fake.SendDataResult = 0;
-	TestTrue(TEXT("Sends again once LiveKit takes data"), Send() == EO3DSendResult::Queued);
+	SendWith(0);
+	TestEqual(TEXT("Sends again once LiveKit takes data"), Sender.GetStats().FramesSent, static_cast<int64>(1));
+	TestEqual(TEXT("A sent frame asks for nothing"), DropReports, 5);
 	Sender.Stop();
 #else
 	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));

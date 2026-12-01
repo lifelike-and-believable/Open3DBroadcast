@@ -526,7 +526,8 @@ bool FWebRTCCtl6RoundTripTest::RunTest(const FString& Parameters)
 			SentControl.Add(Payload);
 		}
 
-		// What went on the wire.
+		// What went on the wire. Frames go through the sender's worker (WR-2); control does not.
+		TestTrue(TEXT("The worker sent the mocap frames"), Sender.WaitForWorkerIdleForTesting());
 		const TArray<FCtlSentMessage> Sends = Fake.GetSends();
 		int32 ControlSends = 0;
 		for (const FCtlSentMessage& Message : Sends)
