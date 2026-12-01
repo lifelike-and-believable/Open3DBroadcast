@@ -172,6 +172,7 @@ Paths below are relative to `ProjectSandbox/Plugins/Open3DBroadcast/Source/` unl
 - Recommendation: Register only the `_ex` callback, and fall back to the plain one only when `_ex` fails.
 - Effort: S
 - Owner: coding
+- Status: closed in #377 (livekit_ffi's source shows no version calls both data callbacks for one packet, so registering both cannot double-enqueue; the async-connect loop only calls the unlabeled one); the live check (WebRTC manual cases 2 and 9) is pending
 
 ### TRF-17: WebRTC receiver queues are unbounded and allocation-heavy
 - Category: performance
@@ -181,6 +182,7 @@ Paths below are relative to `ProjectSandbox/Plugins/Open3DBroadcast/Source/` unl
 - Recommendation: Use `SetNumUninitialized(len)`. Cap each subject's queue (keep the latest N or a byte budget, and count drops). Swap buffers with pre-reserved arrays. Accumulate latency locally and publish it once per `Poll`.
 - Effort: M
 - Owner: coding
+- Status: partly fixed in #310 (the receive queue is a byte budget that refuses the newest frame when full; no 15 KB reserve; no per-`Poll` `TMap`; frames move to the consumer); open: `Poll` still takes `StatsMutex` once per frame
 
 ### TRF-18: MoQ receive path copies each payload about 4 times and makes 2 thread hops
 - Category: performance
