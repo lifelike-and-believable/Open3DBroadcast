@@ -255,8 +255,10 @@ namespace MoQHelpers
 
 	/**
 	 * Capabilities of the MoQ transport (ADR 0007 item 4). Delivery is Unreliable in both delivery
-	 * modes until ordering across groups in stream mode is verified (ADR 0005 Q5). The same for
-	 * every config today. Any thread.
+	 * modes. ADR 0005 Q5 asked whether stream mode keeps objects in order across groups: it does
+	 * not. Each object travels on a QUIC stream of its own, streams are not ordered against each
+	 * other, and objects published 20 ms apart arrived swapped through Cloudflare's relay
+	 * (2026-12-01). The same for every config today. Any thread.
 	 */
 	FO3DTransportCapabilities GetCapabilities(const FO3DTransportConfig& Config);
 	

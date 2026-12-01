@@ -4,7 +4,7 @@ Relay tests need the internet or a relay you run, so they are not part of the de
 
 The MoQ transport speaks draft-ietf-moq-transport-18 and registers only when `moq_ffi.dll` is the IETF Draft 18 build. The relay must speak draft-18 too: a draft-07 relay does not work.
 
-**Status (2026-11-30): not verified.** These tests have not been run against Cloudflare's draft-18 relay, or against a local draft-18 relay, yet. The procedure below follows Cloudflare's documentation ([MoQ](https://developers.cloudflare.com/moq/), [Use the API](https://developers.cloudflare.com/moq/use-the-api/)) and has to be checked at the desk once the Draft 18 `moq_ffi.dll` is in the tree.
+**Status (2026-12-01): not verified for the plugin.** The Draft 18 `moq_ffi.dll` (moq-ffi v0.2.0) is in the tree, and moq-ffi's own live suite passes against Cloudflare's draft-18 relay (15 of 15, on Linux and Windows CI). These plugin tests have not been run against Cloudflare's relay, or against a local draft-18 relay, yet. The procedure below follows Cloudflare's documentation ([MoQ](https://developers.cloudflare.com/moq/), [Use the API](https://developers.cloudflare.com/moq/use-the-api/)) and has to be checked at the desk.
 
 ## What the tests read
 
@@ -33,7 +33,7 @@ Cloudflare runs a draft-18 relay at `https://draft-18.cloudflare.mediaoverquic.c
 
 1. In the Cloudflare dashboard, open **Media > Realtime > MoQ Relay** (or use the API) and create a relay for testing. It comes with two relay tokens: publish and subscribe, and subscribe only. Use the **publish and subscribe** token here.
 2. Cloudflare documents the endpoint as `https://draft-18.cloudflare.mediaoverquic.com/<RELAY_CONNECTION_TOKEN>`: the token, a JWT, is the URL path. Give the address and the token separately; the transport joins them. Do not put the token in `O3D_MOQ_RELAY_URL`: the URL is not treated as a secret.
-3. Tokens default to a one-year expiry, a relay has at most 10, and they can be revoked. With a revoked, expired or wrong token the relay accepts the connection and ends the session a moment later; the log then says `The relay ended the MoQ session N s after it connected ...` and every test fails after its 30 s wait. With the subscribe-only token the log says `MoQ relay refused publishing to ...`.
+3. Tokens default to a one-year expiry, a relay has at most 10, and they can be revoked. With a revoked, expired or wrong token the relay accepts the connection and ends the session a moment later, with the reason `relay closed the session: PROTOCOL_VIOLATION (code 3) scope resolution failed`; the log then says `The relay ended the MoQ session N s after it connected ...` and every test fails after its 30 s wait. With the subscribe-only token the log says `MoQ relay refused publishing to ...`.
 
 ```powershell
 $env:O3DB_NETWORK_TESTS  = "1"

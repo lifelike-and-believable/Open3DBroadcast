@@ -28,7 +28,7 @@ the first one set wins.
 | `track_namespace` | `moq.namespace` | both | **Track Namespace (optional)** | `mocap/<session>` | A namespace that starts with `mocap/` or `audio/` gets the matching prefix for each track. Any other namespace is used as it is for mocap; audio and control get `audio/` and `control/` in front of it. |
 | `track_name` | `moq.track` | both | **Track Name (optional)** | the stream id's last part; `primary` when there is none | The sender has no stream id, so with no options both ends use `mocap/default` and `primary`. |
 | `moq.session` | | both | | the stream id's first part; `default` when there is none | Used only when no namespace is set. |
-| `delivery_mode` | `moq.delivery` | sender | **Delivery Mode** | `stream` | `stream` delivers every frame in order; `datagram` drops late frames and refuses a frame over 1127 bytes (one error is logged; each counts as a send error). |
+| `delivery_mode` | `moq.delivery` | sender | **Delivery Mode** | `stream` | `stream` is reliable but does not keep frames in order (see [Ordering](#ordering)); `datagram` drops late frames and refuses a frame over 1127 bytes (one error is logged; each counts as a send error). |
 | `queue_bytes` | `moq.queue_bytes`, `moq.qbytes` | sender | **Queue Capacity (MiB)** | 8 MiB | Stored in bytes. Clamped to 256 KiB to 256 MiB. |
 | `connect_timeout` | `moq.connect_timeout` | both | | 15 | Seconds before an unfinished connect attempt is abandoned and retried on a new client. Clamped to 1 to 120. |
 
@@ -145,6 +145,15 @@ A session that ends on its own after `CONNECTED` (the relay closed it, the netwo
 Options moq-ffi always rejects never reach it. Empty namespace fields are removed (`/mocap//stage/` becomes `mocap/stage`). More than 32 namespace fields, a relay token that is not one plain URL path segment, and a relay URL path with an empty segment, a `%` or more than 1024 bytes are `InvalidConfig` from `Initialize`.
 
 Connection state changes are broadcast via delegates on the game thread.
+
+## Ordering
+
+The transport is rated `Unreliable` in both delivery modes (`MoQHelpers::GetCapabilities`; ADR 0005). In stream mode every object travels on a QUIC stream of its own, and QUIC does not order streams against each other: two objects published 20 ms apart were seen arriving swapped through Cloudflare's relay (2026-12-01). The moq-ffi v0.2.0 header says data arrives "in publish order"; that is not guaranteed and is being corrected upstream. What copes with it:
+- **Mocap:** frames carry `tx_seq`, and `O3DS::ReorderGate` (`src/o3ds/reorder_gate.h`) reorders within 16 frames or 50 ms and drops stale frames; an update whose base full frame was not applied is dropped until the next full sync (`FullSyncIntervalSeconds`, 1 s by default).
+- **Audio:** the receiver's jitter buffer is a FIFO (`FO3DAudioJitterBuffer`); a swap is a short click.
+- **Control:** values and clears are version-checked (`FO3DControlBus`); events fire in arrival order (`O3DS::Control::ControlAligner` keeps arrival order within a source).
+
+Library facts that matter here (moq-ffi v0.2.0, `moq_ffi.h`): `moq_connect` on a client that is connected or connecting is refused, so the session wrapper creates a fresh client for every attempt; `moq_disconnect` cancels a connect in progress ("Connect cancelled by moq_disconnect"), which the wrapper sees only for an attempt it has already abandoned and logs as such; `moq_publish_data` on a publisher whose session ended returns `MOQ_ERROR_NOT_CONNECTED`, which the sender leaves to the session's end instead of treating it as a refused namespace; a second `moq_subscribe` for the same track on one client returns NULL, which the receiver never does (it subscribes to a track only while it holds no subscriber for it, and every reconnect starts on a new client); and an invalid URL is rejected without any callback, for which the wrapper reports FAILED itself.
 
 ## Testing Seam
 
