@@ -2,13 +2,30 @@
 
 Written 2026-09-30 by the cloud session that drove M1, M2 and the start of M3 of the plugin hardening roadmap. Updated 2026-10-01 with the control-channel work (ADR 0011, CTL-1..5) that landed afterwards; ADR 0011 accepted and WP-CTL added to the roadmap the same day. Updated 2026-10-03 when the cloud session finished WP-A1 (#305–#314) and WP-A2a to A2c (#316–#318) and handed the work over to Claude on desktop (§0); updated the same day when Claude on desktop finished WP-A2d (#319) and WP-A2e. Read this first, then the files it points to.
 
-## 0a. State at the end of the desktop session (2026-10-04, updated 2026-11-30; read this first)
+## 0a. State at the end of the desktop session (2026-10-04, updated 2026-12-01; read this first)
 
 This section supersedes the "Start here" line in §0 where they disagree.
 
 **Mid-project review (2026-10-06):** `docs/roadmap/mid-project-review-2026-10-06.md` records how the plan evolved, learnings, plan-document drift and code defects no finding or WP covers, with suggested work packages WP-R1 to R3. Read it before planning the next batch; its §1 lists the most important items (a CI security setting reported to the maintainer directly, a use-after-free in the receiver source, an incomplete RCV-6 fix).
 
-**2026-11-30 (newest): NNG library provenance and CI housekeeping**
+**2026-12-01 (newest): Fab submission readiness**
+- **Also merged that day, before this batch:** #471 (MoQ on draft-ietf-moq-transport-18, `relay_token` secret), #472 (core test wait), #473 (`O3D_LOG` on `UE_LOGF` for 5.8+) and #474 (Target.cs arm for UE 6.0). The first `develop` CI with #473 and #474 together was still queued when this block was written.
+- **Opened as drafts** (cloud session, maintainer request "complete any work necessary to submit to Fab"):
+  - #475, WP-F0: [`docs/fab/requirements.md`](../../fab/requirements.md), each Fab rule with its source and develop's status, the work left and the maintainer's decisions. The live TR page could not be read from the cloud (fab.com and dev.epicgames.com are blocked); rows marked **S** are second-hand and wait for the maintainer's check in a browser. This block is part of #475.
+  - #476, WP-F9: MoQ shows as "MoQ (Experimental)" in both pickers (`FO3DTransportRegistry::GetDisplayName`; assets still store `MoQ`) and warns once per process on first use, naming draft-18. A manual CI run passed UE 5.7 and 5.8 at the raised floors (522 / 581).
+  - #477, WP-F8/WP-F5: the Fab zip carries `CHANGELOG.md`; `fab-package.py` fails when a shipped binary has no `THIRD_PARTY_LICENSES.md` entry or an entry names an unshipped one (`--self-test` in the Fab zip workflow); mlkem-native's licence entry, MIT option (G3's other half, the OpenSSL/SSLeay acknowledgement, is still for counsel).
+  - #478: `Status:` markers for 21 findings (8 closed, 13 partly fixed), and the MoQ draft-07 leftovers (`.gitmodules` branch line, dev plan notes, the moq-ffi README pointer).
+  - #479, WP-F5: `Open3DShared` links the engine's `libOpus` (Opus 1.3.1, the call form of the engine's `Voice.Build.cs`) and the vendored `Source/ThirdParty/opus/` is removed (FAB-10, SHR-23). #477 and #479 both edit the section 3 table of `THIRD_PARTY_LICENSES.md`; the second to merge reconciles it.
+  - #480, WP-F4: `LICENSE` in the repository and both plugins names Lifelike & Believable as rights holder, Athomas Goldberg as author, the Fab EULA for the Fab package, and reproduces Open3DStream's MIT licence in full; Alastair Macleod's licence moved unchanged to `LICENSE-Open3DStream.txt`, which `sync_o3ds_core.py` mirrors.
+- **Maintainer decisions (2026-12-01):** the first Fab release is **1.0.0**; the URLs (`CreatedByURL`, `DocsURL`, `SupportURL`, the add-on download link) will be pages on the Lifelike & Believable site, which links to the repository; a **sample map ships** (WP-U5); Fab's AI field: AI code assistance only, no generative-AI content; Lifelike & Believable holds the copyright and Athomas Goldberg is credited as author; Opus comes from the engine; mlkem-native under MIT.
+- **Next:**
+  1. Check the **S** rows of `docs/fab/requirements.md` against the live TR page; ask Fab support about the prebuilt binaries (row 5) and hyphenated folder names (row 6) if the page is silent.
+  2. Counsel L2–L4 (ADR 0002): OpenSSL/SSLeay acknowledgement placement (recommended: shipped notices plus the listing's technical details), ICU/`ring` notices, the export question.
+  3. Sample map in the plugin's `Content/` (engine content and plugin assets only), then `"CanContainContent": true`.
+  4. The site URLs into both descriptors and the docs once the pages exist.
+  5. WP-F10 dry run at the desk on 5.7 and 5.8, the MoQ live test against Cloudflare's draft-18 relay, a release dry run, then the `## [1.0.0]` CHANGELOG section and the tag.
+
+**2026-11-30: NNG library provenance and CI housekeeping**
 - **Merged** (all maintainer requests of that day; none has a work package or finding id; #466 added this block; #468 and #470 updated it):
   - **#462, `nng.lib` rebuilt with its provenance recorded.**
     - The library `Open3DTransportNNG` links was an NNG 1.3.0 build with no recorded commit, flags or date. It is now NNG `v1.3.2` (`32b12a31`), Release, `/MD`, TLS off, built by the new `.github/workflows/build-nng.yml`; `ThirdParty/nng/README.md` records the commit, toolchain, flags and workflow run, and the refresh steps.
@@ -517,19 +534,19 @@ With UE 5.7 installed locally you can also run the real build and tests: `Build/
 
 ## 5. Waiting on the maintainer
 
-- **WP-F0:** check the live Fab technical requirements page against ADR 0001/0002 assumptions.
+- **WP-F0:** review [`docs/fab/requirements.md`](../../fab/requirements.md) (#475) and check its **S** rows against the live Fab technical requirements page.
 - **Repeater image publishing:** enable `.github/workflows/repeater-image.yml` (disabled manually; pushes `ghcr.io/lifelike-and-believable/open3dstream-repeater` on `main`/`develop` pushes and nightly), which `compose/` and `cloud-init/` pull. The image builds and passes its relay test (#372).
 - **LiveKit FFI request:** forward `docs/livekit_ffi_feature_request.md` (sections 11 to 13 are new) to the LiveKit FFI developers.
-- **Branch protection on `develop`:** require the ten checks listed in `Build/README.md` ("Required checks"); leave "require branches to be up to date" off; keep admin bypass for runner outages.
 - **WP-F5:** counsel questions L1–L5 (ADR 0002). L1 gates publishing the WebRTC add-on before the codec-free `livekit_ffi` rebuild.
-- **Listing details:** `CreatedByURL` (still `https://open3dstream.com/` in both `.uplugin` files); real `SupportURL` and `DocsURL` (stand-ins today); `MarketplaceURL` once the Fab listing exists; the WebRTC add-on download link (a marked placeholder in the user guides). Decided 2026-10-01: `CreatedBy` is "Lifelike & Believable and Open3DStream Contributors" in both descriptors.
+- **Listing details:** `CreatedByURL` (still `https://open3dstream.com/` in both `.uplugin` files); real `SupportURL` and `DocsURL` (stand-ins today; all three will be Lifelike & Believable site pages, maintainer 2026-12-01); `MarketplaceURL` once the Fab listing exists; the WebRTC add-on download link (a marked placeholder in the user guides). Decided 2026-10-01, extended 2026-12-01 (#480): `CreatedBy` is "Lifelike & Believable (Athomas Goldberg) and Open3DStream Contributors" in both descriptors.
 - **Naming:** decided 2026-10-01: editor categories (`Category = "Open3DBroadcast|..."`, the Sender details customization) and `ClassGroup = (Open3DBroadcast)` use Open3DBroadcast. Still open: the LiveLink source name (factory display name "Open3DStream Receiver" and tooltip in `O3DReceiverSourceFactory.cpp`, source type "Open3D Stream" in `O3DReceiverSource.cpp`), and whether anything saved in assets, presets or config (property names, config section names, ini keys) should ever be renamed. None of those contain "Open3DStream" today; renaming them would need redirects.
 - **ADR 0002 Q8(b):** confirm on a real Fab install that the installed plugin ships the import libraries (`UnrealEditor-Open3DShared.lib` etc.) a source build of the add-on needs.
 - **Red-gate branches:** five throwaway branches proving each CI gate fails when it should (unused local with `-FailOnWarnings`, failing test, include only the PCH provided, dev notes in `Private/`, WebRTC in the Fab zip). They were never pushed. The patches are in `docs/roadmap/handoff/redgate-patches/`. To use one: branch from `develop`, `git am` the patch, open a **draft** PR, mark it ready, confirm the named check goes red, then close the PR and delete the branch. They predate F1/F7/F11, so a patch may need a small path fix.
 
 ## 6. Decisions already made (don't reopen)
 
-- Rights holder: Lifelike & Believable. Open3DStream Contributors notices stay on files that had them.
+- Rights holder: Lifelike & Believable; Athomas Goldberg is credited as author (2026-12-01). Open3DStream Contributors notices stay on files that had them, and Open3DStream's MIT licence ships in full in `LICENSE`.
+- First Fab release: 1.0.0 (2026-12-01). Opus comes from the engine's `libOpus` (2026-12-01).
 - FriendlyName "Open3DBroadcast"; the add-on is "Open3DBroadcast WebRTC". Whole plugin is Beta for v1; MoQ ships as Experimental.
 - WebRTC ships only as the separate free add-on, not in the Fab package.
 - v1 platform scope and the rest: see ADRs 0001–0011.
