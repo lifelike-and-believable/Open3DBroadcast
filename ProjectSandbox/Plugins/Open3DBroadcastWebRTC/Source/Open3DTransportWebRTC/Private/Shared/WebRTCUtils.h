@@ -142,7 +142,7 @@ namespace WebRTCUtils
             return FString();
         }
         const FUTF8ToTCHAR Converter(Utf8);
-        return FString(Converter.Length(), Converter.Get());
+        return FString::ConstructFromPtrSize(Converter.Get(), Converter.Length());
     }
 
     /** Returns the trimmed `webrtc.room` option, or an empty string when it is not set. */

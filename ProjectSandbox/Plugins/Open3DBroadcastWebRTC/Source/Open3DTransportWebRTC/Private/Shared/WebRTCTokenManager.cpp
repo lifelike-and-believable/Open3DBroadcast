@@ -351,7 +351,7 @@ int64 FO3DTokenManager::ParseJwtExpiry(const FString& JwtToken)
 	{
 		// Convert UTF-8 to TCHAR
 		FUTF8ToTCHAR Converter(reinterpret_cast<const ANSICHAR*>(DecodedPayload.GetData()), Utf8Length);
-		PayloadJson = FString(Converter.Length(), Converter.Get());
+		PayloadJson = FString::ConstructFromPtrSize(Converter.Get(), Converter.Length());
 	}
 
 	// Parse JSON to extract "exp" claim
