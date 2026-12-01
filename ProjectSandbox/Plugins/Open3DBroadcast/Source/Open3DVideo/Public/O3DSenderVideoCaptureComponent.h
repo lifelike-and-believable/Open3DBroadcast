@@ -9,10 +9,31 @@
 #include "Transport/O3DVideoTypes.h"
 #include "O3DSenderVideoCaptureComponent.generated.h"
 
+class FO3DVideoEncodingSink;
 class IO3DSenderVideoSink;
 class UO3DSenderComponent;
 class UTexture;
 class FO3DVideoCaptureRenderState;
+
+/** The codec a capture encodes with when the transport carries encoded video (MoQ). */
+UENUM(BlueprintType)
+enum class EO3DVideoCaptureCodec : uint8
+{
+	/** Every NVENC GPU. */
+	H264 UMETA(DisplayName = "H.264"),
+	/** NVIDIA GPUs whose NVENC reports AV1. */
+	AV1 UMETA(DisplayName = "AV1"),
+};
+
+/** How the encoder spends bits. */
+UENUM(BlueprintType)
+enum class EO3DVideoCaptureRateControl : uint8
+{
+	/** Constant bitrate: the steady rate a live stream needs (ADR 0016 item 7). */
+	CBR,
+	/** Variable bitrate, peaking at twice the target. */
+	VBR,
+};
 
 /** Counters of a video capture since BeginPlay. */
 USTRUCT(BlueprintType)
@@ -24,7 +45,7 @@ struct OPEN3DVIDEO_API FO3DVideoCaptureStats
 	UPROPERTY(BlueprintReadOnly, Category = "Open3DBroadcast|Video")
 	int64 FramesCaptured = 0;
 
-	/** Frames not sent because the frames in flight were at their limit or the sink refused them. */
+	/** Frames not sent: the frames in flight were at their limit, the sink refused them, or the encoder dropped them. */
 	UPROPERTY(BlueprintReadOnly, Category = "Open3DBroadcast|Video")
 	int64 FramesDropped = 0;
 };
@@ -69,6 +90,28 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Open3DBroadcast|Video", meta = (ClampMin = "1", ClampMax = "120", Units = "Hz"))
 	float TargetFrameRate = 30.0f;
 
+	/**
+	 * The codec, when the sender's transport carries encoded video (MoQ); a transport that encodes
+	 * video itself (WebRTC) chooses its own. Read when the stream binds.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Open3DBroadcast|Video|Encoding")
+	EO3DVideoCaptureCodec Codec = EO3DVideoCaptureCodec::H264;
+
+	/** Rate control of the encoder; applies as Codec does. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Open3DBroadcast|Video|Encoding")
+	EO3DVideoCaptureRateControl RateControl = EO3DVideoCaptureRateControl::CBR;
+
+	/** Target bitrate in kbit/s; applies as Codec does. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Open3DBroadcast|Video|Encoding", meta = (ClampMin = "100", ClampMax = "200000", Units = "Kilobits"))
+	int32 BitrateKbps = 6000;
+
+	/**
+	 * Seconds between keyframes; applies as Codec does. A receiver that joins, or loses a frame,
+	 * waits up to this long for a picture (ADR 0016 item 7).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Open3DBroadcast|Video|Encoding", meta = (ClampMin = "0.1", ClampMax = "10", Units = "s"))
+	float KeyframeIntervalSeconds = 1.0f;
+
 	/** Sends the engine timecode (Timecode Provider) with each frame when there is one. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Open3DBroadcast|Video")
 	bool bSendTimecode = true;
@@ -89,6 +132,8 @@ private:
 	bool TickCapture();
 	/** Keeps Sink bound to the sender's running transport; asks again at most once a second. */
 	void RefreshSink(double NowSec);
+	/** The transport's own sink, or an encoding sink in front of its access-unit sink; null when it has neither. */
+	TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> CreateSink(UO3DSenderComponent& Sender);
 	/** Tells the sink the capture stopped and lets it go. */
 	void ReleaseSink();
 	UO3DSenderComponent* ResolveSender();
@@ -100,6 +145,8 @@ private:
 	TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> Sink;
 	/** What Sink asked for (IO3DSenderVideoSink::GetFrameStorage). */
 	EO3DVideoFrameStorage FrameStorage = EO3DVideoFrameStorage::GpuTexture;
+	/** Sink, when it is Open3DVideo's encoder (the transport takes access units); null otherwise. */
+	TSharedPtr<FO3DVideoEncodingSink, ESPMode::ThreadSafe> EncodingSink;
 
 	/** The capture textures and readbacks; the render thread owns its contents. */
 	TSharedPtr<FO3DVideoCaptureRenderState, ESPMode::ThreadSafe> RenderState;

@@ -8,7 +8,10 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/App.h"
 #include "O3DEngineCompat.h"
+#include "O3DRuntimeContext.h"
+#include "O3DRuntimeSubsystem.h"
 #include "O3DSenderComponent.h"
+#include "O3DVideoEncodingSink.h"
 #include "O3DVideoLogs.h"
 #include "PooledRenderTarget.h"
 #include "RHIGPUReadback.h"
@@ -250,6 +253,10 @@ FO3DVideoCaptureStats UO3DSenderVideoCaptureComponent::GetCaptureStats() const
 		Stats.FramesCaptured = RenderState->FramesCaptured.load(std::memory_order_relaxed);
 		Stats.FramesDropped = RenderState->FramesDropped.load(std::memory_order_relaxed);
 	}
+	if (EncodingSink.IsValid())
+	{
+		Stats.FramesDropped += EncodingSink->GetStats().FramesDropped;
+	}
 	return Stats;
 }
 
@@ -340,6 +347,11 @@ bool UO3DSenderVideoCaptureComponent::TickCapture()
 
 void UO3DSenderVideoCaptureComponent::RefreshSink(double NowSec)
 {
+	// The transport's session ended under the encoder: bind to the next one.
+	if (EncodingSink.IsValid() && EncodingSink->HasTargetStopped())
+	{
+		ReleaseSink();
+	}
 	if (Sink.IsValid() || NowSec < NextSinkAttemptSec)
 	{
 		return;
@@ -349,7 +361,7 @@ void UO3DSenderVideoCaptureComponent::RefreshSink(double NowSec)
 	UO3DSenderComponent* Sender = ResolveSender();
 	if (Sender)
 	{
-		Sink = Sender->CreateTransportVideoSink();
+		Sink = CreateSink(*Sender);
 	}
 
 	if (!Sink.IsValid())
@@ -370,6 +382,48 @@ void UO3DSenderVideoCaptureComponent::RefreshSink(double NowSec)
 		FrameStorage == EO3DVideoFrameStorage::CpuBgra ? TEXT("CPU") : TEXT("GPU"));
 }
 
+TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> UO3DSenderVideoCaptureComponent::CreateSink(UO3DSenderComponent& Sender)
+{
+	if (TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> TransportSink = Sender.CreateTransportVideoSink())
+	{
+		return TransportSink;
+	}
+
+	const TSharedPtr<IO3DSenderEncodedVideoSink, ESPMode::ThreadSafe> Target = Sender.CreateTransportEncodedVideoSink();
+	if (!Target.IsValid())
+	{
+		return nullptr;
+	}
+	TSharedPtr<IO3DVideoEncoderFactory, ESPMode::ThreadSafe> Factory = UO3DRuntimeSubsystem::Resolve(Sender.ContextName)->GetVideoEncoderFactory();
+	if (!Factory.IsValid())
+	{
+		// Open3DVideo registers its factory on the default context; a named context may have none.
+		Factory = FO3DRuntimeContext::Default()->GetVideoEncoderFactory();
+	}
+	if (!Factory.IsValid())
+	{
+		return nullptr;
+	}
+
+	FO3DVideoEncodingSettings Settings;
+	Settings.Codec = Codec == EO3DVideoCaptureCodec::AV1 ? EO3DVideoCodec::AV1 : EO3DVideoCodec::H264;
+	Settings.RateControl = RateControl == EO3DVideoCaptureRateControl::VBR ? EO3DVideoRateControl::VBR : EO3DVideoRateControl::CBR;
+	Settings.BitrateBps = static_cast<int64>(FMath::Max(1, BitrateKbps)) * 1000;
+	Settings.FrameRate = FMath::Clamp(static_cast<double>(TargetFrameRate), 1.0, 240.0);
+	Settings.KeyframeIntervalSec = FMath::Max(0.1, static_cast<double>(KeyframeIntervalSeconds));
+	Settings.SubjectName = SubjectName;
+
+	const TSharedRef<FO3DVideoEncodingSink, ESPMode::ThreadSafe> NewSink = MakeShared<FO3DVideoEncodingSink, ESPMode::ThreadSafe>(
+		Target.ToSharedRef(), Factory.ToSharedRef(), Settings);
+	if (!NewSink->Start())
+	{
+		O3D_LOG(LogO3DVideo, Error, "%ls: could not start the video encode worker", *GetPathName());
+		return nullptr;
+	}
+	EncodingSink = NewSink;
+	return NewSink;
+}
+
 void UO3DSenderVideoCaptureComponent::ReleaseSink()
 {
 	if (!Sink.IsValid())
@@ -378,6 +432,7 @@ void UO3DSenderVideoCaptureComponent::ReleaseSink()
 	}
 	Sink->OnCaptureStopped();
 	Sink.Reset();
+	EncodingSink.Reset();
 	if (RenderState.IsValid())
 	{
 		ENQUEUE_RENDER_COMMAND(O3DVideoCaptureDiscard)([State = RenderState](FRHICommandListImmediate&)
