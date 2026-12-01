@@ -44,7 +44,7 @@ The 2026-12-01 batch is done: #476 (MoQ "Experimental" label and one-time draft-
 
 - **G-W1 codec scan:** `check-no-video-codecs.sh` passes on the Fab zip with `livekit_ffi` v0.4.0 in it (WR-0, #484).
 - **G-W2 notices:** generated notices for everything in `livekit_ffi.dll`, checked by the licence index.
-- **G-W3 counsel:** L1 reframed for the codec-free DLL in Fab, W2 (patent-pool claims on VP8, VP9 and AV1), and W1 (whether driving the OS's H.264 encoders needs our own licence; if yes, H.264 is switched off and the rest ships).
+- **G-W3 counsel:** L1 reframed for the codec-free DLL in Fab, W2 (patent-pool claims on VP8, VP9 and AV1). W1 is settled: counsel cleared H.264 through the OS's codecs on 2026-12-01, provided no H.264 code ships, which G-W1's codec scan enforces.
 - **G-W4 Fab rules:** the Experimental AVCodecs dependency declared and building on Fab's farm; prebuilt `livekit_ffi.dll` accepted (row 5).
 - **G-W5 the work:** WP-F12 (WebRTC back in the main plugin), ADR 0016 (MoQ video) written and accepted, ADR 0017 (WebRTC media) accepted, their work packages merged with tests, and the desk runs in ADR 0018.
 
@@ -59,7 +59,7 @@ Decided by the maintainer (2026-12-01):
 Still open:
 
 - **The LiveLink source name** (UX-5).
-- **Counsel questions L2 and L3** (MoQ gate G3), the reframed L1 and W2 (ADR 0018 gate G-W3); W1 for H.264, which 1.0 drives through the OS's hardware encoders (maintainer, 2026-12-01). L4 is settled (mass market, maintainer, 2026-12-01), and mlkem-native is under its MIT option (#477).
+- **Counsel questions L2 and L3** (MoQ gate G3), the reframed L1 and W2 (ADR 0018 gate G-W3). W1 (H.264 through the OS's hardware codecs) is settled: counsel cleared it on 2026-12-01 while no H.264 code ships. L4 is settled (mass market, maintainer, 2026-12-01), and mlkem-native is under its MIT option (#477).
 
 At the desk:
 
