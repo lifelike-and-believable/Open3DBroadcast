@@ -1424,7 +1424,8 @@ bool FWebRTCA1CapabilitiesTest::RunTest(const FString& Parameters)
 	FO3DTransportCapabilities Registered;
 	if (FO3DTransportRegistry::Get().GetCapabilities(TEXT("WebRTC"), Lossy, Registered))
 	{
-		TestTrue(TEXT("The registered descriptor reports the same values"), Registered == LossyCaps);
+		// The registered descriptor adds video when the loaded livekit_ffi has it (WR-5).
+		TestTrue(TEXT("The registered descriptor reports the same values"), Registered == WebRTCUtils::GetCapabilities(Lossy, GetLinkedLkFfiApi().HasVideo()));
 	}
 
 #if PLATFORM_WINDOWS

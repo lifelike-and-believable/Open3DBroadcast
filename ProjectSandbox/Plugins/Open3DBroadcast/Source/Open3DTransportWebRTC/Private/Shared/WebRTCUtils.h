@@ -101,9 +101,10 @@ namespace WebRTCUtils
      * (iii): ReliableOrdered on the reliable data channel (livekit_ffi 0.4's delivery contract,
      * ADR 0005 Q4), Unreliable when webrtc.prefer_lossy is set (the sender then turns on
      * lk_set_lossy_unreliable). The sender reports joining participants (bPeerJoinSignal,
-     * ADR 0005 (vi)). A frame above ReliableMaxDataBytes is refused (TooLarge).
+     * ADR 0005 (vi)). A frame above ReliableMaxDataBytes is refused (TooLarge). Video both ways
+     * when the loaded livekit_ffi has the video API (bVideo: FLkFfiApi::HasVideo; WR-5, WR-6).
      */
-    inline FO3DTransportCapabilities GetCapabilities(const FO3DTransportConfig& Config)
+    inline FO3DTransportCapabilities GetCapabilities(const FO3DTransportConfig& Config, bool bVideo = false)
     {
         FO3DTransportCapabilities Caps;
         Caps.bSend = true;
@@ -117,6 +118,8 @@ namespace WebRTCUtils
             ? EO3DDeliveryGuarantee::Unreliable
             : EO3DDeliveryGuarantee::ReliableOrdered;
         Caps.MaxPayloadBytes = ReliableMaxDataBytes;
+        Caps.bVideoSend = bVideo;
+        Caps.bVideoReceive = bVideo;
         return Caps;
     }
 

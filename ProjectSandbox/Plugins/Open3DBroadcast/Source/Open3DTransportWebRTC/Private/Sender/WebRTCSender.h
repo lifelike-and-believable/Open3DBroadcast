@@ -23,6 +23,10 @@ THIRD_PARTY_INCLUDES_END
 // Per-instance LiveKit function table (ADR 0006 F2)
 #include "../Shared/LiveKitFfiApi.h"
 
+// Video (WR-5)
+#include "../Shared/WebRTCHostVideoCodecs.h"
+#include "../Shared/WebRTCVideo.h"
+
 // Token management
 #include "../Shared/WebRTCTokenManager.h"
 #include "../Shared/WebRTCUtils.h"
@@ -89,6 +93,45 @@ struct FWebRTCSenderLink
      */
     FCriticalSection PeerJoinedLock;
     FO3DPeerJoinedCallback PeerJoined;
+
+    /** One frame from a video sink, waiting for the video worker. */
+    struct FPendingVideoFrame
+    {
+        FString StreamLabel;
+        FO3DVideoFrame Frame;
+        double CaptureTimeSec = 0.0;
+    };
+
+    /**
+     * Video (WR-5, ADR 0017 item 3). Video sinks put frames here and wake VideoWorker, which
+     * captures them into LiveKit video tracks; a sink never calls LiveKit. DropOldest: at
+     * VideoQueueCapacity frames, a new frame pushes out the oldest waiting one, as livekit_ffi's own
+     * hand-off replaces a waiting frame (livekit_ffi.h, lk_video_track_capture_i420).
+     */
+    static constexpr int32 VideoQueueCapacity = 4;
+    FCriticalSection VideoQueueMutex;
+    TArray<FPendingVideoFrame> VideoQueue;
+    /**
+     * Runs FO3DWebRTCSender's video body. Here, not in the sender, so a sink that outlives the
+     * sender can still wake it safely; the sender starts and stops it.
+     */
+    FO3DTransportWorker VideoWorker;
+    /** Set by Start once VideoWorker runs, cleared by Stop before it stops: sinks accept frames only while set. */
+    std::atomic<bool> bVideoAccepting{ false };
+    /** The track codec has a host encoder (Path B), so a GPU texture frame can be sent. */
+    std::atomic<bool> bVideoNativeFrames{ false };
+    /** Frames sinks accepted, frames LiveKit took, and accepted or refused frames that were not sent. */
+    std::atomic<int64> VideoFramesSubmitted{ 0 };
+    std::atomic<int64> VideoFramesCaptured{ 0 };
+    std::atomic<int64> VideoFramesDropped{ 0 };
+};
+
+/** Video counters of one sender (WR-5); IOpen3DSender's stats count mocap only. */
+struct FWebRTCVideoSendStats
+{
+    int64 Submitted = 0;
+    int64 Captured = 0;
+    int64 Dropped = 0;
 };
 
 /**
@@ -138,9 +181,12 @@ public:
     /**
      * Constructs a sender that calls LiveKit through InFfi, and fetches tokens with fetchers
      * from InTokenFetcherFactory (null uses the HTTP fetcher). InClock replaces
-     * FPlatformTime::Seconds() for the reconnect timing, so tests need no sleeps. Used by tests.
+     * FPlatformTime::Seconds() for the reconnect timing, so tests need no sleeps.
+     * InHostVideoCodecs are registered before connecting (WR-5); null registers none, so a test's
+     * fake never reaches the process's instance, which the production constructor uses. Used by tests.
      */
-    explicit FO3DWebRTCSender(const FLkFfiApi& InFfi, FO3DTokenFetcherFactory InTokenFetcherFactory = nullptr, TFunction<double()> InClock = nullptr);
+    explicit FO3DWebRTCSender(const FLkFfiApi& InFfi, FO3DTokenFetcherFactory InTokenFetcherFactory = nullptr, TFunction<double()> InClock = nullptr,
+        FWebRTCHostVideoCodecsPtr InHostVideoCodecs = nullptr);
 
     virtual ~FO3DWebRTCSender() override;
 
@@ -176,6 +222,19 @@ public:
     virtual EO3DConnectionState GetConnectionState() const override { return ConnectionState.Get(); }
     virtual void SetStateChangedCallback(FO3DConnectionStateCallback Callback) override { ConnectionState.SetCallback(MoveTemp(Callback)); }
     virtual TSharedPtr<IO3DSenderAudioSink, ESPMode::ThreadSafe> CreateAudioSink(const FO3DTransportAudioConfig& AudioConfig) override;
+    /**
+     * Video (WR-5, ADR 0017): a sink whose SubmitFrame only queues the frame (DropOldest) for the
+     * video worker, which publishes one LiveKit video track per stream label. Null without
+     * livekit_ffi video (FLkFfiApi::HasVideo) or before Initialize. Game thread.
+     * - Path B: the track's codec has a host encoder (FWebRTCHostVideoCodecs): frames go to
+     *   lk_video_track_capture_native, GPU textures included.
+     * - Path A: libwebrtc encodes in software (VP8, VP9, AV1): frames must be CpuBgra and go to
+     *   lk_video_track_capture_bgra; a GpuTexture frame is refused.
+     * The codec is webrtc.video_codec (WebRTCVideo::CodecOptionKey), resolved in Start; H.264
+     * without a host encoder, or a codec LiveKit refuses (602), falls back to VP8 with a warning.
+     * Simulcast is off.
+     */
+    virtual TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> CreateVideoSink() override;
     /** ADR 0005 (vi): called from LiveKit's thread for each remote participant that joins, see FWebRTCSenderLink::PeerJoined. */
     virtual void SetPeerJoinedCallback(FO3DPeerJoinedCallback Callback) override;
     /** WP-R1: called on the worker for a queued frame it did not send, and on the game thread (Tick) after LiveKit reconnects. */
@@ -204,6 +263,14 @@ public:
      */
     bool WaitForWorkerIdleForTesting(double TimeoutSeconds = 5.0) const;
 
+    /** Test hook: waits until no video frame is queued and the video worker is between frames. */
+    bool WaitForVideoIdleForTesting(double TimeoutSeconds = 5.0) const;
+
+    FWebRTCVideoSendStats GetVideoStats() const;
+
+    /** The codec new video tracks use; set by Start (WR-5). */
+    EO3DVideoCodec GetVideoCodecForTesting() const { return static_cast<EO3DVideoCodec>(VideoCodec.load()); }
+
 private:
     /** Immutable after construction. */
     const FLkFfiApi Ffi;
@@ -211,6 +278,9 @@ private:
     TFunction<double()> Clock;
     /** FPlatformTime::Seconds(), or the test's clock. */
     double Now() const { return Clock ? Clock() : FPlatformTime::Seconds(); }
+
+    /** Host video codecs registered before connecting (WR-5); null for none. */
+    const FWebRTCHostVideoCodecsPtr HostVideoCodecs;
 
     // Configuration
     FO3DTransportConfig ActiveConfig;
@@ -289,6 +359,37 @@ private:
     /** Control has its own log throttle, so its failures never hide a mocap message. Any thread. */
     std::atomic<double> LastControlErrorLogTime{ 0.0 };
     void RecordDroppedFrame();
+
+    // Video (WR-5).
+    /** webrtc.video_codec of the initialized config. */
+    WebRTCVideo::ECodecChoice VideoCodecChoice = WebRTCVideo::ECodecChoice::Auto;
+    /** EO3DVideoCodec new tracks use. Start sets it; the video worker falls back to VP8 after a 602. */
+    std::atomic<uint8> VideoCodec{ static_cast<uint8>(EO3DVideoCodec::VP8) };
+    /** One published video track per stream label. Video worker only; Stop, once the worker is joined. */
+    struct FVideoTrack
+    {
+        LkVideoTrackHandle* Handle = nullptr;
+        int32 Width = 0;
+        int32 Height = 0;
+        bool bNative = false;
+    };
+    TMap<FString, FVideoTrack> VideoTracks;
+    /** Video worker: no new track for a label before this time after a failed lk_video_track_create. */
+    TMap<FString, double> VideoTrackRetryTime;
+    /** Set by the video worker around each frame; WaitForVideoIdleForTesting reads it. */
+    std::atomic<bool> bVideoWorkerBusy{ false };
+    FO3DLogThrottle WebRTCVideoTrackLog;
+    /** Game thread (Start): picks VideoCodec from VideoCodecChoice and the registered host encoders. */
+    void ResolveVideoCodec();
+    /** Video worker thread. */
+    uint32 RunVideoIteration();
+    void CaptureVideoFrame(FWebRTCSenderLink::FPendingVideoFrame&& Pending);
+    /** Video worker, inside Link->Gate: the label's track at this size, created if needed; null when none could be. */
+    FVideoTrack* FindOrCreateVideoTrack(const FString& StreamLabel, int32 Width, int32 Height);
+    /** Video worker inside the gate, or the game thread after the worker stopped. */
+    void DestroyVideoTrack(const FString& StreamLabel);
+    /** Game thread (Stop): the video queue's frames count as dropped. */
+    void DrainVideoQueue();
 
     // Connection and token state (game thread only, TRF-3/TRF-15/TRF-23).
     TUniquePtr<FO3DTokenManager> TokenManager;

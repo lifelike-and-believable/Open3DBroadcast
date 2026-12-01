@@ -36,6 +36,8 @@ namespace
     constexpr double BackpressureLogIntervalSec = 2.0;
     /** Idle wait of the worker; an Enqueue wakes it earlier. */
     constexpr uint32 WorkerIdleWaitMs = 50;
+    /** Seconds before the video worker tries again to create a track LiveKit refused. */
+    constexpr double VideoTrackRetryIntervalSec = 1.0;
 
     /**
      * WR-2 / ADR 0005: a full sync is what receivers resync from and later updates name it
@@ -197,6 +199,67 @@ private:
     }
 };
 
+/**
+ * Video sink (WR-5, ADR 0017 item 3). SubmitFrame takes the frame and queues it for the sender's
+ * video worker, which talks to LiveKit; it never calls LiveKit itself, so the render thread or a
+ * readback worker never waits on a track publish or a capture. DropOldest: a full queue loses its
+ * oldest frame, not the new one.
+ *
+ * Lifetime: like the audio sink, it holds the shared FWebRTCSenderLink, never the sender, and
+ * accepts frames only while the sender runs its video worker (bVideoAccepting).
+ */
+class FWebRTCSenderVideoSink final : public IO3DSenderVideoSink
+{
+public:
+    explicit FWebRTCSenderVideoSink(TSharedRef<FWebRTCSenderLink, ESPMode::ThreadSafe> InLink)
+        : Link(MoveTemp(InLink))
+    {
+    }
+
+    virtual bool SubmitFrame(const FString& StreamLabel, FO3DVideoFrame&& Frame, double CaptureTimeSec, const TOptional<FQualifiedFrameTime>& Timecode) override
+    {
+        // Timecode is not sent: livekit_ffi carries no capture time to receivers (ADR 0017 item 6, V4).
+        if (!Link->bVideoAccepting.load())
+        {
+            return false;
+        }
+
+        // Path A takes only CPU BGRA: a texture would need the render thread for its readback.
+        const bool bUsable = Frame.IsValid()
+            && Frame.Width <= WebRTCVideo::MaxFrameSide && Frame.Height <= WebRTCVideo::MaxFrameSide
+            && (Frame.Storage == EO3DVideoFrameStorage::CpuBgra || Link->bVideoNativeFrames.load());
+        if (!bUsable)
+        {
+            Link->VideoFramesDropped.fetch_add(1);
+            return false;
+        }
+
+        bool bEvicted = false;
+        {
+            FScopeLock Lock(&Link->VideoQueueMutex);
+            if (Link->VideoQueue.Num() >= FWebRTCSenderLink::VideoQueueCapacity)
+            {
+                Link->VideoQueue.RemoveAt(0);
+                bEvicted = true;
+            }
+            FWebRTCSenderLink::FPendingVideoFrame& Pending = Link->VideoQueue.AddDefaulted_GetRef();
+            Pending.StreamLabel = StreamLabel;
+            Pending.Frame = MoveTemp(Frame);
+            Pending.CaptureTimeSec = CaptureTimeSec;
+        }
+        if (bEvicted)
+        {
+            Link->VideoFramesDropped.fetch_add(1);
+        }
+        Link->VideoFramesSubmitted.fetch_add(1);
+        Link->VideoWorker.Wake();
+        return true;
+    }
+
+private:
+    TSharedRef<FWebRTCSenderLink, ESPMode::ThreadSafe> Link;
+};
+
 // Static callback for connection state changes
 void FO3DWebRTCSender::OnConnectionState(void* user, LkConnectionState state, int32_t reason_code, const char* message)
 {
@@ -270,14 +333,15 @@ void FO3DWebRTCSender::OnParticipant(void* user, LkParticipantEvent event, const
 }
 
 FO3DWebRTCSender::FO3DWebRTCSender()
-    : FO3DWebRTCSender(GetLinkedLkFfiApi())
+    : FO3DWebRTCSender(GetLinkedLkFfiApi(), nullptr, nullptr, FWebRTCHostVideoCodecs::GetProcessInstance())
 {
 }
 
-FO3DWebRTCSender::FO3DWebRTCSender(const FLkFfiApi& InFfi, FO3DTokenFetcherFactory InTokenFetcherFactory, TFunction<double()> InClock)
+FO3DWebRTCSender::FO3DWebRTCSender(const FLkFfiApi& InFfi, FO3DTokenFetcherFactory InTokenFetcherFactory, TFunction<double()> InClock, FWebRTCHostVideoCodecsPtr InHostVideoCodecs)
     : Ffi(InFfi)
     , TokenFetcherFactory(MoveTemp(InTokenFetcherFactory))
     , Clock(MoveTemp(InClock))
+    , HostVideoCodecs(MoveTemp(InHostVideoCodecs))
     , Link(MakeShared<FWebRTCSenderLink, ESPMode::ThreadSafe>(InFfi))
     , Context(FO3DRuntimeContext::Default())
     , TransportMetrics(Context->GetMetrics().AcquireTransportMetrics(TEXT("WebRTC")))
@@ -448,6 +512,21 @@ FO3DTransportResult FO3DWebRTCSender::Start()
         }
     }
 
+    // livekit_ffi takes host codecs only before the process's first connect (WR-5).
+    if (HostVideoCodecs.IsValid())
+    {
+        HostVideoCodecs->RegisterBeforeFirstConnect(Ffi, *Context);
+    }
+    if (Ffi.HasVideo() && !Link->VideoWorker.IsRunning())
+    {
+        ResolveVideoCodec();
+        if (!Link->VideoWorker.Start(TEXT("O3D_WebRTC_Video_Worker"), [this]() { return RunVideoIteration(); }))
+        {
+            // Mocap and audio do not need it; video stays off for this session.
+            O3D_LOG(LogO3DWebRTCSender, Error, "WebRTC sender could not start its video thread; no video is sent.");
+        }
+    }
+
     // "Connect requested" is tracked separately from the token (TRF-3). If no token is
     // available yet, Tick() connects as soon as the token manager has one.
     bConnectRequested = true;
@@ -462,9 +541,11 @@ FO3DTransportResult FO3DWebRTCSender::Start()
         ConnectionState.End(EO3DConnectionState::Failed, Result);
         bConnectRequested = false;
         Worker.Stop();
+        Link->VideoWorker.Stop();
         return Result;
     }
     bRunning.store(true);
+    Link->bVideoAccepting.store(Link->VideoWorker.IsRunning());
     return FO3DTransportResult::Ok();
 }
 
@@ -478,10 +559,13 @@ void FO3DWebRTCSender::Stop()
     Link->Gate->Close();
 
     bRunning.store(false);
+    Link->bVideoAccepting.store(false);
     // WR-2: the worker finds the gate closed from now on and sends nothing; join it, then
-    // nothing but this thread touches the queue.
+    // nothing but this thread touches the queue. The same for the video worker and its tracks.
     Worker.Stop();
+    Link->VideoWorker.Stop();
     DrainQueue();
+    DrainVideoQueue();
     bConnectRequested = false;
     bConnectIssued = false;
     // Nothing reports a change after Stop: Tick translates LiveKit states only while connecting
@@ -524,6 +608,16 @@ void FO3DWebRTCSender::Stop()
         }
         Link->RetiredAudioTracks.Reset();
     }
+
+    // Video tracks: the video worker is joined, so this thread owns them. Destroyed before the
+    // disconnect, which would otherwise close them first (livekit_ffi.h, "Reconnects").
+    TArray<FString> VideoLabels;
+    VideoTracks.GetKeys(VideoLabels);
+    for (const FString& Label : VideoLabels)
+    {
+        DestroyVideoTrack(Label);
+    }
+    VideoTrackRetryTime.Reset();
 
     // After the SDK gave up, livekit_ffi still holds the room although LiveKit is not connected.
     if (Link->bConnected.Load() || bRoomHeld)
@@ -991,7 +1085,7 @@ FO3DTransportStats FO3DWebRTCSender::GetStats() const
 
 FO3DTransportCapabilities FO3DWebRTCSender::GetCapabilities() const
 {
-    FO3DTransportCapabilities Caps = WebRTCUtils::GetCapabilities(FO3DTransportConfig());
+    FO3DTransportCapabilities Caps = WebRTCUtils::GetCapabilities(FO3DTransportConfig(), Ffi.HasVideo());
     if (bLossyCapabilities.load())
     {
         Caps.Delivery = EO3DDeliveryGuarantee::Unreliable;
@@ -1075,6 +1169,272 @@ TSharedPtr<IO3DSenderAudioSink, ESPMode::ThreadSafe> FO3DWebRTCSender::CreateAud
     return MakeShared<FWebRTCSenderAudioSink, ESPMode::ThreadSafe>(Link);
 }
 
+TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> FO3DWebRTCSender::CreateVideoSink()
+{
+    FScopeLock Lock(&StateMutex);
+    if (!bInitialized.Load() || !Ffi.HasVideo())
+    {
+        return nullptr;
+    }
+    return MakeShared<FWebRTCSenderVideoSink, ESPMode::ThreadSafe>(Link);
+}
+
+void FO3DWebRTCSender::ResolveVideoCodec()
+{
+    const bool bHostH264 = HostVideoCodecs.IsValid() && HostVideoCodecs->HasEncoder(EO3DVideoCodec::H264);
+    EO3DVideoCodec Codec = EO3DVideoCodec::VP8;
+    switch (VideoCodecChoice)
+    {
+    case WebRTCVideo::ECodecChoice::Auto:
+        // The maintainer, 2026-12-01: H.264 when a hardware encoder is present, the same default as MoQ.
+        Codec = bHostH264 ? EO3DVideoCodec::H264 : EO3DVideoCodec::VP8;
+        break;
+    case WebRTCVideo::ECodecChoice::H264:
+        if (bHostH264)
+        {
+            Codec = EO3DVideoCodec::H264;
+        }
+        else
+        {
+            // livekit_ffi has no H.264 of its own (it would refuse the track with 602), and no
+            // H.264 code ships with the plugin, so only a host encoder can send it.
+            O3D_LOG(LogO3DWebRTCSender, Warning, "WebRTC video: %ls is h264, but no hardware H.264 encoder is registered; sending VP8 instead.", WebRTCVideo::CodecOptionKey);
+            Codec = EO3DVideoCodec::VP8;
+        }
+        break;
+    case WebRTCVideo::ECodecChoice::VP9:
+        Codec = EO3DVideoCodec::VP9;
+        break;
+    case WebRTCVideo::ECodecChoice::AV1:
+        Codec = EO3DVideoCodec::AV1;
+        break;
+    default:
+        Codec = EO3DVideoCodec::VP8;
+        break;
+    }
+    VideoCodec.store(static_cast<uint8>(Codec));
+    Link->bVideoNativeFrames.store(HostVideoCodecs.IsValid() && HostVideoCodecs->HasEncoder(Codec));
+    O3D_LOG(LogO3DWebRTCSender, Log, "WebRTC video: %ls through %ls", WebRTCVideo::LexCodec(Codec),
+        Link->bVideoNativeFrames.load() ? TEXT("the host encoder") : TEXT("libwebrtc's software encoder"));
+}
+
+uint32 FO3DWebRTCSender::RunVideoIteration()
+{
+    bVideoWorkerBusy.store(true);
+    FWebRTCSenderLink::FPendingVideoFrame Pending;
+    bool bHaveFrame = false;
+    {
+        FScopeLock Lock(&Link->VideoQueueMutex);
+        if (Link->VideoQueue.Num() > 0)
+        {
+            Pending = MoveTemp(Link->VideoQueue[0]);
+            Link->VideoQueue.RemoveAt(0);
+            bHaveFrame = true;
+        }
+    }
+    if (bHaveFrame)
+    {
+        CaptureVideoFrame(MoveTemp(Pending));
+    }
+    bVideoWorkerBusy.store(false);
+    return bHaveFrame ? 0 : WorkerIdleWaitMs;
+}
+
+void FO3DWebRTCSender::CaptureVideoFrame(FWebRTCSenderLink::FPendingVideoFrame&& Pending)
+{
+    // The gate keeps ClientHandle alive across the track and capture calls, as for mocap sends.
+    FO3DLifetimeGate::FReadScope Scope(*Link->Gate, Link->Gate->GetEpoch());
+    if (!Scope || !Link->ClientHandle || !Link->bConnected.Load())
+    {
+        Link->VideoFramesDropped.fetch_add(1);
+        return;
+    }
+
+    const FString Label = Pending.StreamLabel.IsEmpty() ? FString(TEXT("video_0")) : Pending.StreamLabel;
+    FO3DVideoFrame& Frame = Pending.Frame;
+    FVideoTrack* Track = FindOrCreateVideoTrack(Label, Frame.Width, Frame.Height);
+    if (!Track)
+    {
+        Link->VideoFramesDropped.fetch_add(1);
+        return;
+    }
+
+    // livekit_ffi.h: any monotonic clock; only the spacing between frames matters.
+    const int64 CaptureTimeUs = static_cast<int64>(Pending.CaptureTimeSec * 1.0e6);
+    LkResult Result{};
+    if (Track->bNative)
+    {
+        FWebRTCNativeVideoFrame* Native = new FWebRTCNativeVideoFrame();
+        Native->Frame = MoveTemp(Frame);
+        Native->CaptureTimeSec = Pending.CaptureTimeSec;
+        const uint32 Width = static_cast<uint32>(Native->Frame.Width);
+        const uint32 Height = static_cast<uint32>(Native->Frame.Height);
+        Result = Ffi.lk_video_track_capture_native(Track->Handle, Native, Width, Height, CaptureTimeUs);
+        if (Result.code != 0)
+        {
+            // On an error the frame stays the caller's (livekit_ffi.h, lk_video_track_capture_native).
+            delete Native;
+        }
+    }
+    else if (Frame.Storage == EO3DVideoFrameStorage::CpuBgra)
+    {
+        Result = Ffi.lk_video_track_capture_bgra(Track->Handle, Frame.Bgra.GetData(), static_cast<uint32>(Frame.StrideBytes),
+            static_cast<uint32>(Frame.Width), static_cast<uint32>(Frame.Height), CaptureTimeUs);
+    }
+    else
+    {
+        // A texture queued before a 602 moved the track to libwebrtc's VP8 (Path A).
+        Link->VideoFramesDropped.fetch_add(1);
+        return;
+    }
+
+    if (Result.code == 0)
+    {
+        Link->VideoFramesCaptured.fetch_add(1);
+        return;
+    }
+
+    Link->VideoFramesDropped.fetch_add(1);
+    Ffi.TakeMessage(Result);
+    if (Result.code == 605)
+    {
+        // lk_disconnect (a reconnect after LiveKit gave up, ADR 0015) closed the track; the next
+        // frame publishes a new one (livekit_ffi.h, "Reconnects").
+        DestroyVideoTrack(Label);
+    }
+}
+
+FO3DWebRTCSender::FVideoTrack* FO3DWebRTCSender::FindOrCreateVideoTrack(const FString& StreamLabel, int32 Width, int32 Height)
+{
+    if (FVideoTrack* Existing = VideoTracks.Find(StreamLabel))
+    {
+        if (Existing->Width == Width && Existing->Height == Height)
+        {
+            return Existing;
+        }
+        // Every frame of a track has the track's size (livekit_ffi.h, LkVideoTrackConfig).
+        DestroyVideoTrack(StreamLabel);
+    }
+
+    const double NowSec = FPlatformTime::Seconds();
+    if (const double* RetryTime = VideoTrackRetryTime.Find(StreamLabel))
+    {
+        if (NowSec < *RetryTime)
+        {
+            return nullptr;
+        }
+    }
+
+    // The converter lives across the FFI call (TRF-2).
+    const FTCHARToUTF8 NameUtf8(*StreamLabel);
+    EO3DVideoCodec Codec = static_cast<EO3DVideoCodec>(VideoCodec.load());
+    LkVideoTrackHandle* Handle = nullptr;
+    LkResult Result{};
+    for (;;)
+    {
+        LkVideoTrackConfig TrackConfig;
+        TrackConfig.struct_size = sizeof(LkVideoTrackConfig);
+        TrackConfig.track_name = NameUtf8.Get();
+        TrackConfig.width = static_cast<uint32_t>(Width);
+        TrackConfig.height = static_cast<uint32_t>(Height);
+        TrackConfig.max_fps = 0.0; // the SDK's defaults for the resolution
+        TrackConfig.max_bitrate_bps = 0;
+        TrackConfig.codec = WebRTCVideo::ToLkCodec(Codec);
+        // ADR 0017 W11: off engine to engine (the SDK's own default is on); a host codec refuses it anyway.
+        TrackConfig.simulcast = 0;
+        TrackConfig.source = LkVideoSourceCamera;
+        // Blocks for one signalling round trip, here on the video worker.
+        Result = Ffi.lk_video_track_create(Link->ClientHandle, &TrackConfig, &Handle);
+        if (Result.code == 602 && Codec != EO3DVideoCodec::VP8)
+        {
+            // livekit_ffi.h: 602 "codec not available". VP8 is in every build.
+            O3D_LOG(LogO3DWebRTCSender, Warning, "WebRTC video: LiveKit cannot send %ls (%ls); sending VP8 instead.",
+                WebRTCVideo::LexCodec(Codec), *Ffi.TakeMessage(Result));
+            Codec = EO3DVideoCodec::VP8;
+            VideoCodec.store(static_cast<uint8>(Codec));
+            Link->bVideoNativeFrames.store(HostVideoCodecs.IsValid() && HostVideoCodecs->HasEncoder(Codec));
+            continue;
+        }
+        break;
+    }
+
+    if (Result.code != 0 || !Handle)
+    {
+        VideoTrackRetryTime.Add(StreamLabel, NowSec + VideoTrackRetryIntervalSec);
+        const FString Message = Ffi.TakeMessage(Result);
+        int64 Suppressed = 0;
+        if (WebRTCVideoTrackLog.ShouldLog(Suppressed))
+        {
+            O3D_LOG(LogO3DWebRTCSender, Warning, "WebRTC video: could not publish track '%ls' (%dx%d, code=%d): %ls; %lld similar since the last warning",
+                *StreamLabel, Width, Height, Result.code, *Message, Suppressed);
+        }
+        return nullptr;
+    }
+
+    VideoTrackRetryTime.Remove(StreamLabel);
+    FVideoTrack& Track = VideoTracks.Add(StreamLabel);
+    Track.Handle = Handle;
+    Track.Width = Width;
+    Track.Height = Height;
+    Track.bNative = HostVideoCodecs.IsValid() && HostVideoCodecs->HasEncoder(Codec);
+    O3D_LOG(LogO3DWebRTCSender, Log, "Published video track '%ls' (%dx%d, %ls)", *StreamLabel, Width, Height, WebRTCVideo::LexCodec(Codec));
+    return &Track;
+}
+
+void FO3DWebRTCSender::DestroyVideoTrack(const FString& StreamLabel)
+{
+    FVideoTrack Track;
+    if (!VideoTracks.RemoveAndCopyValue(StreamLabel, Track) || !Track.Handle)
+    {
+        return;
+    }
+    const LkResult Result = Ffi.lk_video_track_destroy(Track.Handle);
+    if (Result.code != 0)
+    {
+        O3D_LOG(LogO3DWebRTCSender, Warning, "Failed to destroy video track '%ls' (code=%d): %ls", *StreamLabel, Result.code, *Ffi.TakeMessage(Result));
+    }
+}
+
+void FO3DWebRTCSender::DrainVideoQueue()
+{
+    TArray<FWebRTCSenderLink::FPendingVideoFrame> Drained;
+    {
+        FScopeLock Lock(&Link->VideoQueueMutex);
+        Drained = MoveTemp(Link->VideoQueue);
+        Link->VideoQueue.Reset();
+    }
+    Link->VideoFramesDropped.fetch_add(Drained.Num());
+}
+
+bool FO3DWebRTCSender::WaitForVideoIdleForTesting(double TimeoutSeconds) const
+{
+    const double Deadline = FPlatformTime::Seconds() + TimeoutSeconds;
+    do
+    {
+        bool bEmpty = false;
+        {
+            FScopeLock Lock(&Link->VideoQueueMutex);
+            bEmpty = Link->VideoQueue.Num() == 0;
+        }
+        if (bEmpty && !bVideoWorkerBusy.load())
+        {
+            return true;
+        }
+        FPlatformProcess::YieldThread();
+    }
+    while (FPlatformTime::Seconds() < Deadline);
+    return false;
+}
+
+FWebRTCVideoSendStats FO3DWebRTCSender::GetVideoStats() const
+{
+    FWebRTCVideoSendStats VideoStats;
+    VideoStats.Submitted = Link->VideoFramesSubmitted.load();
+    VideoStats.Captured = Link->VideoFramesCaptured.load();
+    VideoStats.Dropped = Link->VideoFramesDropped.load();
+    return VideoStats;
+}
+
 FO3DTransportResult FO3DWebRTCSender::ParseConfig(const FO3DTransportConfig& Config)
 {
     const FString HostAddress = Config.Uri;
@@ -1142,6 +1502,12 @@ FO3DTransportResult FO3DWebRTCSender::ParseConfig(const FO3DTransportConfig& Con
     }
 
     bPreferLossyData = O3DTransportOptions::GetBool(Config.AdvancedParams, WebRTCUtils::PreferLossyOptionKey, /*Default=*/false);
+
+    const FString CodecValue = O3DTransportOptions::GetString(Config.AdvancedParams, WebRTCVideo::CodecOptionKey);
+    if (!WebRTCVideo::ParseCodecChoice(CodecValue, VideoCodecChoice))
+    {
+        O3D_LOG(LogO3DWebRTCSender, Warning, "WebRTC sender: unknown %ls '%ls'; using auto.", WebRTCVideo::CodecOptionKey, *CodecValue);
+    }
     bLossyCapabilities.store(bPreferLossyData);
 
     return FO3DTransportResult::Ok();

@@ -6,6 +6,7 @@
 #include "O3DLogThrottle.h"
 #include "O3DRedact.h"
 #include "../Shared/WebRTCUtils.h"
+#include "../Shared/WebRTCVideo.h"
 #include "HAL/PlatformTime.h"
 #include "Logging/LogMacros.h"
 #include "Math/NumericLimits.h"
@@ -293,13 +294,44 @@ void FO3DWebRTCReceiver::OnAudioReceivedEx(void* user, const int16_t* pcm_interl
     }
 }
 
+void FO3DWebRTCReceiver::OnVideoFrame(void* user, const char* participant, const char* track, const LkVideoFrameI420* frame)
+{
+    const TSharedPtr<FWebRTCReceiverLink, ESPMode::ThreadSafe> Self = GetReceiverLinkRegistry().Resolve(user);
+    if (!Self.IsValid() || !frame)
+    {
+        return;
+    }
+    const TSharedPtr<IO3DReceiverVideoSink, ESPMode::ThreadSafe> Sink = Self->GetVideoSink();
+    if (!Sink.IsValid())
+    {
+        return;
+    }
+
+    // Validated and copied here: the planes live only for this call, and their sizes come from a
+    // remote peer's stream. Nothing is logged per frame.
+    FO3DDecodedVideoFrame Decoded;
+    if (!WebRTCVideo::CopyI420Frame(*frame, Decoded))
+    {
+        return;
+    }
+    // The track name is the stream label the sender used, as audio's is (TRF-31).
+    Decoded.StreamLabel = WebRTCUtils::DecodeUtf8Label(track);
+    Decoded.SubjectName = Decoded.StreamLabel;
+    // timestamp_us is the receiver's clock, not the sender's capture time (livekit_ffi.h,
+    // LkVideoFrameI420), which livekit_ffi does not carry (ADR 0017 item 6, V4); 0 says unknown.
+    Decoded.CaptureTimeSec = 0.0;
+    Sink->SubmitDecodedFrame(MoveTemp(Decoded));
+}
+
 FO3DWebRTCReceiver::FO3DWebRTCReceiver()
-    : FO3DWebRTCReceiver(GetLinkedLkFfiApi())
+    : FO3DWebRTCReceiver(GetLinkedLkFfiApi(), nullptr, nullptr, FWebRTCHostVideoCodecs::GetProcessInstance())
 {
 }
 
-FO3DWebRTCReceiver::FO3DWebRTCReceiver(const FLkFfiApi& InFfi, FO3DTokenFetcherFactory InTokenFetcherFactory, TFunction<double()> InClock)
+FO3DWebRTCReceiver::FO3DWebRTCReceiver(const FLkFfiApi& InFfi, FO3DTokenFetcherFactory InTokenFetcherFactory, TFunction<double()> InClock, FWebRTCHostVideoCodecsPtr InHostVideoCodecs)
     : Ffi(InFfi)
+    , HostVideoCodecs(MoveTemp(InHostVideoCodecs))
+    , Context(FO3DRuntimeContext::Default())
     , TokenFetcherFactory(MoveTemp(InTokenFetcherFactory))
     , Clock(MoveTemp(InClock))
     , Link(MakeShared<FWebRTCReceiverLink, ESPMode::ThreadSafe>())
@@ -359,6 +391,7 @@ FO3DTransportResult FO3DWebRTCReceiver::Initialize(const FO3DTransportConfig& Co
     }
 
     ActiveAudioConfig = Config.Audio;
+    Context = FO3DRuntimeContext::OrDefault(Config.Context);
 
     if (!SetupClientHandle())
     {
@@ -428,6 +461,12 @@ FO3DTransportResult FO3DWebRTCReceiver::Start()
         return Result;
     }
 
+    // livekit_ffi takes host codecs only before the process's first connect (WR-6).
+    if (HostVideoCodecs.IsValid())
+    {
+        HostVideoCodecs->RegisterBeforeFirstConnect(Ffi, *Context);
+    }
+
     // "Connect requested" is tracked separately from the token (TRF-3). Without a token yet,
     // Poll() connects as soon as the token manager has one.
     bConnectRequested = true;
@@ -477,6 +516,10 @@ void FO3DWebRTCReceiver::Stop()
         // which is still safe.
         FScopeLock SinkLock(&Link->AudioSinkMutex);
         Link->AudioSink.Reset();
+    }
+    {
+        FScopeLock SinkLock(&Link->VideoSinkMutex);
+        Link->VideoSink.Reset();
     }
     Link->FrameQueue.Empty();
 
@@ -636,6 +679,24 @@ void FO3DWebRTCReceiver::SetAudioSink(const TSharedPtr<IO3DReceiverAudioSink, ES
     }
 }
 
+void FO3DWebRTCReceiver::SetVideoSink(const TSharedPtr<IO3DReceiverVideoSink, ESPMode::ThreadSafe>& Sink)
+{
+    FScopeLock Lock(&StateMutex);
+    if (!Ffi.HasVideo())
+    {
+        return;
+    }
+    {
+        FScopeLock SinkLock(&Link->VideoSinkMutex);
+        Link->VideoSink = Sink;
+    }
+    if (ClientHandle)
+    {
+        LogIfFailed(Ffi, Ffi.lk_client_set_video_callback(ClientHandle, Sink.IsValid() ? &FO3DWebRTCReceiver::OnVideoFrame : nullptr, Sink.IsValid() ? LinkToken : nullptr),
+            TEXT("LiveKit set video callback"));
+    }
+}
+
 void FO3DWebRTCReceiver::SetControlSink(const TSharedPtr<IO3DReceiverControlSink, ESPMode::ThreadSafe>& Sink)
 {
     FScopeLock Lock(&StateMutex);
@@ -754,6 +815,12 @@ bool FO3DWebRTCReceiver::SetupClientHandle()
     LogIfFailed(Ffi, Ffi.lk_set_default_data_labels(ClientHandle, "o3ds-rel", "o3ds-lossy"),
         TEXT("LiveKit set default data labels"));
 
+    if (Ffi.HasVideo() && Link->GetVideoSink().IsValid())
+    {
+        LogIfFailed(Ffi, Ffi.lk_client_set_video_callback(ClientHandle, FO3DWebRTCReceiver::OnVideoFrame, LinkToken),
+            TEXT("LiveKit set video callback"));
+    }
+
     if (ActiveAudioConfig.bEnableAudio && ActiveAudioConfig.SampleRate > 0 && ActiveAudioConfig.NumChannels > 0)
     {
         LogIfFailed(Ffi, Ffi.lk_set_audio_output_format(ClientHandle, ActiveAudioConfig.SampleRate, ActiveAudioConfig.NumChannels),
@@ -772,6 +839,10 @@ void FO3DWebRTCReceiver::DestroyClientHandle(const TCHAR* Context)
 
     LogIfFailed(Ffi, Ffi.lk_client_set_data_callback_ex(ClientHandle, nullptr, nullptr), TEXT("LiveKit clear extended data callback"));
     LogIfFailed(Ffi, Ffi.lk_client_set_audio_callback_ex(ClientHandle, nullptr, nullptr), TEXT("LiveKit clear audio callback"));
+    if (Ffi.HasVideo())
+    {
+        LogIfFailed(Ffi, Ffi.lk_client_set_video_callback(ClientHandle, nullptr, nullptr), TEXT("LiveKit clear video callback"));
+    }
     LogIfFailed(Ffi, Ffi.lk_set_connection_callback(ClientHandle, nullptr, nullptr), TEXT("LiveKit clear connection callback"));
 
     LogIfFailed(Ffi, Ffi.lk_disconnect(ClientHandle), Context);
