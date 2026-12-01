@@ -29,4 +29,16 @@ public:
 
 	/** moq_version() of the loaded library, or empty when not loaded or missing. */
 	static FString GetVersion(const FO3DFfiLibrary& Library);
+
+	/**
+	 * Logs the Warning that MoQ is Experimental and names the draft its relays must speak
+	 * (ADR 0002 §4, WP-F9) the first time it is called in the process, and nothing after. Called
+	 * when a MoQ sender or receiver is created. Any thread.
+	 */
+	static void WarnExperimentalOnce();
+
+#if WITH_DEV_AUTOMATION_TESTS
+	/** Makes the next WarnExperimentalOnce() log again, as in a new process. */
+	static void ResetExperimentalWarningForTest();
+#endif
 };
