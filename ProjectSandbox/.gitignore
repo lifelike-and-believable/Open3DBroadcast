@@ -28,6 +28,9 @@ Plugins/Open3DBroadcast/**
 !Plugins/Open3DBroadcast/Source/**
 !Plugins/Open3DBroadcast/Config/
 !Plugins/Open3DBroadcast/Config/**
+# Plugin content (sample maps, "CanContainContent": true).
+!Plugins/Open3DBroadcast/Content/
+!Plugins/Open3DBroadcast/Content/**
 
 # The WebRTC add-on plugin (WP-F11, ADR 0002): same layout, same rules.
 !Plugins/Open3DBroadcastWebRTC/

@@ -10,7 +10,7 @@
 	"DocsURL": "https://github.com/lifelike-and-believable/Open3DBroadcast/blob/develop/ProjectSandbox/Plugins/Open3DBroadcast/USER_GUIDE.md",
 	"MarketplaceURL": "",
 	"SupportURL": "https://github.com/lifelike-and-believable/Open3DBroadcast/issues",
-	"CanContainContent": false,
+	"CanContainContent": true,
 	"IsBetaVersion": true,
 	"IsExperimentalVersion": false,
 	"Installed": false,
