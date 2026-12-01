@@ -468,6 +468,7 @@ Each WP lists: **Priority · Size · Owner**, **Findings**, **Goal**, **Approach
 - **Findings:** summary section of `fab-ci-docs.md`
 - **Approach:** read the live "Fab Technical Requirements" and "Fab Plugin Compilation Environment" pages. Record the checklist, with the retrieval date, in `docs/fab/requirements.md`. Correct any row of the checklist in `fab-ci-docs.md` that turns out to be wrong.
 - **Acceptance:** a maintainer has reviewed `docs/fab/requirements.md`. Every WP-F* acceptance line refers to it.
+- **Progress (2026-12-01):** drafted in [`docs/fab/requirements.md`](../fab/requirements.md) from Epic's structure page and second-hand TR numbers; the live TR page is still unread (blocked in cloud sessions). Waiting on the maintainer's review.
 
 #### WP-F1: Packaging layout  ·  P0 · M · coding (after D3)
 - **Findings:** FAB-2, FAB-6, CORE-20, CORE-21, HYG-2
