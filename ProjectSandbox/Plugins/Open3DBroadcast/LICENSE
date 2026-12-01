@@ -1,3 +1,21 @@
+Open3DBroadcast
+Copyright 2026 Lifelike & Believable. All rights reserved.
+Author: Athomas Goldberg.
+
+If you obtained this plugin from Fab, the Fab End User License Agreement
+governs your use of it. No other licence to the Lifelike & Believable code is
+granted by this file.
+
+Open3DBroadcast includes code derived from Open3DStream (https://open3dstream.com/),
+which remains under its own licence, reproduced in full below. Source files that
+came from Open3DStream say so in their headers ("Portions Copyright (c)
+Open3DStream Contributors"). Third-party components are listed in
+THIRD_PARTY_LICENSES.md.
+
+--------------------------------------------------------------------------------
+Open3DStream licence
+--------------------------------------------------------------------------------
+
 MIT License
 
 Copyright (c) 2020-2024 Alastair Macleod
