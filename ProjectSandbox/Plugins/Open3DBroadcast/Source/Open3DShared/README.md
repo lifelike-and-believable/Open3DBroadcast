@@ -5,8 +5,8 @@ registry, the send and receive building blocks transports share, the audio codec
 bus, credentials, metrics and option handling. It holds no transport and no editor code.
 
 - **Dependencies:** public Core, CoreUObject, Engine, DeveloperSettings; private Projects,
-  Sockets and Open3DStreamCore. The public headers do not include the core library. Opus is
-  linked on Win64 (`O3D_WITH_OPUS`).
+  Sockets and Open3DStreamCore. The public headers do not include the core library. On Win64 it
+  links the engine's `libOpus` module (`O3D_WITH_OPUS`).
 - **Targets:** Editor, Game and Client.
 - **Related docs** (in the GitHub repository, not in the Fab package): the byte layouts in
   [docs/wire-format.md](https://github.com/lifelike-and-believable/Open3DBroadcast/blob/develop/docs/wire-format.md); the runtime context and buses in

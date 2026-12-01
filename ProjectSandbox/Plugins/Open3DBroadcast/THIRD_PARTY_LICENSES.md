@@ -63,7 +63,6 @@ no CRC++ code ships.
 
 | Component | Version | License | Text | Consumed by | Shipped binaries |
 | --- | --- | --- | --- | --- | --- |
-| Opus | see note | BSD-3-Clause + royalty-free patent grants | [`Source/ThirdParty/opus/COPYING`](Source/ThirdParty/opus/COPYING) | `Open3DShared` | `Source/ThirdParty/opus/lib/Win64/opus.lib` |
 | NNG (nanomsg-next-gen) | 1.3.2 | MIT | [`Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt`](Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt) | `Open3DTransportNNG` | `Source/Open3DTransportNNG/ThirdParty/nng/lib/Win64/nng.lib` |
 | moq-ffi | `v0.2.1`, commit `2922b81` (IETF draft-18) | MIT | [`Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE`](Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE) | `Open3DTransportMoQ` | `Source/Open3DTransportMoQ/ThirdParty/moq-ffi/bin/Win64/Release/moq_ffi.dll`, `Source/Open3DTransportMoQ/ThirdParty/moq-ffi/lib/Win64/Release/moq_ffi.dll.lib` |
 
@@ -74,23 +73,7 @@ package does not contain. Mentions in prose do not count.
 
 ### Opus
 
-The shipped `opus.lib` reports its version string as `libopus unknown`: it was
-built from a development snapshot of [xiph/opus](https://github.com/xiph/opus)
-(the fork `lifelike-and-believable/opus`, tag `opus-win-v.1.0.0`, commit
-`697c670`, whose last upstream commit is from 2025-10-07) with no version
-metadata. The library is byte-identical to that release's asset; the vendored
-headers are older than the library. Details and open items are in
-[`Source/ThirdParty/opus/README.md`](Source/ThirdParty/opus/README.md). The `COPYING` text shipped here is the
-canonical upstream one from [xiph/opus](https://github.com/xiph/opus).
-
-Note that Opus carries **royalty-free patent licenses** (Xiph.Org, Microsoft,
-Broadcom) whose terms are part of `COPYING`; these travel with binary
-redistribution and are not optional.
-
-> **Open item:** Unreal Engine already ships its own libopus. Whether this
-> vendored copy is needed at all, or whether `Open3DShared` should link the
-> engine's, is worth resolving before submission — it would remove a dependency
-> with unknown provenance from the shipping tree entirely.
+The plugin ships no Opus code: `Open3DShared` links Unreal Engine's own `libOpus` module, which is licensed with the engine.
 
 ### moq-ffi
 
@@ -161,7 +144,7 @@ Mbed TLS's dual Apache-2.0 / GPL-2.0-or-later license would require an explicit
 election if it shipped. It does not, and this was verified rather than assumed:
 
 - Every binary in the plugin tree was scanned for `mbedtls_*` symbols —
-  `flatbuffers.lib` (since removed), `opus.lib`, `nng.lib`, `moq_ffi.dll`,
+  `flatbuffers.lib` (since removed), `opus.lib` (since replaced by the engine's `libOpus`), `nng.lib`, `moq_ffi.dll`,
   `moq_ffi.dll.lib`, and the WebRTC add-on's `livekit_ffi.dll` and
   `livekit_ffi.dll.lib` (scanned while they were still in this plugin).
   **All seven contain zero matches.** The o3ds core, FlatBuffers and CRC++ now ship as
