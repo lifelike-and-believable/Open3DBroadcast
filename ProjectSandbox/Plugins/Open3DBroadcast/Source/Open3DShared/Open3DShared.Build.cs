@@ -2,7 +2,6 @@
 
 using UnrealBuildTool;
 using System;
-using System.IO;
 
 // Editor, Game and Client; Server and Program are excluded (ADR 0001, FAB-8). The .uplugin says
 // the same with "TargetDenyList": [ "Server", "Program" ].
@@ -24,22 +23,15 @@ public class Open3DShared : ModuleRules
         // files (below); the test-only include paths that used to be here moved to
         // Open3DBroadcastTests (WP-T2, SHR-4, SHR-20).
 
-        // Opus library and headers, under Source/ThirdParty/opus so that BuildPlugin and the Fab
-        // zip carry them without a FilterPlugin.ini entry (WP-F1, FAB-2).
-        bool bWithOpus = false;
-        if (Target.Platform == UnrealTargetPlatform.Win64)
+        // Opus is the engine's libOpus module, as the engine's Voice module links it: no plugin copy
+        // to ship or trace (FAB-10, SHR-23), and no second static Opus in a monolithic link.
+        // Private: only O3DAudioOpus.cpp includes opus.h.
+        bool bWithOpus = Target.Platform == UnrealTargetPlatform.Win64;
+        if (bWithOpus)
         {
-            var OpusDir = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "ThirdParty", "opus"));
-            var OpusIncludeDir = Path.Combine(OpusDir, "include");
-            var OpusLib = Path.Combine(OpusDir, "lib", "Win64", "opus.lib");
-            if (File.Exists(OpusLib))
-            {
-                PublicSystemIncludePaths.Add(OpusIncludeDir);
-                PublicAdditionalLibraries.Add(OpusLib);
-                bWithOpus = true;
-            }
+            AddEngineThirdPartyPrivateStaticDependencies(Target, "libOpus");
         }
-        if (!bWithOpus)
+        else
         {
             // SHR-21: say so at build time instead of switching Opus off silently.
             Console.WriteLine($"Warning: Open3DShared is built without Opus for {Target.Platform} (O3D_WITH_OPUS=0): Opus audio encoding and decoding are unavailable.");

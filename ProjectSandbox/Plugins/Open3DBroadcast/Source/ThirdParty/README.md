@@ -10,12 +10,6 @@ The Open3DStream core (`src/o3ds` in the repository), compiled by the `Open3DStr
 - **Licenses:** `LICENSES/` holds the Open3DStream (MIT) and FlatBuffers (Apache-2.0) texts (and CRC++'s BSD-3-Clause text whenever `CRC.h` is copied).
 - **Used by:** every module that includes an `o3ds/...` header, through a dependency on `Open3DStreamCore`.
 
-## opus/
-
-- **Library:** Opus audio codec, prebuilt `lib/Win64/opus.lib` and its headers. Version and provenance: see `THIRD_PARTY_LICENSES.md`, "Opus".
-- **License:** BSD-3-Clause with royalty-free patent grants (`opus/COPYING`).
-- **Used by:** `Open3DShared` (`O3DAudioFrameCodec`). On platforms without the library, `Open3DShared` builds with `O3D_WITH_OPUS=0`.
-
 ## Module-specific third-party code
 
 Libraries used by one module live in that module's own `ThirdParty/` folder:

@@ -637,7 +637,7 @@ it, and device clock drift is followed. If you feed audio yourself with
 - **Bitrate Kbps** sets the bitrate (64 by default; 0 lets the encoder choose)
 - Use for: limited bandwidth, the internet
 - Needs a sample rate of 8, 12, 16, 24 or 48 kHz and 1 or 2 channels, and a build with
-  Opus (Win64 with `opus.lib`). Otherwise the sender sends PCM16, labelled PCM16, and logs
+  Opus (Win64, which links the engine's libOpus). Otherwise the sender sends PCM16, labelled PCM16, and logs
   a warning.
 
 ### Audio Playback (Receiver)
