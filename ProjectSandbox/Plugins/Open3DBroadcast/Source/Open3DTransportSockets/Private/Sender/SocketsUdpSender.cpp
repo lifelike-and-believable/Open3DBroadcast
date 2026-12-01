@@ -15,6 +15,7 @@
 #include "IPAddress.h"
 #include "HAL/PlatformTime.h"
 #include "Logging/LogMacros.h"
+#include "O3DEngineCompat.h"
 
 THIRD_PARTY_INCLUDES_START
 #include "o3ds/model.h"
@@ -103,7 +104,7 @@ FO3DTransportResult FO3DSocketsUdpSender::Initialize(const FO3DTransportConfig& 
 	FO3DHostPort Parsed;
 	if (!O3DSockets::ParseEndpoint(Config, TEXT("udp"), Parsed))
 	{
-		UE_LOG(LogSocketsUdpSender, Warning, TEXT("UDP sender requires udp://host:port URI or explicit host/port options."));
+		O3D_LOG(LogSocketsUdpSender, Warning, "UDP sender requires udp://host:port URI or explicit host/port options.");
 		return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, TEXT("UDP sender requires a udp://host:port URI or explicit host/port options."));
 	}
 
@@ -127,7 +128,7 @@ FO3DTransportResult FO3DSocketsUdpSender::Initialize(const FO3DTransportConfig& 
 	SocketSubsystem = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
 	if (!SocketSubsystem)
 	{
-		UE_LOG(LogSocketsUdpSender, Warning, TEXT("UDP sender could not access socket subsystem."));
+		O3D_LOG(LogSocketsUdpSender, Warning, "UDP sender could not access socket subsystem.");
 		return FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("UDP sender could not access the socket subsystem."));
 	}
 
@@ -137,7 +138,7 @@ FO3DTransportResult FO3DSocketsUdpSender::Initialize(const FO3DTransportConfig& 
 		FString Error;
 		if (!O3DTransportOptions::ResolveHostPort(Endpoint, RemoteAddr, &Error) || !RemoteAddr.IsValid())
 		{
-			UE_LOG(LogSocketsUdpSender, Warning, TEXT("UDP sender invalid host '%s'."), *Endpoint.Host);
+			O3D_LOG(LogSocketsUdpSender, Warning, "UDP sender invalid host '%ls'.", *Endpoint.Host);
 			RemoteAddr.Reset();
 			Endpoint = FO3DHostPort();
 			return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, FString::Printf(TEXT("UDP sender: invalid host '%s'."), *Parsed.Host));
@@ -185,7 +186,7 @@ FO3DTransportResult FO3DSocketsUdpSender::Start()
 	ResolveBackoff = FO3DReconnectPolicy();
 	if (!Worker.Start(TEXT("O3D_UDP_Sender_Worker"), [this]() { return RunWorkerIteration(); }, Queue))
 	{
-		UE_LOG(LogSocketsUdpSender, Warning, TEXT("UDP sender could not start its worker thread."));
+		O3D_LOG(LogSocketsUdpSender, Warning, "UDP sender could not start its worker thread.");
 		DestroySocket();
 		const FO3DTransportResult Result = FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("UDP sender could not start its worker thread."));
 		ConnectionState.End(EO3DConnectionState::Failed, Result);
@@ -324,7 +325,7 @@ FO3DTransportResult FO3DSocketsUdpSender::OpenSocket(const TSharedPtr<FInternetA
 	Socket = SocketSubsystem->CreateSocket(NAME_DGram, TEXT("O3DS_UDP_SENDER"), Addr->GetProtocolType());
 	if (!Socket)
 	{
-		UE_LOG(LogSocketsUdpSender, Warning, TEXT("Failed to create UDP socket."));
+		O3D_LOG(LogSocketsUdpSender, Warning, "Failed to create UDP socket.");
 		return FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("Failed to create the UDP socket."));
 	}
 
@@ -343,7 +344,7 @@ FO3DTransportResult FO3DSocketsUdpSender::OpenSocket(const TSharedPtr<FInternetA
 	int32 AppliedSize = 0;
 	Socket->SetSendBufferSize(RequestedSize, AppliedSize);
 
-	UE_LOG(LogSocketsUdpSender, Log, TEXT("UDP sender targeting %s:%d (broadcast=%d, maxDatagram=%d, mtu=%d, sendBuf=%d)."),
+	O3D_LOG(LogSocketsUdpSender, Log, "UDP sender targeting %ls:%d (broadcast=%d, maxDatagram=%d, mtu=%d, sendBuf=%d).",
 		*Addr->ToString(false), Addr->GetPort(), bAllowBroadcast ? 1 : 0, MaxDatagramBytes, MtuBytes, AppliedSize);
 
 	PublishState->SetPeerReady(true);
@@ -383,7 +384,7 @@ uint32 FO3DSocketsUdpSender::RunWorkerIteration()
 		FString Error;
 		if (!O3DTransportOptions::ResolveHostPort(Endpoint, Addr, &Error) || !Addr.IsValid())
 		{
-			UE_LOG(LogSocketsUdpSender, Verbose, TEXT("UDP sender could not resolve %s: %s"), *Endpoint.ToString(), *Error);
+			O3D_LOG(LogSocketsUdpSender, Verbose, "UDP sender could not resolve %ls: %ls", *Endpoint.ToString(), *Error);
 			ResolveBackoff.OnFailure(Now);
 			return IdleWaitMs;
 		}
@@ -478,7 +479,7 @@ bool FO3DSocketsUdpSender::SendDatagram(const uint8* Data, int32 Size, const TCH
 		int64 Suppressed = 0;
 		if (UdpSendFailureLog.ShouldLog(Suppressed))
 		{
-			UE_LOG(LogSocketsUdpSender, Warning, TEXT("UDP %s send failed (size=%d, error=%d); %lld send failures since the last warning."), Context, Size, static_cast<int32>(Error), Suppressed);
+			O3D_LOG(LogSocketsUdpSender, Warning, "UDP %ls send failed (size=%d, error=%d); %lld send failures since the last warning.", Context, Size, static_cast<int32>(Error), Suppressed);
 		}
 		return false;
 	}
@@ -487,7 +488,7 @@ bool FO3DSocketsUdpSender::SendDatagram(const uint8* Data, int32 Size, const TCH
 		int64 Suppressed = 0;
 		if (UdpSendFailureLog.ShouldLog(Suppressed))
 		{
-			UE_LOG(LogSocketsUdpSender, Warning, TEXT("UDP %s partial send (requested=%d, sent=%d); %lld send failures since the last warning."), Context, Size, BytesSentNow, Suppressed);
+			O3D_LOG(LogSocketsUdpSender, Warning, "UDP %ls partial send (requested=%d, sent=%d); %lld send failures since the last warning.", Context, Size, BytesSentNow, Suppressed);
 		}
 		return false;
 	}
@@ -514,7 +515,7 @@ bool FO3DSocketsUdpSender::SendFragmented(const uint8* Data, int32 Size, const T
 		if (!SendDatagram(reinterpret_cast<const uint8*>(FragmentScratch.data()), static_cast<int32>(FragmentScratch.size()), Context))
 		{
 			// The datagram failure was just logged (or throttled) by SendDatagram.
-			UE_LOG(LogSocketsUdpSender, Verbose, TEXT("UDP %s fragment send failed (seq=%u/%llu)."), Context, Seq, static_cast<unsigned long long>(Fragmenter.mFrames));
+			O3D_LOG(LogSocketsUdpSender, Verbose, "UDP %ls fragment send failed (seq=%u/%llu).", Context, Seq, static_cast<unsigned long long>(Fragmenter.mFrames));
 			return false;
 		}
 	}

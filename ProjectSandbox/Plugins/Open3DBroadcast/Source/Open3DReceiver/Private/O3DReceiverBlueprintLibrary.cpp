@@ -10,6 +10,7 @@
 #include "O3DReceiverSourceSettings.h"
 #include "O3DReceiverTransportCustomization.h"
 #include "Transport/O3DTransportRegistry.h"
+#include "O3DEngineCompat.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogO3DReceiverBlueprint, Log, All);
 
@@ -19,14 +20,14 @@ bool UO3DReceiverBlueprintLibrary::CreateLiveLinkSource(FName TransportName, con
 
 	if (!FO3DTransportRegistry::Get().GetNames(EO3DTransportRole::Receiver).Contains(TransportName))
 	{
-		UE_LOG(LogO3DReceiverBlueprint, Warning, TEXT("Create Open3DStream LiveLink Source: no receiver is registered for transport '%s'."), *TransportName.ToString());
+		O3D_LOG(LogO3DReceiverBlueprint, Warning, "Create Open3DStream LiveLink Source: no receiver is registered for transport '%ls'.", *TransportName.ToString());
 		return false;
 	}
 
 	IModularFeatures& ModularFeatures = IModularFeatures::Get();
 	if (!ModularFeatures.IsModularFeatureAvailable(ILiveLinkClient::ModularFeatureName))
 	{
-		UE_LOG(LogO3DReceiverBlueprint, Warning, TEXT("Create Open3DStream LiveLink Source: LiveLink is not available (is the Live Link plugin enabled?)."));
+		O3D_LOG(LogO3DReceiverBlueprint, Warning, "Create Open3DStream LiveLink Source: LiveLink is not available (is the Live Link plugin enabled?).");
 		return false;
 	}
 	ILiveLinkClient& LiveLinkClient = ModularFeatures.GetModularFeature<ILiveLinkClient>(ILiveLinkClient::ModularFeatureName);
@@ -43,7 +44,7 @@ bool UO3DReceiverBlueprintLibrary::CreateLiveLinkSource(FName TransportName, con
 	const FGuid SourceGuid = LiveLinkClient.AddSource(Source);
 	if (!SourceGuid.IsValid())
 	{
-		UE_LOG(LogO3DReceiverBlueprint, Warning, TEXT("Create Open3DStream LiveLink Source: LiveLink did not add the source."));
+		O3D_LOG(LogO3DReceiverBlueprint, Warning, "Create Open3DStream LiveLink Source: LiveLink did not add the source.");
 		return false;
 	}
 

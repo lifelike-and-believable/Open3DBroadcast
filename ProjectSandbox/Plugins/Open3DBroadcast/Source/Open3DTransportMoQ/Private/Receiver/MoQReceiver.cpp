@@ -14,6 +14,7 @@
 #include "Shared/MoQSessionWrapper.h"
 #include "Shared/MoQTypes.h"
 #include "O3DUnifiedMessage.h"
+#include "O3DEngineCompat.h"
 
 DEFINE_LOG_CATEGORY(LogO3DMoQReceiver);
 
@@ -102,7 +103,7 @@ bool FO3DMoQReceiver::ParseOptions(const FO3DTransportConfig& Config, FString& O
 		Options.StreamId = FString::Printf(TEXT("%s/%s"), *Options.MocapNamespace, *Options.TrackName);
 	}
 
-	UE_LOG(LogO3DMoQReceiver, Log, TEXT("MoQ receiver configured: Relay=%s MocapTrack=%s/%s AudioTrack=%s/%s StreamId=%s"),
+	O3D_LOG(LogO3DMoQReceiver, Log, "MoQ receiver configured: Relay=%ls MocapTrack=%ls/%ls AudioTrack=%ls/%ls StreamId=%ls",
 		*O3DRedact::Url(Options.RelayUrl),
 		*Options.MocapNamespace,
 		*Options.TrackName,
@@ -117,14 +118,14 @@ FO3DTransportResult FO3DMoQReceiver::Initialize(const FO3DTransportConfig& Confi
 {
 	if (bRunning)
 	{
-		UE_LOG(LogO3DMoQReceiver, Warning, TEXT("MoQ receiver Initialize called while running"));
+		O3D_LOG(LogO3DMoQReceiver, Warning, "MoQ receiver Initialize called while running");
 		return FO3DTransportResult::Error(EO3DTransportError::Internal, TEXT("MoQ receiver Initialize() while running; Stop() it first."));
 	}
 
 	FString Error;
 	if (!ParseOptions(Config, Error))
 	{
-		UE_LOG(LogO3DMoQReceiver, Error, TEXT("MoQ receiver configuration invalid: %s"), *Error);
+		O3D_LOG(LogO3DMoQReceiver, Error, "MoQ receiver configuration invalid: %ls", *Error);
 		return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, FString::Printf(TEXT("MoQ receiver configuration invalid: %s"), *Error));
 	}
 
@@ -136,7 +137,7 @@ FO3DTransportResult FO3DMoQReceiver::Initialize(const FO3DTransportConfig& Confi
 	const FMoQResult InitResult = Session->Initialize(Options.RelayUrl, Options.RelayToken);
 	if (!InitResult.IsOk())
 	{
-		UE_LOG(LogO3DMoQReceiver, Error, TEXT("Failed to initialize MoQ session: %s"), *InitResult.Message);
+		O3D_LOG(LogO3DMoQReceiver, Error, "Failed to initialize MoQ session: %ls", *InitResult.Message);
 		return FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, FString::Printf(TEXT("Failed to initialize the MoQ session: %s"), *InitResult.Message));
 	}
 
@@ -206,7 +207,7 @@ FO3DTransportResult FO3DMoQReceiver::Start()
 {
 	if (!bInitialized)
 	{
-		UE_LOG(LogO3DMoQReceiver, Warning, TEXT("MoQ receiver Start called before Initialize"));
+		O3D_LOG(LogO3DMoQReceiver, Warning, "MoQ receiver Start called before Initialize");
 		return FO3DTransportResult::Error(EO3DTransportError::NotRunning, TEXT("MoQ receiver Start() before a successful Initialize()."));
 	}
 
@@ -229,7 +230,7 @@ FO3DTransportResult FO3DMoQReceiver::Start()
 	ConnectionState.Begin(EO3DConnectionState::Connecting);
 	if (!AttemptConnect())
 	{
-		UE_LOG(LogO3DMoQReceiver, Error, TEXT("Initial MoQ connection attempt failed"));
+		O3D_LOG(LogO3DMoQReceiver, Error, "Initial MoQ connection attempt failed");
 		bRunning = false;
 		const FO3DTransportResult Result = FO3DTransportResult::Error(EO3DTransportError::ConnectFailed,
 			FString::Printf(TEXT("The first MoQ connection attempt to %s failed."), *O3DRedact::Url(Options.RelayUrl)));
@@ -318,7 +319,7 @@ bool FO3DMoQReceiver::AttemptConnect()
 		bConnectInFlight = false;
 		ConsecutiveFailures++;
 		ScheduleReconnect(Now);
-		UE_LOG(LogO3DMoQReceiver, Warning, TEXT("moq_connect failed: %s"), *Result.Message);
+		O3D_LOG(LogO3DMoQReceiver, Warning, "moq_connect failed: %ls", *Result.Message);
 		return false;
 	}
 
@@ -338,7 +339,7 @@ void FO3DMoQReceiver::ScheduleSubscribeRetry(FSubscribeRetryState& Retry, double
 
 void FO3DMoQReceiver::HandleConnectTimeout(double Now)
 {
-	UE_LOG(LogO3DMoQReceiver, Warning, TEXT("MoQ connect to %s did not complete within %.1f s; retrying on a new client"),
+	O3D_LOG(LogO3DMoQReceiver, Warning, "MoQ connect to %ls did not complete within %.1f s; retrying on a new client",
 		*O3DRedact::Url(Options.RelayUrl), Options.ConnectTimeoutSeconds);
 
 	if (Session.IsValid())
@@ -367,7 +368,7 @@ void FO3DMoQReceiver::HandleConnectionStateChanged(MoqConnectionState NewState)
 		bConnectInFlight = false;
 		// ConsecutiveFailures is not reset here: only a session that stays up earns that (below).
 		SessionConnectedTimeSeconds = NowSeconds();
-		UE_LOG(LogO3DMoQReceiver, Log, TEXT("Connected to MoQ relay %s"), *O3DRedact::Url(Options.RelayUrl));
+		O3D_LOG(LogO3DMoQReceiver, Log, "Connected to MoQ relay %ls", *O3DRedact::Url(Options.RelayUrl));
 		// A new connection gets an immediate subscribe; retries after that back off (TRF-20).
 		MocapSubscribeRetry.Reset();
 		AudioSubscribeRetry.Reset();
@@ -409,7 +410,7 @@ void FO3DMoQReceiver::HandleConnectionStateChanged(MoqConnectionState NewState)
 		const FString LossText = DescribeSessionLoss(NewState, Session.IsValid() ? Session->GetLastConnectError() : FString(), bEndedEarly, UptimeSeconds);
 		if (bEndedEarly)
 		{
-			UE_LOG(LogO3DMoQReceiver, Warning, TEXT("%s"), *LossText);
+			O3D_LOG(LogO3DMoQReceiver, Warning, "%ls", *LossText);
 		}
 		DestroySubscriber();
 		DestroyAudioSubscriber();
@@ -466,7 +467,7 @@ bool FO3DMoQReceiver::AttemptSubscribe()
 		if ((Now - LastErrorLogTimeSeconds) >= kErrorLogIntervalSeconds)
 		{
 			LastErrorLogTimeSeconds = Now;
-			UE_LOG(LogO3DMoQReceiver, Warning, TEXT("Failed to subscribe to mocap track %s/%s (retry in %.2f s): %s"),
+			O3D_LOG(LogO3DMoQReceiver, Warning, "Failed to subscribe to mocap track %ls/%ls (retry in %.2f s): %ls",
 				*Options.MocapNamespace, *Options.TrackName, MocapSubscribeRetry.NextAttemptTimeSeconds - Now, *Result.Message);
 		}
 		return false;
@@ -475,7 +476,7 @@ bool FO3DMoQReceiver::AttemptSubscribe()
 	MocapSubscribeRetry.Reset();
 	MocapSubscriberHandle = NewSubscriber;
 	bMocapSubscribed = true;
-	UE_LOG(LogO3DMoQReceiver, Log, TEXT("Subscribed to MoQ mocap track: %s/%s"), *Options.MocapNamespace, *Options.TrackName);
+	O3D_LOG(LogO3DMoQReceiver, Log, "Subscribed to MoQ mocap track: %ls/%ls", *Options.MocapNamespace, *Options.TrackName);
 
 	// The sender announces mocap and control together on connect, so a control subscribe that is
 	// backing off is retried now rather than leaving the first cues unheard.
@@ -523,7 +524,7 @@ bool FO3DMoQReceiver::AttemptAudioSubscribe()
 		if ((Now - LastErrorLogTimeSeconds) >= kErrorLogIntervalSeconds)
 		{
 			LastErrorLogTimeSeconds = Now;
-			UE_LOG(LogO3DMoQReceiver, Warning, TEXT("Failed to subscribe to audio track %s/%s (retry in %.2f s): %s"),
+			O3D_LOG(LogO3DMoQReceiver, Warning, "Failed to subscribe to audio track %ls/%ls (retry in %.2f s): %ls",
 				*Options.AudioNamespace, *Options.TrackName, AudioSubscribeRetry.NextAttemptTimeSeconds - Now, *Result.Message);
 		}
 		return false;
@@ -532,7 +533,7 @@ bool FO3DMoQReceiver::AttemptAudioSubscribe()
 	AudioSubscribeRetry.Reset();
 	AudioSubscriberHandle = NewSubscriber;
 	bAudioSubscribed = true;
-	UE_LOG(LogO3DMoQReceiver, Log, TEXT("Subscribed to MoQ audio track: %s/%s"), *Options.AudioNamespace, *Options.TrackName);
+	O3D_LOG(LogO3DMoQReceiver, Log, "Subscribed to MoQ audio track: %ls/%ls", *Options.AudioNamespace, *Options.TrackName);
 	return true;
 }
 
@@ -572,7 +573,7 @@ bool FO3DMoQReceiver::AttemptControlSubscribe()
 		// announces the track, so this fails for as long as the stream runs.
 		const double Now = NowSeconds();
 		ScheduleSubscribeRetry(ControlSubscribeRetry, Now, /*SeedSalt=*/0x636F6E74726Full);
-		UE_LOG(LogO3DMoQReceiver, Verbose, TEXT("Failed to subscribe to control track %s/%s (retry in %.2f s): %s"),
+		O3D_LOG(LogO3DMoQReceiver, Verbose, "Failed to subscribe to control track %ls/%ls (retry in %.2f s): %ls",
 			*Options.ControlNamespace, *Options.TrackName, ControlSubscribeRetry.NextAttemptTimeSeconds - Now, *Result.Message);
 		return false;
 	}
@@ -580,7 +581,7 @@ bool FO3DMoQReceiver::AttemptControlSubscribe()
 	ControlSubscribeRetry.Reset();
 	ControlSubscriberHandle = NewSubscriber;
 	bControlSubscribed = true;
-	UE_LOG(LogO3DMoQReceiver, Log, TEXT("Subscribed to MoQ control track: %s/%s"), *Options.ControlNamespace, *Options.TrackName);
+	O3D_LOG(LogO3DMoQReceiver, Log, "Subscribed to MoQ control track: %ls/%ls", *Options.ControlNamespace, *Options.TrackName);
 	return true;
 }
 
@@ -619,7 +620,7 @@ void FO3DMoQReceiver::HandleMocapDataReceived(const TArray64<uint8>& Payload)
 
 	if (!EnqueueReceived(Payload, EO3DSendItemKind::Mocap))
 	{
-		UE_LOG(LogO3DMoQReceiver, Verbose, TEXT("MoQ receiver queue overflow; dropping incoming mocap payload"));
+		O3D_LOG(LogO3DMoQReceiver, Verbose, "MoQ receiver queue overflow; dropping incoming mocap payload");
 		FScopeLock StatsLock(&StatsMutex);
 		Stats.DroppedFrames++;
 	}
@@ -634,7 +635,7 @@ void FO3DMoQReceiver::HandleAudioDataReceived(const TArray64<uint8>& Payload)
 
 	if (!EnqueueReceived(Payload, EO3DSendItemKind::Audio))
 	{
-		UE_LOG(LogO3DMoQReceiver, Verbose, TEXT("MoQ receiver queue overflow; dropping incoming audio payload"));
+		O3D_LOG(LogO3DMoQReceiver, Verbose, "MoQ receiver queue overflow; dropping incoming audio payload");
 		FScopeLock StatsLock(&StatsMutex);
 		Stats.DroppedFrames++;
 	}
@@ -650,7 +651,7 @@ void FO3DMoQReceiver::HandleControlDataReceived(const TArray64<uint8>& Payload)
 	// Never counted as a dropped frame; the control publisher's redundancy and snapshots repair it.
 	if (!EnqueueReceived(Payload, EO3DSendItemKind::Control))
 	{
-		UE_LOG(LogO3DMoQReceiver, Verbose, TEXT("MoQ receiver queue overflow; dropping incoming control payload"));
+		O3D_LOG(LogO3DMoQReceiver, Verbose, "MoQ receiver queue overflow; dropping incoming control payload");
 	}
 }
 

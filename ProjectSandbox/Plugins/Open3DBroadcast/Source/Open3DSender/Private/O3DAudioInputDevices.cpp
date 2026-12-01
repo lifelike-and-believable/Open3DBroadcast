@@ -6,6 +6,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/ScopeLock.h"
 #include "O3DSenderLogs.h"
+#include "O3DEngineCompat.h"
 
 static FAutoConsoleCommand GO3DSenderAudioRefreshDevicesCommand(
 	TEXT("o3d.Sender.Audio.RefreshDevices"),
@@ -15,10 +16,10 @@ static FAutoConsoleCommand GO3DSenderAudioRefreshDevicesCommand(
 		FO3DAudioInputDevices& Devices = FO3DAudioInputDevices::Get();
 		Devices.Refresh();
 		const TArray<FName> Names = Devices.GetNames();
-		UE_LOG(LogO3DSenderAudio, Display, TEXT("%d audio capture device(s):"), Names.Num());
+		O3D_LOG(LogO3DSenderAudio, Display, "%d audio capture device(s):", Names.Num());
 		for (int32 Index = 0; Index < Names.Num(); ++Index)
 		{
-			UE_LOG(LogO3DSenderAudio, Display, TEXT("  [%d] %s"), Index, *Names[Index].ToString());
+			O3D_LOG(LogO3DSenderAudio, Display, "  [%d] %ls", Index, *Names[Index].ToString());
 		}
 	}));
 

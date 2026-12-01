@@ -4,6 +4,7 @@
 
 #include "O3DPerformanceMetrics.h"
 #include "O3DReceiverLogs.h"
+#include "O3DEngineCompat.h"
 
 FO3DReceiverStreamScheduler::FO3DReceiverStreamScheduler(FApplyFrame InApply, FO3DReceiverMetricsHandleRef InMetrics)
 	: Apply(MoveTemp(InApply))
@@ -28,13 +29,13 @@ void FO3DReceiverStreamScheduler::Push(const FString& Subject, TConstArrayView<u
 		const O3DS::LegacyOrdering::Decision Decision = Stream.legacy.Check(Meta.time, NowSeconds, LegacyConfig);
 		if (bDebugLog && Stream.legacy.LastCheckReset())
 		{
-			UE_LOG(LogO3DReceiverSource, Verbose, TEXT("Reset legacy ordering window (new=%.6f)"), Meta.time);
+			O3D_LOG(LogO3DReceiverSource, Verbose, "Reset legacy ordering window (new=%.6f)", Meta.time);
 		}
 		if (Decision != O3DS::LegacyOrdering::Decision::Apply)
 		{
 			if (bDebugLog)
 			{
-				UE_LOG(LogO3DReceiverSource, Verbose, TEXT("Dropping %s frame t=%.6f"),
+				O3D_LOG(LogO3DReceiverSource, Verbose, "Dropping %ls frame t=%.6f",
 					Decision == O3DS::LegacyOrdering::Decision::Duplicate ? TEXT("duplicate") : TEXT("out-of-order"), Meta.time);
 			}
 			Metrics->RecordReceiverFrameDropped();

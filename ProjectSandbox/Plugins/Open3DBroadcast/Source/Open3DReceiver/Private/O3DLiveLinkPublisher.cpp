@@ -18,6 +18,7 @@
 #include "Misc/QualifiedFrameTime.h"
 #include "Roles/LiveLinkAnimationRole.h"
 #include "Roles/LiveLinkAnimationTypes.h"
+#include "O3DEngineCompat.h"
 
 namespace O3DLiveLinkPublisherPrivate
 {
@@ -108,8 +109,8 @@ bool FO3DLiveLinkPublisher::PublishStatic(const FO3DDecodedSubject& Decoded)
 		const double StaticTimeMs = (FPlatformTime::Seconds() - StaticStartTime) * 1000.0;
 		if (StaticTimeMs > O3DLiveLinkPublisherPrivate::SlowPushWarningMs)
 		{
-			UE_LOG(LogO3DReceiverSource, Warning,
-				TEXT("PushSubjectStaticData took %.2f ms (subject='%s', may indicate LiveLink client blocking)"),
+			O3D_LOG(LogO3DReceiverSource, Warning,
+				"PushSubjectStaticData took %.2f ms (subject='%ls', may indicate LiveLink client blocking)",
 				StaticTimeMs, *SubjectFName.ToString());
 		}
 
@@ -119,11 +120,11 @@ bool FO3DLiveLinkPublisher::PublishStatic(const FO3DDecodedSubject& Decoded)
 
 		if (!bWasSkeletonKnown)
 		{
-			UE_LOG(LogO3DReceiverSource, Log, TEXT("Created subject '%s'"), *SubjectFName.ToString());
+			O3D_LOG(LogO3DReceiverSource, Log, "Created subject '%ls'", *SubjectFName.ToString());
 		}
 		else if (bNeedStaticUpdate)
 		{
-			UE_LOG(LogO3DReceiverSource, Log, TEXT("Static data updated for subject '%s'"), *SubjectFName.ToString());
+			O3D_LOG(LogO3DReceiverSource, Log, "Static data updated for subject '%ls'", *SubjectFName.ToString());
 		}
 	}
 	else
@@ -176,7 +177,7 @@ void FO3DLiveLinkPublisher::ClearInactiveSubjects(double NowSeconds, double Thre
 			{
 				Client->ClearSubjectsFrames_AnyThread(MakeKey(It.Key()));
 			}
-			UE_LOG(LogO3DReceiverSource, Verbose, TEXT("Cleared inactive subject %s"), *It.Key().ToString());
+			O3D_LOG(LogO3DReceiverSource, Verbose, "Cleared inactive subject %ls", *It.Key().ToString());
 			OnCleared(It.Key());
 			SceneTimeMapper.ForgetSubject(It.Key());
 			SubjectSkeletonHashes.Remove(It.Key());
@@ -206,8 +207,8 @@ void FO3DLiveLinkPublisher::NoteSlowFramePush(FName Subject, double PushMs, doub
 		++SlowPushesNotLogged;
 		return;
 	}
-	UE_LOG(LogO3DReceiverSource, Warning,
-		TEXT("PushSubjectFrameData took %.2f ms (subject='%s'): the LiveLink client may be blocking. %d more slow push(es) since the last warning."),
+	O3D_LOG(LogO3DReceiverSource, Warning,
+		"PushSubjectFrameData took %.2f ms (subject='%ls'): the LiveLink client may be blocking. %d more slow push(es) since the last warning.",
 		PushMs, *Subject.ToString(), SlowPushesNotLogged);
 	LastSlowPushWarningTime = NowSeconds;
 	SlowPushesNotLogged = 0;

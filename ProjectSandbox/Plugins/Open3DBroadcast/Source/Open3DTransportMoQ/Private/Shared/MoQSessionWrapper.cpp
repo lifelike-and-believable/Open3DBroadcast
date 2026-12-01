@@ -12,6 +12,7 @@
 #include "Containers/StringConv.h"
 #include "HAL/UnrealMemory.h"
 #include "O3DFfiContextRegistry.h"
+#include "O3DEngineCompat.h"
 
 namespace
 {
@@ -153,7 +154,7 @@ void FMoQSessionWrapper::ReleaseClient(bool bDisconnect)
         if (RawResult.code != MOQ_OK)
         {
             const FMoQResult Result = FMoQResult::FromResult(RawResult, *Api);
-            UE_LOG(LogMoQBridge, Warning, TEXT("moq_disconnect failed: %s"), *RedactSecrets(Result.Message));
+            O3D_LOG(LogMoQBridge, Warning, "moq_disconnect failed: %ls", *RedactSecrets(Result.Message));
         }
         else
         {
@@ -209,7 +210,7 @@ FMoQResult FMoQSessionWrapper::Connect()
         ConnectionContext->LastConnectError.Reset();
     }
 
-    UE_LOG(LogMoQBridge, Log, TEXT("Attempting to connect to: %s (attempt %llu)"), *O3DRedact::Url(RelayUrl), AttemptId);
+    O3D_LOG(LogMoQBridge, Log, "Attempting to connect to: %ls (attempt %llu)", *O3DRedact::Url(RelayUrl), AttemptId);
 
     if (!Api->LaunchBlocking)
     {
@@ -267,7 +268,7 @@ void FMoQSessionWrapper::RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQCl
         // moq-ffi can quote the URL it was given ("Invalid URL scheme: <url>"), and the URL
         // carries the relay token. Detail is logged and kept as the last connect error.
         Detail = MoQHelpers::RedactConnectSecrets(Detail, Url, InRelayToken);
-        UE_LOG(LogMoQBridge, Warning, TEXT("moq_connect failed (attempt %llu%s): %s"), Attempt.AttemptId, bStale ? TEXT(", abandoned") : TEXT(""), *Detail);
+        O3D_LOG(LogMoQBridge, Warning, "moq_connect failed (attempt %llu%ls): %ls", Attempt.AttemptId, bStale ? TEXT(", abandoned") : TEXT(""), *Detail);
 
         if (!bStale)
         {
@@ -288,7 +289,7 @@ void FMoQSessionWrapper::RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQCl
     if (bStale)
     {
         // Connected after the attempt was abandoned (timeout, Disconnect or a newer Connect).
-        UE_LOG(LogMoQBridge, Log, TEXT("moq_connect attempt %llu completed after it was abandoned; closing it"), Attempt.AttemptId);
+        O3D_LOG(LogMoQBridge, Log, "moq_connect attempt %llu completed after it was abandoned; closing it", Attempt.AttemptId);
         if (InApi.Disconnect)
         {
             const MoqResult DisconnectResult = InApi.Disconnect(InClient->Get());
@@ -302,7 +303,7 @@ void FMoQSessionWrapper::RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQCl
         // OK without a CONNECTED callback: report it so the owner is not left waiting.
         ReportAttemptState(Attempt, MOQ_STATE_CONNECTED, FString());
     }
-    UE_LOG(LogMoQBridge, Log, TEXT("moq_connect succeeded (attempt %llu)"), Attempt.AttemptId);
+    O3D_LOG(LogMoQBridge, Log, "moq_connect succeeded (attempt %llu)", Attempt.AttemptId);
 }
 
 void FMoQSessionWrapper::AbandonConnect()
@@ -434,7 +435,7 @@ FMoQResult FMoQSessionWrapper::AnnounceOnClient(const FMoQClientRef& ClientRef, 
     }
     else
     {
-        UE_LOG(LogMoQBridge, Warning, TEXT("moq_announce_namespace failed for '%s': %s"), *Normalized, *Wrapped.Message);
+        O3D_LOG(LogMoQBridge, Warning, "moq_announce_namespace failed for '%ls': %ls", *Normalized, *Wrapped.Message);
     }
 
     return Wrapped;
@@ -630,14 +631,14 @@ bool FMoQSessionWrapper::ReportAttemptState(FMoQConnectAttempt& Attempt, MoqConn
         }
     }
 
-    UE_LOG(LogMoQBridge, Log, TEXT("Connection state changed: %s (attempt %llu)"), *LexToString(State), Attempt.AttemptId);
+    O3D_LOG(LogMoQBridge, Log, "Connection state changed: %ls (attempt %llu)", *LexToString(State), Attempt.AttemptId);
 
     if (IsEndState(State))
     {
         // TRF-39: moq_last_error() is thread-local, so the reason is whatever the reporting
         // thread could read: the thunk for a session that ended on its own, RunConnectAttempt for
         // a connect that failed (see GetLastConnectError()).
-        UE_LOG(LogMoQBridge, Warning, TEXT("MoQ session state %s (attempt %llu)%s%s"), *LexToString(State), Attempt.AttemptId,
+        O3D_LOG(LogMoQBridge, Warning, "MoQ session state %ls (attempt %llu)%ls%ls", *LexToString(State), Attempt.AttemptId,
             EndReason.IsEmpty() ? TEXT("") : TEXT(": "), *EndReason);
     }
 
@@ -695,7 +696,7 @@ void FMoQSessionWrapper::HandleConnectionStateInternal(MoqConnectionState State)
 
     if (!bQueued)
     {
-        UE_LOG(LogMoQBridge, VeryVerbose, TEXT("Connection state delivered directly (state=%s)."), *LexToString(State));
+        O3D_LOG(LogMoQBridge, VeryVerbose, "Connection state delivered directly (state=%ls).", *LexToString(State));
         HandleConnectionStateOnGameThread(AttemptId, State);
     }
 }

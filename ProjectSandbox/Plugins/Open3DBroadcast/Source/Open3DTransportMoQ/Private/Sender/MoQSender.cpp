@@ -17,6 +17,7 @@
 #include "Shared/MoQHelpers.h"
 #include "Shared/MoQSessionWrapper.h"
 #include "Shared/MoQTypes.h"
+#include "O3DEngineCompat.h"
 
 THIRD_PARTY_INCLUDES_START
 #include "o3ds/model.h"
@@ -122,7 +123,7 @@ bool FO3DMoQSender::ParseOptions(const FO3DTransportConfig& Config, FString& Out
 	Options.MaxQueueBytes = ResolveQueueBytes(Config);
 	Options.ConnectTimeoutSeconds = ResolveConnectTimeoutSeconds(Config);
 
-	UE_LOG(LogO3DMoQSender, Log, TEXT("MoQ sender configured: Relay=%s MocapTrack=%s/%s AudioTrack=%s/%s ControlTrack=%s/%s Mode=%s Queue=%llu bytes ConnectTimeout=%.1fs"),
+	O3D_LOG(LogO3DMoQSender, Log, "MoQ sender configured: Relay=%ls MocapTrack=%ls/%ls AudioTrack=%ls/%ls ControlTrack=%ls/%ls Mode=%ls Queue=%llu bytes ConnectTimeout=%.1fs",
 		*O3DRedact::Url(Options.RelayUrl),
 		*Options.MocapNamespace,
 		*Options.TrackName,
@@ -141,14 +142,14 @@ FO3DTransportResult FO3DMoQSender::Initialize(const FO3DTransportConfig& Config)
 {
 	if (bRunning)
 	{
-		UE_LOG(LogO3DMoQSender, Warning, TEXT("MoQ sender Initialize called while running"));
+		O3D_LOG(LogO3DMoQSender, Warning, "MoQ sender Initialize called while running");
 		return FO3DTransportResult::Error(EO3DTransportError::Internal, TEXT("MoQ sender Initialize() while running; Stop() it first."));
 	}
 
 	FString Error;
 	if (!ParseOptions(Config, Error))
 	{
-		UE_LOG(LogO3DMoQSender, Error, TEXT("MoQ sender configuration invalid: %s"), *Error);
+		O3D_LOG(LogO3DMoQSender, Error, "MoQ sender configuration invalid: %ls", *Error);
 		return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, FString::Printf(TEXT("MoQ sender configuration invalid: %s"), *Error));
 	}
 
@@ -160,7 +161,7 @@ FO3DTransportResult FO3DMoQSender::Initialize(const FO3DTransportConfig& Config)
 	const FMoQResult InitResult = Session->Initialize(Options.RelayUrl, Options.RelayToken);
 	if (!InitResult.IsOk())
 	{
-		UE_LOG(LogO3DMoQSender, Error, TEXT("Failed to initialize MoQ session: %s"), *InitResult.Message);
+		O3D_LOG(LogO3DMoQSender, Error, "Failed to initialize MoQ session: %ls", *InitResult.Message);
 		return FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, FString::Printf(TEXT("Failed to initialize the MoQ session: %s"), *InitResult.Message));
 	}
 
@@ -214,7 +215,7 @@ FO3DTransportResult FO3DMoQSender::Start()
 {
 	if (!bInitialized)
 	{
-		UE_LOG(LogO3DMoQSender, Warning, TEXT("MoQ sender Start called before Initialize"));
+		O3D_LOG(LogO3DMoQSender, Warning, "MoQ sender Start called before Initialize");
 		return FO3DTransportResult::Error(EO3DTransportError::NotRunning, TEXT("MoQ sender Start() before a successful Initialize()."));
 	}
 
@@ -232,7 +233,7 @@ FO3DTransportResult FO3DMoQSender::Start()
 
 	if (!Worker.Start(TEXT("MoQSenderWorker"), [this]() { return RunWorkerIteration(); }, Queue))
 	{
-		UE_LOG(LogO3DMoQSender, Error, TEXT("Failed to start MoQ sender worker thread"));
+		O3D_LOG(LogO3DMoQSender, Error, "Failed to start MoQ sender worker thread");
 		const FO3DTransportResult Result = FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("Failed to start the MoQ sender worker thread."));
 		ConnectionState.End(EO3DConnectionState::Failed, Result);
 		return Result;
@@ -244,7 +245,7 @@ FO3DTransportResult FO3DMoQSender::Start()
 	ConnectionState.Begin(EO3DConnectionState::Connecting);
 	if (!AttemptConnect())
 	{
-		UE_LOG(LogO3DMoQSender, Error, TEXT("Initial MoQ connection attempt failed"));
+		O3D_LOG(LogO3DMoQSender, Error, "Initial MoQ connection attempt failed");
 		bRunning = false;
 		Worker.Stop();
 		const FO3DTransportResult Result = FO3DTransportResult::Error(EO3DTransportError::ConnectFailed,
@@ -325,7 +326,7 @@ bool FO3DMoQSender::AttemptConnect()
 		bConnectInFlight = false;
 		ConsecutiveFailures++;
 		ScheduleReconnect(Now);
-		UE_LOG(LogO3DMoQSender, Warning, TEXT("moq_connect failed: %s"), *Result.Message);
+		O3D_LOG(LogO3DMoQSender, Warning, "moq_connect failed: %ls", *Result.Message);
 		return false;
 	}
 
@@ -339,7 +340,7 @@ void FO3DMoQSender::ScheduleReconnect(double Now)
 
 void FO3DMoQSender::HandleConnectTimeout(double Now)
 {
-	UE_LOG(LogO3DMoQSender, Warning, TEXT("MoQ connect to %s did not complete within %.1f s; retrying on a new client"),
+	O3D_LOG(LogO3DMoQSender, Warning, "MoQ connect to %ls did not complete within %.1f s; retrying on a new client",
 		*O3DRedact::Url(Options.RelayUrl), Options.ConnectTimeoutSeconds);
 
 	if (Session.IsValid())
@@ -367,7 +368,7 @@ void FO3DMoQSender::HandleConnectionStateChanged(MoqConnectionState NewState)
 		bConnectInFlight = false;
 		// ConsecutiveFailures is not reset here: only a session that stays up earns that (below).
 		SessionConnectedTimeSeconds = NowSeconds();
-		UE_LOG(LogO3DMoQSender, Log, TEXT("Connected to MoQ relay %s"), *O3DRedact::Url(Options.RelayUrl));
+		O3D_LOG(LogO3DMoQSender, Log, "Connected to MoQ relay %ls", *O3DRedact::Url(Options.RelayUrl));
 		ResetPublisherRecovery();
 		// The audio publisher is created only once CreateAudioSink was called. Control is
 		// announced on every connect, not on the first cue: a receiver can only subscribe to an
@@ -406,7 +407,7 @@ void FO3DMoQSender::HandleConnectionStateChanged(MoqConnectionState NewState)
 		const FString LossText = DescribeSessionLoss(NewState, Session.IsValid() ? Session->GetLastConnectError() : FString(), bEndedEarly, UptimeSeconds);
 		if (bEndedEarly)
 		{
-			UE_LOG(LogO3DMoQSender, Warning, TEXT("%s"), *LossText);
+			O3D_LOG(LogO3DMoQSender, Warning, "%ls", *LossText);
 		}
 		// The session drops its announce cache with the connection (TRF-8), so the publishers
 		// created on reconnect announce their namespaces again.
@@ -464,7 +465,7 @@ EO3DSendResult FO3DMoQSender::EnqueueFrame(TArray<uint8>&& Bytes, FString Subjec
 		DroppedFrames.fetch_add(1);
 		if (O3DMoQSenderPrivate::ClaimLogSlot(LastDropLogTimeSeconds, kDropLogIntervalSeconds))
 		{
-			UE_LOG(LogO3DMoQSender, Warning, TEXT("MoQ sender queue overflow (limit=%llu bytes); dropping mocap frame"), Options.MaxQueueBytes);
+			O3D_LOG(LogO3DMoQSender, Warning, "MoQ sender queue overflow (limit=%llu bytes); dropping mocap frame", Options.MaxQueueBytes);
 		}
 		return Result;
 	}
@@ -567,7 +568,7 @@ void FO3DMoQSender::RecoverPublishers(double Now)
 			{
 				Recovery.bRefusalLogged = true;
 				Recovery.LastRefusalLogTimeSeconds = Now;
-				UE_LOG(LogO3DMoQSender, Error, TEXT("MoQ relay refused publishing to %s: %s; the relay token may be subscribe-only. Announcing again in %.1f s."),
+				O3D_LOG(LogO3DMoQSender, Error, "MoQ relay refused publishing to %ls: %ls; the relay token may be subscribe-only. Announcing again in %.1f s.",
 					*NamespaceOf(Track), *Reason, Recovery.NextAttemptTimeSeconds - Now);
 			}
 			continue;
@@ -685,7 +686,7 @@ bool FO3DMoQSender::EnsurePublisher()
 		if ((Now - LastErrorLogTimeSeconds) >= kErrorLogIntervalSeconds)
 		{
 			LastErrorLogTimeSeconds = Now;
-			UE_LOG(LogO3DMoQSender, Warning, TEXT("Failed to create MoQ mocap publisher: %s"), *Result.Message);
+			O3D_LOG(LogO3DMoQSender, Warning, "Failed to create MoQ mocap publisher: %ls", *Result.Message);
 		}
 		return false;
 	}
@@ -694,7 +695,7 @@ bool FO3DMoQSender::EnsurePublisher()
 		FScopeLock Lock(&PublisherMutex);
 		MocapPublisherHandle = NewPublisher;
 	}
-	UE_LOG(LogO3DMoQSender, Log, TEXT("MoQ mocap track announced: %s/%s"), *Options.MocapNamespace, *Options.TrackName);
+	O3D_LOG(LogO3DMoQSender, Log, "MoQ mocap track announced: %ls/%ls", *Options.MocapNamespace, *Options.TrackName);
 	return true;
 }
 
@@ -724,7 +725,7 @@ bool FO3DMoQSender::EnsureAudioPublisher()
 		if ((Now - LastErrorLogTimeSeconds) >= kErrorLogIntervalSeconds)
 		{
 			LastErrorLogTimeSeconds = Now;
-			UE_LOG(LogO3DMoQSender, Warning, TEXT("Failed to create MoQ audio publisher: %s"), *Result.Message);
+			O3D_LOG(LogO3DMoQSender, Warning, "Failed to create MoQ audio publisher: %ls", *Result.Message);
 		}
 		return false;
 	}
@@ -733,7 +734,7 @@ bool FO3DMoQSender::EnsureAudioPublisher()
 		FScopeLock Lock(&PublisherMutex);
 		AudioPublisherHandle = NewPublisher;
 	}
-	UE_LOG(LogO3DMoQSender, Log, TEXT("MoQ audio track announced: %s/%s"), *Options.AudioNamespace, *Options.TrackName);
+	O3D_LOG(LogO3DMoQSender, Log, "MoQ audio track announced: %ls/%ls", *Options.AudioNamespace, *Options.TrackName);
 	return true;
 }
 
@@ -763,7 +764,7 @@ bool FO3DMoQSender::EnsureControlPublisher()
 		if ((Now - LastControlErrorLogTimeSeconds) >= kErrorLogIntervalSeconds)
 		{
 			LastControlErrorLogTimeSeconds = Now;
-			UE_LOG(LogO3DMoQSender, Warning, TEXT("Failed to create MoQ control publisher: %s"), *Result.Message);
+			O3D_LOG(LogO3DMoQSender, Warning, "Failed to create MoQ control publisher: %ls", *Result.Message);
 		}
 		return false;
 	}
@@ -772,7 +773,7 @@ bool FO3DMoQSender::EnsureControlPublisher()
 		FScopeLock Lock(&PublisherMutex);
 		ControlPublisherHandle = NewPublisher;
 	}
-	UE_LOG(LogO3DMoQSender, Log, TEXT("MoQ control track announced: %s/%s"), *Options.ControlNamespace, *Options.TrackName);
+	O3D_LOG(LogO3DMoQSender, Log, "MoQ control track announced: %ls/%ls", *Options.ControlNamespace, *Options.TrackName);
 	return true;
 }
 
@@ -875,14 +876,14 @@ bool FO3DMoQSender::PublishItem(const FO3DSendItem& Item)
 			// is said once, as an Error, instead of as a warning every few seconds.
 			if (!bDatagramRefusalLogged.exchange(true))
 			{
-				UE_LOG(LogO3DMoQSender, Error, TEXT("MoQ datagram delivery refused a %d-byte frame: %s. Frames this large are not sent in datagram mode; set Delivery Mode to Stream (delivery_mode=stream)."),
+				O3D_LOG(LogO3DMoQSender, Error, "MoQ datagram delivery refused a %d-byte frame: %ls. Frames this large are not sent in datagram mode; set Delivery Mode to Stream (delivery_mode=stream).",
 					Item.Bytes.Num(), *RedactConnectSecrets(Wrapped.Message, Options.ConnectUrl, Options.RelayToken));
 			}
 		}
 		else if (O3DMoQSenderPrivate::ClaimLogSlot(bControl ? LastControlErrorLogTimeSeconds : LastErrorLogTimeSeconds, kErrorLogIntervalSeconds))
 		{
 			// moq-ffi's text could quote the connect URL; this runs on the worker, which reads Options, not the session.
-			UE_LOG(LogO3DMoQSender, Warning, TEXT("moq_publish_data failed for %s: %s"), O3DMoQSenderPrivate::TrackLabel(Item.Kind),
+			O3D_LOG(LogO3DMoQSender, Warning, "moq_publish_data failed for %ls: %ls", O3DMoQSenderPrivate::TrackLabel(Item.Kind),
 				*RedactConnectSecrets(Wrapped.Message, Options.ConnectUrl, Options.RelayToken));
 		}
 		if (Track == ETrack::Mocap)
@@ -997,7 +998,7 @@ TSharedPtr<IO3DSenderAudioSink, ESPMode::ThreadSafe> FO3DMoQSender::CreateAudioS
 	EncoderSettings.DefaultSubject = SubjectFallback;
 	EncoderSettings.SourceGuid = AudioSourceGuid;
 
-	UE_LOG(LogO3DMoQSender, Log, TEXT("MoQ audio sink created (codec=%s, channels=%d, rate=%d)"),
+	O3D_LOG(LogO3DMoQSender, Log, "MoQ audio sink created (codec=%ls, channels=%d, rate=%d)",
 		O3DAudio::SelectCodec(EffectiveConfig) == O3DS::EUnifiedCodec::Opus ? TEXT("Opus") : TEXT("PCM16"),
 		EffectiveConfig.NumChannels,
 		EffectiveConfig.SampleRate);

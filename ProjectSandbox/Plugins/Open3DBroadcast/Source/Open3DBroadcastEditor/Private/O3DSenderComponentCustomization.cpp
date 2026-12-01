@@ -22,6 +22,7 @@
 #include "Open3DBroadcastSettings.h"
 #include "SO3DTransportOptionsPanel.h"
 #include "Transport/O3DTransportRegistry.h"
+#include "O3DEngineCompat.h"
 
 #define LOCTEXT_NAMESPACE "O3DSenderComponentCustomization"
 DEFINE_LOG_CATEGORY_STATIC(LogO3DSenderDetails, Log, All);
@@ -43,16 +44,16 @@ void FO3DSenderComponentCustomization::CustomizeDetails(IDetailLayoutBuilder& De
 {
     TArray<TWeakObjectPtr<UObject>> Objects;
     DetailBuilder.GetObjectsBeingCustomized(Objects);
-    UE_LOG(LogO3DSenderDetails, Verbose, TEXT("CustomizeDetails start: %d objects"), Objects.Num());
+    O3D_LOG(LogO3DSenderDetails, Verbose, "CustomizeDetails start: %d objects", Objects.Num());
     for (int32 Index = 0; Index < Objects.Num(); ++Index)
     {
         if (UObject* Obj = Objects[Index].Get())
         {
-            UE_LOG(LogO3DSenderDetails, Verbose, TEXT("  [%d] %s (%s)"), Index, *Obj->GetName(), *Obj->GetClass()->GetName());
+            O3D_LOG(LogO3DSenderDetails, Verbose, "  [%d] %ls (%ls)", Index, *Obj->GetName(), *Obj->GetClass()->GetName());
         }
         else
         {
-            UE_LOG(LogO3DSenderDetails, Warning, TEXT("  [%d] null object in customization list"), Index);
+            O3D_LOG(LogO3DSenderDetails, Warning, "  [%d] null object in customization list", Index);
         }
     }
     WeakComponent.Reset();
@@ -78,13 +79,13 @@ void FO3DSenderComponentCustomization::CustomizeDetails(IDetailLayoutBuilder& De
 
     if (WeakComponent.IsValid())
     {
-        UE_LOG(LogO3DSenderDetails, Verbose, TEXT("Primary component: %s%s"),
+        O3D_LOG(LogO3DSenderDetails, Verbose, "Primary component: %ls%ls",
             *WeakComponent->GetName(),
             WeakComponent->HasAnyFlags(RF_ClassDefaultObject) ? TEXT(" [CDO]") : TEXT(""));
     }
     else
     {
-        UE_LOG(LogO3DSenderDetails, Warning, TEXT("CustomizeDetails could not resolve a valid sender component."));
+        O3D_LOG(LogO3DSenderDetails, Warning, "CustomizeDetails could not resolve a valid sender component.");
     }
 
     DetailBuilder.HideCategory(TEXT("Open3DBroadcast|Sender"));
@@ -422,7 +423,7 @@ void FO3DSenderComponentCustomization::CustomizeDetails(IDetailLayoutBuilder& De
     RefreshTransportCustomization();
     SyncTransportComboSelection();
 
-    UE_LOG(LogO3DSenderDetails, Verbose, TEXT("CustomizeDetails completed"));
+    O3D_LOG(LogO3DSenderDetails, Verbose, "CustomizeDetails completed");
 }
 
 FText FO3DSenderComponentCustomization::GetResidualDeliveryWarning()
@@ -443,7 +444,7 @@ FText FO3DSenderComponentCustomization::GetResidualDeliveryWarning()
 
 void FO3DSenderComponentCustomization::HandleTransportSelectionChanged(TSharedPtr<FName> NewSelection, ESelectInfo::Type /*SelectInfo*/)
 {
-    UE_LOG(LogO3DSenderDetails, Verbose, TEXT("HandleTransportSelectionChanged: %s"),
+    O3D_LOG(LogO3DSenderDetails, Verbose, "HandleTransportSelectionChanged: %ls",
         (NewSelection.IsValid() ? *NewSelection->ToString() : TEXT("<none>")));
     if (!TransportNameHandle.IsValid() || !NewSelection.IsValid())
     {
@@ -453,7 +454,7 @@ void FO3DSenderComponentCustomization::HandleTransportSelectionChanged(TSharedPt
     FName ExistingValue = NAME_None;
     if (TransportNameHandle->GetValue(ExistingValue) == FPropertyAccess::Success && ExistingValue == *NewSelection)
     {
-        UE_LOG(LogO3DSenderDetails, VeryVerbose, TEXT("Transport selection unchanged, skipping SetValue"));
+        O3D_LOG(LogO3DSenderDetails, VeryVerbose, "Transport selection unchanged, skipping SetValue");
         return;
     }
 
@@ -462,7 +463,7 @@ void FO3DSenderComponentCustomization::HandleTransportSelectionChanged(TSharedPt
 
 void FO3DSenderComponentCustomization::HandleTransportPropertyChanged()
 {
-    UE_LOG(LogO3DSenderDetails, Verbose, TEXT("HandleTransportPropertyChanged"));
+    O3D_LOG(LogO3DSenderDetails, Verbose, "HandleTransportPropertyChanged");
     // UO3DSenderComponent::PostEditChangeProperty puts the outgoing transport's options away and
     // restores the incoming one's inside the property-edit transaction, so undoing the transport
     // change restores both (SND-35, WP-A1 PR 5a).
@@ -472,7 +473,7 @@ void FO3DSenderComponentCustomization::HandleTransportPropertyChanged()
 
 void FO3DSenderComponentCustomization::RefreshTransportOptions()
 {
-    UE_LOG(LogO3DSenderDetails, Verbose, TEXT("RefreshTransportOptions begin"));
+    O3D_LOG(LogO3DSenderDetails, Verbose, "RefreshTransportOptions begin");
     TransportOptions.Reset();
 
     // Same list the component can instantiate: names with a sender factory (RCV-28).
@@ -519,17 +520,17 @@ void FO3DSenderComponentCustomization::RefreshTransportOptions()
     }
 
     SyncTransportComboSelection();
-    UE_LOG(LogO3DSenderDetails, Verbose, TEXT("RefreshTransportOptions end: %d options"), TransportOptions.Num());
+    O3D_LOG(LogO3DSenderDetails, Verbose, "RefreshTransportOptions end: %d options", TransportOptions.Num());
 }
 
 void FO3DSenderComponentCustomization::RefreshTransportCustomization()
 {
-    UE_LOG(LogO3DSenderDetails, Verbose, TEXT("RefreshTransportCustomization begin"));
+    O3D_LOG(LogO3DSenderDetails, Verbose, "RefreshTransportCustomization begin");
     SyncTransportComboSelection();
 
     if (!TransportCustomizationContainer.IsValid())
     {
-        UE_LOG(LogO3DSenderDetails, Warning, TEXT("TransportCustomizationContainer invalid"));
+        O3D_LOG(LogO3DSenderDetails, Warning, "TransportCustomizationContainer invalid");
         return;
     }
 
@@ -540,7 +541,7 @@ void FO3DSenderComponentCustomization::RefreshTransportCustomization()
     // It is rebuilt only for another transport or another component.
     if (Component && TransportName == BuiltPanelTransport && BuiltPanelComponent.Get() == Component)
     {
-        UE_LOG(LogO3DSenderDetails, VeryVerbose, TEXT("RefreshTransportCustomization: panel for %s is current"), *TransportName.ToString());
+        O3D_LOG(LogO3DSenderDetails, VeryVerbose, "RefreshTransportCustomization: panel for %ls is current", *TransportName.ToString());
         return;
     }
 
@@ -550,13 +551,13 @@ void FO3DSenderComponentCustomization::RefreshTransportCustomization()
 
     if (!Component)
     {
-        UE_LOG(LogO3DSenderDetails, Verbose, TEXT("No valid component while refreshing transport customization; clearing widget"));
+        O3D_LOG(LogO3DSenderDetails, Verbose, "No valid component while refreshing transport customization; clearing widget");
         return;
     }
 
     if (TransportName.IsNone())
     {
-        UE_LOG(LogO3DSenderDetails, Verbose, TEXT("No transport selected; skipping customization widget"));
+        O3D_LOG(LogO3DSenderDetails, Verbose, "No transport selected; skipping customization widget");
         return;
     }
 
@@ -573,7 +574,7 @@ void FO3DSenderComponentCustomization::RefreshTransportCustomization()
         );
         BuiltPanelTransport = TransportName;
         BuiltPanelComponent = Component;
-        UE_LOG(LogO3DSenderDetails, Verbose, TEXT("RefreshTransportCustomization end (options panel for %s)"), *TransportName.ToString());
+        O3D_LOG(LogO3DSenderDetails, Verbose, "RefreshTransportCustomization end (options panel for %ls)", *TransportName.ToString());
         return;
     }
 
@@ -582,13 +583,13 @@ void FO3DSenderComponentCustomization::RefreshTransportCustomization()
         .Text(NSLOCTEXT("O3DSenderCustomization", "NoTransportOptions", "No transport-specific settings available."))
         .Font(IDetailLayoutBuilder::GetDetailFontItalic())
     );
-    UE_LOG(LogO3DSenderDetails, Verbose, TEXT("Transport customization widget not available for %s"), *TransportName.ToString());
-    UE_LOG(LogO3DSenderDetails, Verbose, TEXT("RefreshTransportCustomization end (fallback text)"));
+    O3D_LOG(LogO3DSenderDetails, Verbose, "Transport customization widget not available for %ls", *TransportName.ToString());
+    O3D_LOG(LogO3DSenderDetails, Verbose, "RefreshTransportCustomization end (fallback text)");
 }
 
 void FO3DSenderComponentCustomization::SyncTransportComboSelection()
 {
-    UE_LOG(LogO3DSenderDetails, VeryVerbose, TEXT("SyncTransportComboSelection begin"));
+    O3D_LOG(LogO3DSenderDetails, VeryVerbose, "SyncTransportComboSelection begin");
     if (!TransportComboBox.IsValid())
     {
         return;
@@ -619,13 +620,13 @@ void FO3DSenderComponentCustomization::SyncTransportComboSelection()
     {
         TransportComboBox->ClearSelection();
     }
-    UE_LOG(LogO3DSenderDetails, VeryVerbose, TEXT("SyncTransportComboSelection end (%s)"),
+    O3D_LOG(LogO3DSenderDetails, VeryVerbose, "SyncTransportComboSelection end (%ls)",
         MatchingItem.IsValid() ? *MatchingItem->ToString() : TEXT("<none>"));
 }
 
 TSharedRef<SWidget> FO3DSenderComponentCustomization::GenerateTransportWidget(TSharedPtr<FName> InItem) const
 {
-    UE_LOG(LogO3DSenderDetails, VeryVerbose, TEXT("GenerateTransportWidget for %s"),
+    O3D_LOG(LogO3DSenderDetails, VeryVerbose, "GenerateTransportWidget for %ls",
         InItem.IsValid() ? *InItem->ToString() : TEXT("<none>"));
     const FText Label = InItem.IsValid() ? GetSenderTransportDisplayName(*InItem) : FText::GetEmpty();
     return SNew(STextBlock)

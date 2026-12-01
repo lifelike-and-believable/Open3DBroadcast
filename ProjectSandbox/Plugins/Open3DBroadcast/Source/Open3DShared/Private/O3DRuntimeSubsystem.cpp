@@ -4,6 +4,7 @@
 
 #include "Engine/Engine.h"
 #include "O3DSharedLogs.h"
+#include "O3DEngineCompat.h"
 
 void UO3DRuntimeSubsystem::Deinitialize()
 {
@@ -24,7 +25,7 @@ FO3DRuntimeContextRef UO3DRuntimeSubsystem::GetContext(FName Name)
 	}
 	FO3DRuntimeContextRef Created = MakeShared<FO3DRuntimeContext, ESPMode::ThreadSafe>(Name);
 	Contexts.Add(Name, Created);
-	UE_LOG(LogO3DShared, Log, TEXT("Created runtime context '%s'"), *Name.ToString());
+	O3D_LOG(LogO3DShared, Log, "Created runtime context '%ls'", *Name.ToString());
 	return Created;
 }
 
@@ -56,6 +57,6 @@ FO3DRuntimeContextRef UO3DRuntimeSubsystem::Resolve(FName Name)
 			return Subsystem->GetContext(Name);
 		}
 	}
-	UE_LOG(LogO3DShared, Warning, TEXT("Runtime context '%s' requested before the engine started; using the default context."), *Name.ToString());
+	O3D_LOG(LogO3DShared, Warning, "Runtime context '%ls' requested before the engine started; using the default context.", *Name.ToString());
 	return FO3DRuntimeContext::Default();
 }

@@ -7,6 +7,7 @@
 #include "O3DRuntimeContext.h"
 #include "O3DRuntimeSubsystem.h"
 #include "Engine/Engine.h"
+#include "O3DEngineCompat.h"
 
 // Define log category for metrics
 DEFINE_LOG_CATEGORY(LogO3DPerformanceMetrics);
@@ -355,16 +356,16 @@ void FO3DPerformanceMetrics::DumpMetrics() const
 	const TArray<FO3DReceiverMetricsHandleRef> ReceiverSources = GetReceiverHandles();
 	const TArray<FO3DSenderMetricsHandleRef> Senders = GetSenderHandles();
 
-	UE_LOG(LogO3DPerformanceMetrics, Display, TEXT(""));
-	UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("========================================"));
-	UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  O3D PERFORMANCE METRICS REPORT"));
-	UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("========================================"));
-	UE_LOG(LogO3DPerformanceMetrics, Display, TEXT(""));
+	O3D_LOG(LogO3DPerformanceMetrics, Display, "");
+	O3D_LOG(LogO3DPerformanceMetrics, Display, "========================================");
+	O3D_LOG(LogO3DPerformanceMetrics, Display, "  O3D PERFORMANCE METRICS REPORT");
+	O3D_LOG(LogO3DPerformanceMetrics, Display, "========================================");
+	O3D_LOG(LogO3DPerformanceMetrics, Display, "");
 
 	// Uptime
 	const double UptimeSeconds = FPlatformTime::Seconds() - SenderMetrics.MetricsStartSeconds.load();
-	UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("Metrics Uptime: %.1f seconds"), UptimeSeconds);
-	UE_LOG(LogO3DPerformanceMetrics, Display, TEXT(""));
+	O3D_LOG(LogO3DPerformanceMetrics, Display, "Metrics Uptime: %.1f seconds", UptimeSeconds);
+	O3D_LOG(LogO3DPerformanceMetrics, Display, "");
 
 	// ========== SENDER METRICS ==========
 	{
@@ -373,14 +374,14 @@ void FO3DPerformanceMetrics::DumpMetrics() const
 		uint64 BytesSerialized = SenderMetrics.BytesSerialized.load();
 		uint64 BytesSent = SenderMetrics.BytesSent.load();
 
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("[SENDER - BROADCAST]"));
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Frames Captured: %llu"), FramesCaptured);
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Frames Dropped: %llu (%.2f%% drop rate)"),
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "[SENDER - BROADCAST]");
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Frames Captured: %llu", FramesCaptured);
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Frames Dropped: %llu (%.2f%% drop rate)",
 			FramesDropped, FramesCaptured > 0 ? (100.0 * FramesDropped / FramesCaptured) : 0.0);
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Bytes Serialized: %.2f MB"), BytesSerialized / 1024.0 / 1024.0);
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Bytes Sent: %.2f MB"), BytesSent / 1024.0 / 1024.0);
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Transport Frames Dropped: %llu"), SenderMetrics.TransportFramesDropped.load());
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT(""));
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Bytes Serialized: %.2f MB", BytesSerialized / 1024.0 / 1024.0);
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Bytes Sent: %.2f MB", BytesSent / 1024.0 / 1024.0);
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Transport Frames Dropped: %llu", SenderMetrics.TransportFramesDropped.load());
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "");
 	}
 
 	// ========== RECEIVER METRICS ==========
@@ -393,21 +394,21 @@ void FO3DPerformanceMetrics::DumpMetrics() const
 		double MaxLatency = ReceiverMetrics.MaxLatencyMs.load();
 		int32 ActiveSubjects = ReceiverMetrics.ActiveSubjectCount.load();
 
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("[RECEIVER - LIVELINK]"));
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Frames Received: %llu"), FramesReceived);
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Frames Applied: %llu"), FramesApplied);
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Frames Dropped: %llu (%.2f%% drop rate)"),
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "[RECEIVER - LIVELINK]");
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Frames Received: %llu", FramesReceived);
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Frames Applied: %llu", FramesApplied);
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Frames Dropped: %llu (%.2f%% drop rate)",
 			FramesDropped, FramesReceived > 0 ? (100.0 * FramesDropped / FramesReceived) : 0.0);
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Bytes Deserialized: %.2f MB"), BytesDeserialized / 1024.0 / 1024.0);
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Avg Receive-to-Apply Latency: %.2f ms"), AvgLatency);
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Max Receive-to-Apply Latency: %.2f ms"), MaxLatency);
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Active Subjects: %d"), ActiveSubjects);
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Skeleton Updates: %llu"), ReceiverMetrics.SkeletonUpdates.load());
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Pose Updates: %llu"), ReceiverMetrics.PoseUpdates.load());
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Deserialization Errors: %llu"), ReceiverMetrics.DeserializationErrors.load());
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Updates Awaiting Full Sync: %llu"), ReceiverMetrics.UpdatesAwaitingFullSync.load());
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Invalid Poses Dropped: %llu"), ReceiverMetrics.InvalidPosesDropped.load());
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT(""));
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Bytes Deserialized: %.2f MB", BytesDeserialized / 1024.0 / 1024.0);
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Avg Receive-to-Apply Latency: %.2f ms", AvgLatency);
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Max Receive-to-Apply Latency: %.2f ms", MaxLatency);
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Active Subjects: %d", ActiveSubjects);
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Skeleton Updates: %llu", ReceiverMetrics.SkeletonUpdates.load());
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Pose Updates: %llu", ReceiverMetrics.PoseUpdates.load());
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Deserialization Errors: %llu", ReceiverMetrics.DeserializationErrors.load());
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Updates Awaiting Full Sync: %llu", ReceiverMetrics.UpdatesAwaitingFullSync.load());
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "  Invalid Poses Dropped: %llu", ReceiverMetrics.InvalidPosesDropped.load());
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "");
 
 		// Per-operation timing breakdown
 		double AvgParseTime = ReceiverMetrics.AvgParseTimeMs.load();
@@ -417,12 +418,12 @@ void FO3DPerformanceMetrics::DumpMetrics() const
 
 		if (AvgParseTime > 0.0 || AvgPoseExtraction > 0.0 || AvgLiveLinkPush > 0.0 || AvgTotalProcessing > 0.0)
 		{
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("[RECEIVER - PER-OPERATION TIMING]"));
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Avg FlatBuffer Parse Time: %.3f ms"), AvgParseTime);
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Avg Pose Extraction Time: %.3f ms"), AvgPoseExtraction);
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Avg LiveLink Push Time: %.3f ms"), AvgLiveLinkPush);
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Avg Total Processing Time: %.3f ms"), AvgTotalProcessing);
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT(""));
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "[RECEIVER - PER-OPERATION TIMING]");
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "  Avg FlatBuffer Parse Time: %.3f ms", AvgParseTime);
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "  Avg Pose Extraction Time: %.3f ms", AvgPoseExtraction);
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "  Avg LiveLink Push Time: %.3f ms", AvgLiveLinkPush);
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "  Avg Total Processing Time: %.3f ms", AvgTotalProcessing);
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "");
 		}
 
 		// A2: reorder gate / clock-offset diagnostics
@@ -435,13 +436,13 @@ void FO3DPerformanceMetrics::DumpMetrics() const
 			double AvgOffset = ReceiverMetrics.AvgClockOffsetMs.load();
 			double AvgJitter = ReceiverMetrics.AvgJitterMs.load();
 
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("[RECEIVER - REORDER GATE / CLOCK MAPPING]"));
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Lost: %llu, Reordered: %llu, Duplicate: %llu, Stale: %llu"),
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "[RECEIVER - REORDER GATE / CLOCK MAPPING]");
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "  Lost: %llu, Reordered: %llu, Duplicate: %llu, Stale: %llu",
 				GateLost, GateReordered, GateDupDropped, GateStaleDropped);
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Gate Buffer Occupancy: %d"), GateOccupancy);
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Avg Clock Offset (relative unless clocks declared synced): %.2f ms"), AvgOffset);
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Avg Jitter (excess delay above rolling-min floor): %.2f ms"), AvgJitter);
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT(""));
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "  Gate Buffer Occupancy: %d", GateOccupancy);
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "  Avg Clock Offset (relative unless clocks declared synced): %.2f ms", AvgOffset);
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "  Avg Jitter (excess delay above rolling-min floor): %.2f ms", AvgJitter);
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "");
 		}
 
 		// C1: receiver-side concealment diagnostics
@@ -454,15 +455,15 @@ void FO3DPerformanceMetrics::DumpMetrics() const
 
 			if (ConcealedFrames > 0 || CorrectionFrames > 0 || Recoveries > 0 || RenderAheadFrames > 0)
 			{
-				UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("[RECEIVER - CONCEALMENT]"));
-				UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Concealed Frames: %llu (%llu held rather than predicted)"), ConcealedFrames, FallbackHolds);
-				UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Correction Frames: %llu, Recoveries: %llu"), CorrectionFrames, Recoveries);
-				UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Avg Prediction Error: %.3f units, %.2f deg"),
+				O3D_LOG(LogO3DPerformanceMetrics, Display, "[RECEIVER - CONCEALMENT]");
+				O3D_LOG(LogO3DPerformanceMetrics, Display, "  Concealed Frames: %llu (%llu held rather than predicted)", ConcealedFrames, FallbackHolds);
+				O3D_LOG(LogO3DPerformanceMetrics, Display, "  Correction Frames: %llu, Recoveries: %llu", CorrectionFrames, Recoveries);
+				O3D_LOG(LogO3DPerformanceMetrics, Display, "  Avg Prediction Error: %.3f units, %.2f deg",
 					ReceiverMetrics.AvgConcealmentPredictionTranslationError.load(), ReceiverMetrics.AvgConcealmentPredictionRotationErrorDeg.load());
-				UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Avg Pop (discontinuity at recovery): %.3f units, %.2f deg"),
+				O3D_LOG(LogO3DPerformanceMetrics, Display, "  Avg Pop (discontinuity at recovery): %.3f units, %.2f deg",
 					ReceiverMetrics.AvgConcealmentPopTranslation.load(), ReceiverMetrics.AvgConcealmentPopRotationDeg.load());
-				UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  Render-Ahead Frames (C1.c, opt-in): %llu"), RenderAheadFrames);
-				UE_LOG(LogO3DPerformanceMetrics, Display, TEXT(""));
+				O3D_LOG(LogO3DPerformanceMetrics, Display, "  Render-Ahead Frames (C1.c, opt-in): %llu", RenderAheadFrames);
+				O3D_LOG(LogO3DPerformanceMetrics, Display, "");
 			}
 		}
 	}
@@ -470,41 +471,41 @@ void FO3DPerformanceMetrics::DumpMetrics() const
 	// ========== PER SENDER (ADR 0012 item 4) ==========
 	if (Senders.Num() > 0)
 	{
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("[SENDERS]"));
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "[SENDERS]");
 		for (const FO3DSenderMetricsHandleRef& Handle : Senders)
 		{
 			const FO3DSenderCounters& C = Handle->GetCounters();
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  %s:"), *Handle->GetOwnerName());
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("    Frames Captured: %llu, Dropped: %llu, Transport Dropped: %llu"),
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "  %ls:", *Handle->GetOwnerName());
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "    Frames Captured: %llu, Dropped: %llu, Transport Dropped: %llu",
 				C.FramesCaptured.load(), C.FramesDropped.load(), C.TransportFramesDropped.load());
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("    Bytes Serialized: %.2f MB, Sent: %.2f MB"),
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "    Bytes Serialized: %.2f MB, Sent: %.2f MB",
 				C.BytesSerialized.load() / 1024.0 / 1024.0, C.BytesSent.load() / 1024.0 / 1024.0);
 		}
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT(""));
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "");
 	}
 
 	// ========== PER RECEIVER SOURCE (ADR 0012 item 4) ==========
 	if (ReceiverSources.Num() > 0)
 	{
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("[RECEIVER SOURCES]"));
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "[RECEIVER SOURCES]");
 		for (const FO3DReceiverMetricsHandleRef& Handle : ReceiverSources)
 		{
 			const FO3DReceiverCounters& C = Handle->GetCounters();
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  %s:"), *Handle->GetOwnerName());
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("    Frames Received: %llu, Applied: %llu, Dropped: %llu"),
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "  %ls:", *Handle->GetOwnerName());
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "    Frames Received: %llu, Applied: %llu, Dropped: %llu",
 				C.FramesReceived.load(), C.FramesApplied.load(), C.FramesDropped.load());
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("    Bytes Deserialized: %.2f MB, Errors: %llu, Invalid Poses: %llu, Awaiting Full Sync: %llu"),
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "    Bytes Deserialized: %.2f MB, Errors: %llu, Invalid Poses: %llu, Awaiting Full Sync: %llu",
 				C.BytesDeserialized.load() / 1024.0 / 1024.0, C.DeserializationErrors.load(), C.InvalidPosesDropped.load(), C.UpdatesAwaitingFullSync.load());
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("    Active Subjects: %d, Gate Lost: %llu, Concealed Frames: %llu"),
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "    Active Subjects: %d, Gate Lost: %llu, Concealed Frames: %llu",
 				C.ActiveSubjectCount.load(), C.GateLost.load(), C.ConcealedFrames.load());
 		}
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT(""));
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "");
 	}
 
 	// ========== TRANSPORT METRICS ==========
 	if (TransportMetrics.Num() > 0)
 	{
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("[TRANSPORTS]"));
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "[TRANSPORTS]");
 		for (const FO3DTransportMetricsSnapshot& TMetrics : TransportMetrics)
 		{
 			const uint64 FramesSent = TMetrics.FramesSent;
@@ -513,27 +514,27 @@ void FO3DPerformanceMetrics::DumpMetrics() const
 			const int32 PendingFrames = TMetrics.PendingFrames;
 			const int32 MaxPending = TMetrics.MaxPendingFrames;
 
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  %s:"), *TMetrics.TransportName.ToString());
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("    Connected: %s"), bConnected ? TEXT("YES") : TEXT("NO"));
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("    Frames Sent: %llu"), FramesSent);
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("    Bytes Sent: %.2f MB"), BytesSent / 1024.0 / 1024.0);
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("    Pending Frames: %d (max: %d)"), PendingFrames, MaxPending);
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("    Connection Attempts: %d, Reconnects: %d"),
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "  %ls:", *TMetrics.TransportName.ToString());
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "    Connected: %ls", bConnected ? TEXT("YES") : TEXT("NO"));
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "    Frames Sent: %llu", FramesSent);
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "    Bytes Sent: %.2f MB", BytesSent / 1024.0 / 1024.0);
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "    Pending Frames: %d (max: %d)", PendingFrames, MaxPending);
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "    Connection Attempts: %d, Reconnects: %d",
 				TMetrics.ConnectionAttempts, TMetrics.ReconnectCount);
-			UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("    Send Errors: %llu, Receive Errors: %llu"),
+			O3D_LOG(LogO3DPerformanceMetrics, Display, "    Send Errors: %llu, Receive Errors: %llu",
 				TMetrics.SendErrors, TMetrics.ReceiveErrors);
 			if (TMetrics.PipeCount > 0)
 			{
-				UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("    Pipes Connected: %d"), TMetrics.PipeCount);
+				O3D_LOG(LogO3DPerformanceMetrics, Display, "    Pipes Connected: %d", TMetrics.PipeCount);
 			}
 		}
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT(""));
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "");
 	}
 
-	UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("========================================"));
-	UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("  End of Report"));
-	UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("========================================"));
-	UE_LOG(LogO3DPerformanceMetrics, Display, TEXT(""));
+	O3D_LOG(LogO3DPerformanceMetrics, Display, "========================================");
+	O3D_LOG(LogO3DPerformanceMetrics, Display, "  End of Report");
+	O3D_LOG(LogO3DPerformanceMetrics, Display, "========================================");
+	O3D_LOG(LogO3DPerformanceMetrics, Display, "");
 }
 
 FString FO3DPerformanceMetrics::GetMetricsAsCSV() const
@@ -629,7 +630,7 @@ void DumpO3DMetrics()
 	FO3DPerformanceMetrics::Get().DumpMetrics();
 	for (const FO3DRuntimeContextRef& Context : O3DMetricsCommands::NamedContexts())
 	{
-		UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("Runtime context '%s':"), *Context->GetName().ToString());
+		O3D_LOG(LogO3DPerformanceMetrics, Display, "Runtime context '%ls':", *Context->GetName().ToString());
 		Context->GetMetrics().DumpMetrics();
 	}
 }
@@ -648,7 +649,7 @@ void ResetO3DMetrics()
 	{
 		Context->GetMetrics().Reset();
 	}
-	UE_LOG(LogO3DPerformanceMetrics, Display, TEXT("Performance metrics reset"));
+	O3D_LOG(LogO3DPerformanceMetrics, Display, "Performance metrics reset");
 }
 
 static FAutoConsoleCommand ResetMetricsCmd(

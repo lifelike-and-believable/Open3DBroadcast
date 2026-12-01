@@ -12,6 +12,7 @@
 #include "IPAddress.h"
 #include "HAL/PlatformTime.h"
 #include "Logging/LogMacros.h"
+#include "O3DEngineCompat.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogSocketsTcpReceiver, Log, All);
 
@@ -65,7 +66,7 @@ FO3DTransportResult FO3DSocketsTcpReceiver::Initialize(const FO3DTransportConfig
 
 	if (!O3DSockets::ParseEndpoint(Config, TEXT("tcp"), RemoteEndpoint))
 	{
-		UE_LOG(LogSocketsTcpReceiver, Warning, TEXT("TCP receiver requires tcp://host:port URI or explicit host/port options."));
+		O3D_LOG(LogSocketsTcpReceiver, Warning, "TCP receiver requires tcp://host:port URI or explicit host/port options.");
 		RemoteEndpoint = FO3DHostPort();
 		return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, TEXT("TCP receiver requires a tcp://host:port URI or explicit host/port options."));
 	}
@@ -79,7 +80,7 @@ FO3DTransportResult FO3DSocketsTcpReceiver::Initialize(const FO3DTransportConfig
 	SocketSubsystem = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
 	if (!SocketSubsystem)
 	{
-		UE_LOG(LogSocketsTcpReceiver, Warning, TEXT("TCP receiver could not access socket subsystem."));
+		O3D_LOG(LogSocketsTcpReceiver, Warning, "TCP receiver could not access socket subsystem.");
 		return FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("TCP receiver could not access the socket subsystem."));
 	}
 
@@ -131,7 +132,7 @@ FO3DTransportResult FO3DSocketsTcpReceiver::Start()
 	}
 	if (!SocketSubsystem || RemoteEndpoint.Port <= 0)
 	{
-		UE_LOG(LogSocketsTcpReceiver, Warning, TEXT("TCP receiver cannot start: not initialized."));
+		O3D_LOG(LogSocketsTcpReceiver, Warning, "TCP receiver cannot start: not initialized.");
 		return FO3DTransportResult::Error(EO3DTransportError::NotRunning, TEXT("TCP receiver Start() before a successful Initialize()."));
 	}
 	if (!Demux.HasConsumer())
@@ -153,7 +154,7 @@ FO3DTransportResult FO3DSocketsTcpReceiver::Start()
 		ConnectionState.End(EO3DConnectionState::Failed, Result);
 		return Result;
 	}
-	UE_LOG(LogSocketsTcpReceiver, Log, TEXT("TCP receiver connecting to %s"), *RemoteEndpoint.ToString());
+	O3D_LOG(LogSocketsTcpReceiver, Log, "TCP receiver connecting to %ls", *RemoteEndpoint.ToString());
 	return FO3DTransportResult::Ok();
 }
 
@@ -197,7 +198,7 @@ int32 FO3DSocketsTcpReceiver::Poll()
 			break;
 		case EO3DDemuxResult::AudioRejected:
 			ReceiveErrors.fetch_add(1);
-			UE_LOG(LogSocketsTcpReceiver, Verbose, TEXT("TCP receiver rejected an audio frame (%d bytes)."), Item.Bytes.Num());
+			O3D_LOG(LogSocketsTcpReceiver, Verbose, "TCP receiver rejected an audio frame (%d bytes).", Item.Bytes.Num());
 			break;
 		case EO3DDemuxResult::Malformed:
 		case EO3DDemuxResult::Oversize:
@@ -274,7 +275,7 @@ uint32 FO3DSocketsTcpReceiver::RunWorkerIteration()
 		{
 			State = EState::Connected;
 			LastDataReceiveTime = Now;
-			UE_LOG(LogSocketsTcpReceiver, Log, TEXT("TCP receiver connected to %s"), *RemoteEndpoint.ToString());
+			O3D_LOG(LogSocketsTcpReceiver, Log, "TCP receiver connected to %ls", *RemoteEndpoint.ToString());
 			// State first, then the flags tests and diagnostics read.
 			ConnectionState.Set(EO3DConnectionState::Connected);
 			ConnectCount.fetch_add(1);
@@ -283,7 +284,7 @@ uint32 FO3DSocketsTcpReceiver::RunWorkerIteration()
 		}
 		if (ConnState == SCS_ConnectionError)
 		{
-			UE_LOG(LogSocketsTcpReceiver, Verbose, TEXT("TCP connection error, will retry"));
+			O3D_LOG(LogSocketsTcpReceiver, Verbose, "TCP connection error, will retry");
 			DisconnectSocket(/*bReportLoss=*/true);
 			NoteConnectFailure(Now);
 			return 0;
@@ -292,7 +293,7 @@ uint32 FO3DSocketsTcpReceiver::RunWorkerIteration()
 		{
 			// TRB-5: a SYN that is never answered (firewall, wrong subnet) must not leave the
 			// receiver in Connecting forever.
-			UE_LOG(LogSocketsTcpReceiver, Verbose, TEXT("TCP connect to %s timed out after %.1fs, will retry"), *RemoteEndpoint.ToString(), Now - ConnectStartTime);
+			O3D_LOG(LogSocketsTcpReceiver, Verbose, "TCP connect to %ls timed out after %.1fs, will retry", *RemoteEndpoint.ToString(), Now - ConnectStartTime);
 			DisconnectSocket(/*bReportLoss=*/true);
 			NoteConnectFailure(Now);
 			return 0;
@@ -303,7 +304,7 @@ uint32 FO3DSocketsTcpReceiver::RunWorkerIteration()
 	// Connected.
 	if (Socket->GetConnectionState() != SCS_Connected)
 	{
-		UE_LOG(LogSocketsTcpReceiver, Warning, TEXT("TCP connection lost, will reconnect"));
+		O3D_LOG(LogSocketsTcpReceiver, Warning, "TCP connection lost, will reconnect");
 		DisconnectSocket(/*bReportLoss=*/true);
 		NoteConnectFailure(Now);
 		return 0;
@@ -312,7 +313,7 @@ uint32 FO3DSocketsTcpReceiver::RunWorkerIteration()
 	{
 		// No frames and no keepalives: treat the connection as dead. A sender that is only
 		// idle sends keepalives (TRB-6).
-		UE_LOG(LogSocketsTcpReceiver, Warning, TEXT("TCP connection timeout (no data for %.1fs), forcing reconnect"), Now - LastDataReceiveTime);
+		O3D_LOG(LogSocketsTcpReceiver, Warning, "TCP connection timeout (no data for %.1fs), forcing reconnect", Now - LastDataReceiveTime);
 		DisconnectSocket(/*bReportLoss=*/true);
 		NoteConnectFailure(Now);
 		return 0;
@@ -332,7 +333,7 @@ uint32 FO3DSocketsTcpReceiver::RunWorkerIteration()
 
 	if (!ReadAvailable())
 	{
-		UE_LOG(LogSocketsTcpReceiver, Log, TEXT("TCP connection to %s closed by peer, will reconnect"), *RemoteEndpoint.ToString());
+		O3D_LOG(LogSocketsTcpReceiver, Log, "TCP connection to %ls closed by peer, will reconnect", *RemoteEndpoint.ToString());
 		ReportParserStats();
 		DisconnectSocket(/*bReportLoss=*/true);
 		NoteConnectFailure(Now);
@@ -452,12 +453,12 @@ void FO3DSocketsTcpReceiver::ReportParserStats()
 		if (!bWarnedResyncThisConnection)
 		{
 			bWarnedResyncThisConnection = true;
-			UE_LOG(LogSocketsTcpReceiver, Warning, TEXT("TCP stream from %s lost framing: skipped %llu bytes to the next frame header (rejected frames so far: %llu, tcp.maxframe=%llu). Further resyncs on this connection are logged at Verbose."),
+			O3D_LOG(LogSocketsTcpReceiver, Warning, "TCP stream from %ls lost framing: skipped %llu bytes to the next frame header (rejected frames so far: %llu, tcp.maxframe=%llu). Further resyncs on this connection are logged at Verbose.",
 				*RemoteEndpoint.ToString(), static_cast<unsigned long long>(NewBytes), static_cast<unsigned long long>(ParserStats.rejectedFrames), static_cast<unsigned long long>(Parser.maxPayloadBytes()));
 		}
 		else
 		{
-			UE_LOG(LogSocketsTcpReceiver, Verbose, TEXT("TCP stream resync: skipped %llu bytes"), static_cast<unsigned long long>(NewBytes));
+			O3D_LOG(LogSocketsTcpReceiver, Verbose, "TCP stream resync: skipped %llu bytes", static_cast<unsigned long long>(NewBytes));
 		}
 	}
 }
@@ -476,7 +477,7 @@ bool FO3DSocketsTcpReceiver::ConnectToServer()
 	FString ResolveError;
 	if (!O3DTransportOptions::ResolveHostPort(RemoteEndpoint, Addr, &ResolveError) || !Addr.IsValid())
 	{
-		UE_LOG(LogSocketsTcpReceiver, Verbose, TEXT("TCP receiver could not resolve %s: %s"), *RemoteEndpoint.ToString(), *ResolveError);
+		O3D_LOG(LogSocketsTcpReceiver, Verbose, "TCP receiver could not resolve %ls: %ls", *RemoteEndpoint.ToString(), *ResolveError);
 		return false;
 	}
 
@@ -504,7 +505,7 @@ bool FO3DSocketsTcpReceiver::ConnectToServer()
 	LastDataReceiveTime = Now;
 	// TRB-4: the backoff is not reset here. It is reset only once a connection delivers data,
 	// so an unreachable or immediately-closing sender backs off to the maximum.
-	UE_LOG(LogSocketsTcpReceiver, Verbose, TEXT("TCP receiver connect attempt %d to %s (recvBuf=%d, TCP_NODELAY=true)"), Backoff.GetFailedAttempts(), *RemoteEndpoint.ToString(), AppliedSize);
+	O3D_LOG(LogSocketsTcpReceiver, Verbose, "TCP receiver connect attempt %d to %ls (recvBuf=%d, TCP_NODELAY=true)", Backoff.GetFailedAttempts(), *RemoteEndpoint.ToString(), AppliedSize);
 	return true;
 }
 

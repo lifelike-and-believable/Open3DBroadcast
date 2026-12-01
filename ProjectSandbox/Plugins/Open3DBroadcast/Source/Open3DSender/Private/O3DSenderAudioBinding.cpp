@@ -10,6 +10,7 @@
 #include "O3DSenderLogs.h"
 #include "Sound/SoundSubmix.h"
 #include "Transport/O3DSenderInterface.h"
+#include "O3DEngineCompat.h"
 
 namespace O3DSenderAudioBindingPrivate
 {
@@ -40,7 +41,7 @@ namespace O3DSenderAudioBindingPrivate
 				BestDistance = Distance;
 			}
 		}
-		UE_LOG(LogO3DSenderComponent, Warning, TEXT("Audio sample rate %d Hz is not a rate receivers play%s; sending at %d Hz."),
+		O3D_LOG(LogO3DSenderComponent, Warning, "Audio sample rate %d Hz is not a rate receivers play%ls; sending at %d Hz.",
 			Requested, bOpus ? TEXT(" with Opus") : TEXT(""), Best);
 		return Best;
 	}
@@ -180,7 +181,7 @@ void FO3DSenderAudioBinding::AttachSink(UO3DSenderAudioCaptureComponent& Capture
 	{
 		if (NowSeconds - LastSinkWarningTime > 2.0)
 		{
-			UE_LOG(LogO3DSenderComponent, Verbose, TEXT("Audio capture enabled but no active transport sink (transport=%s)."), *TransportName.ToString());
+			O3D_LOG(LogO3DSenderComponent, Verbose, "Audio capture enabled but no active transport sink (transport=%ls).", *TransportName.ToString());
 			LastSinkWarningTime = NowSeconds;
 		}
 	}

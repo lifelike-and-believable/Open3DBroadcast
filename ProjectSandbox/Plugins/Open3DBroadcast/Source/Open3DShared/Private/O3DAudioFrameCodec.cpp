@@ -5,6 +5,7 @@
 #include "HAL/PlatformTime.h"
 
 #include <atomic>
+#include "O3DEngineCompat.h"
 
 DEFINE_LOG_CATEGORY(LogO3DAudioCodec);
 
@@ -78,7 +79,7 @@ namespace O3DAudio
 			static std::atomic<bool> bWarned{false};
 			if (!bWarned.exchange(true))
 			{
-				UE_LOG(LogO3DAudioCodec, Warning, TEXT("Opus audio was requested, but this build has no Opus support; sending PCM16."));
+				O3D_LOG(LogO3DAudioCodec, Warning, "Opus audio was requested, but this build has no Opus support; sending PCM16.");
 			}
 			RequestedCodec = O3DS::EUnifiedCodec::PCM16;
 		}
@@ -138,7 +139,7 @@ namespace O3DAudio
 			OpusInitRetryCountdown = OpusInitRetryInterval;
 			if (ShouldLogOpusWarning())
 			{
-				UE_LOG(LogO3DAudioCodec, Warning, TEXT("Opus encoder initialisation failed (%s); sending PCM16 and retrying later (%llu failures so far)."),
+				O3D_LOG(LogO3DAudioCodec, Warning, "Opus encoder initialisation failed (%ls); sending PCM16 and retrying later (%llu failures so far).",
 					*Error, Stats.OpusInitFailures);
 			}
 			return false;
@@ -218,7 +219,7 @@ namespace O3DAudio
 		++Stats.OpusEncodeFailures;
 		if (ShouldLogOpusWarning())
 		{
-			UE_LOG(LogO3DAudioCodec, Warning, TEXT("Opus encode failed for stream '%s'; sent this packet as PCM16 (%llu failures so far)."),
+			O3D_LOG(LogO3DAudioCodec, Warning, "Opus encode failed for stream '%ls'; sent this packet as PCM16 (%llu failures so far).",
 				*Label, Stats.OpusEncodeFailures);
 		}
 		FlushPendingAsPcm16(Label, Subject, OutFrames);
@@ -325,7 +326,7 @@ namespace O3DAudio
 		{
 			if (ShouldLogOpusWarning())
 			{
-				UE_LOG(LogO3DAudioCodec, Warning, TEXT("Opus decoder initialisation failed (%s)."), *Error);
+				O3D_LOG(LogO3DAudioCodec, Warning, "Opus decoder initialisation failed (%ls).", *Error);
 			}
 			bOpusReady = false;
 			return false;

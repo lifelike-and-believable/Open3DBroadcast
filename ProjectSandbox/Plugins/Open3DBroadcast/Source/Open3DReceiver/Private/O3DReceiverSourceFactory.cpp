@@ -10,6 +10,7 @@
 #include "CoreGlobals.h"
 #include "UObject/Class.h"
 #include "UObject/UnrealType.h"
+#include "O3DEngineCompat.h"
 
 #define LOCTEXT_NAMESPACE "O3DReceiverSourceFactory"
 
@@ -70,7 +71,7 @@ TSharedPtr<ILiveLinkSource> UO3DReceiverSourceFactory::CreateSource(const FStrin
         // reported, not silently replaced by defaults.
         if (FO3DReceiverSourceConfig::StaticStruct()->ImportText(*ConnectionString, &Settings, nullptr, PPF_None, GLog, ReceiverConnectionImportName) == nullptr)
         {
-            UE_LOG(LogO3DReceiverSource, Warning, TEXT("Open3DStream receiver: the LiveLink connection string could not be read; the source starts with default settings. Check or recreate the source."));
+            O3D_LOG(LogO3DReceiverSource, Warning, "Open3DStream receiver: the LiveLink connection string could not be read; the source starts with default settings. Check or recreate the source.");
         }
         O3DReceiver::MigrateLegacySecretOptions(Settings, TEXT("a LiveLink connection string (for example a saved LiveLink preset)"));
     }

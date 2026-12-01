@@ -12,6 +12,7 @@
 #include "Logging/LogMacros.h"
 #include "O3DHelpers.h"
 #include "O3DRedact.h"
+#include "O3DEngineCompat.h"
 
 DEFINE_LOG_CATEGORY(LogO3DWebRTCTokenManager);
 
@@ -44,7 +45,7 @@ bool FO3DTokenManager::Initialize(const FO3DTokenConfig& InConfig)
 		// Manual mode: use provided token directly
 		if (InConfig.ManualToken.IsEmpty())
 		{
-			UE_LOG(LogO3DWebRTCTokenManager, Warning, TEXT("Manual token mode but no token provided"));
+			O3D_LOG(LogO3DWebRTCTokenManager, Warning, "Manual token mode but no token provided");
 			return false;
 		}
 
@@ -53,7 +54,7 @@ bool FO3DTokenManager::Initialize(const FO3DTokenConfig& InConfig)
 		State->bTokenValid = true;
 		++State->TokenGeneration;
 
-		UE_LOG(LogO3DWebRTCTokenManager, Log, TEXT("Token manager initialized (Manual mode)"));
+		O3D_LOG(LogO3DWebRTCTokenManager, Log, "Token manager initialized (Manual mode)");
 		return true;
 	}
 	else if (InConfig.Mode == EO3DTokenMode::AutoFetch)
@@ -61,28 +62,28 @@ bool FO3DTokenManager::Initialize(const FO3DTokenConfig& InConfig)
 		// Auto-fetch mode: validate configuration and create fetcher
 		if (InConfig.EndpointUrl.IsEmpty())
 		{
-			UE_LOG(LogO3DWebRTCTokenManager, Error, TEXT("Auto-fetch mode but no endpoint URL provided"));
+			O3D_LOG(LogO3DWebRTCTokenManager, Error, "Auto-fetch mode but no endpoint URL provided");
 			return false;
 		}
 
 		// Credentials never travel over plain HTTP except to this machine (ADR 0004 item 6).
 		if (!O3DHelpers::IsHttpsOrLoopbackHttpUrl(InConfig.EndpointUrl))
 		{
-			UE_LOG(LogO3DWebRTCTokenManager, Error,
-				TEXT("Token endpoint %s refused: use https:// (plain http:// is allowed only for localhost, 127.0.0.1 and ::1)"),
+			O3D_LOG(LogO3DWebRTCTokenManager, Error,
+				"Token endpoint %ls refused: use https:// (plain http:// is allowed only for localhost, 127.0.0.1 and ::1)",
 				*O3DRedact::Url(InConfig.EndpointUrl));
 			return false;
 		}
 
 		if (InConfig.RoomName.IsEmpty())
 		{
-			UE_LOG(LogO3DWebRTCTokenManager, Error, TEXT("Auto-fetch mode but no room name provided"));
+			O3D_LOG(LogO3DWebRTCTokenManager, Error, "Auto-fetch mode but no room name provided");
 			return false;
 		}
 
 		if (InConfig.Identity.IsEmpty())
 		{
-			UE_LOG(LogO3DWebRTCTokenManager, Warning, TEXT("Auto-fetch mode but no identity provided"));
+			O3D_LOG(LogO3DWebRTCTokenManager, Warning, "Auto-fetch mode but no identity provided");
 		}
 
 		if (FetcherFactory)
@@ -94,7 +95,7 @@ bool FO3DTokenManager::Initialize(const FO3DTokenConfig& InConfig)
 			TokenFetcher = MakeShared<FO3DTokenFetcher, ESPMode::ThreadSafe>();
 		}
 
-		UE_LOG(LogO3DWebRTCTokenManager, Log, TEXT("Token manager initialized (Auto-fetch mode, endpoint: %s, endpoint auth: %s)"),
+		O3D_LOG(LogO3DWebRTCTokenManager, Log, "Token manager initialized (Auto-fetch mode, endpoint: %ls, endpoint auth: %ls)",
 			*O3DRedact::Url(InConfig.EndpointUrl), InConfig.EndpointAuth.IsEmpty() ? TEXT("none") : TEXT("set"));
 		return true;
 	}
@@ -126,7 +127,7 @@ bool FO3DTokenManager::GetCurrentToken(FString& OutToken, uint64* OutGeneration)
 			if (!State->bExpiryLogged)
 			{
 				State->bExpiryLogged = true;
-				UE_LOG(LogO3DWebRTCTokenManager, Warning, TEXT("Current token is expired"));
+				O3D_LOG(LogO3DWebRTCTokenManager, Warning, "Current token is expired");
 			}
 			return false;
 		}
@@ -210,7 +211,7 @@ void FO3DTokenManager::RefreshTokenAsync(TFunction<void(const FO3DTokenResult&)>
 
 		if (State->bRefreshInProgress)
 		{
-			UE_LOG(LogO3DWebRTCTokenManager, Verbose, TEXT("Token refresh already in progress"));
+			O3D_LOG(LogO3DWebRTCTokenManager, Verbose, "Token refresh already in progress");
 			return;
 		}
 
@@ -230,7 +231,7 @@ void FO3DTokenManager::RefreshTokenAsync(TFunction<void(const FO3DTokenResult&)>
 	if (Request.EndpointUrl.IsEmpty())
 	{
 		// Not in auto-fetch mode, or not initialized.
-		UE_LOG(LogO3DWebRTCTokenManager, Warning, TEXT("RefreshTokenAsync called but auto-fetch is not configured"));
+		O3D_LOG(LogO3DWebRTCTokenManager, Warning, "RefreshTokenAsync called but auto-fetch is not configured");
 		FO3DTokenResult Result;
 		Result.bSuccess = false;
 		Result.ErrorMessage = TEXT("Token manager not in auto-fetch mode");
@@ -244,7 +245,7 @@ void FO3DTokenManager::RefreshTokenAsync(TFunction<void(const FO3DTokenResult&)>
 		return;
 	}
 
-	UE_LOG(LogO3DWebRTCTokenManager, Log, TEXT("Fetching token from endpoint: %s (room: %s, identity: %s, role: %s)"),
+	O3D_LOG(LogO3DWebRTCTokenManager, Log, "Fetching token from endpoint: %ls (room: %ls, identity: %ls, role: %ls)",
 		*O3DRedact::Url(Request.EndpointUrl), *Request.RoomName, *Request.Identity, *Request.Role);
 
 	// The callback holds the state weakly and never the manager (TRF-24).
@@ -319,7 +320,7 @@ int64 FO3DTokenManager::ParseJwtExpiry(const FString& JwtToken)
 
 	if (Parts.Num() != 3)
 	{
-		UE_LOG(LogO3DWebRTCTokenManager, Warning, TEXT("Invalid JWT format (expected 3 parts, got %d)"), Parts.Num());
+		O3D_LOG(LogO3DWebRTCTokenManager, Warning, "Invalid JWT format (expected 3 parts, got %d)", Parts.Num());
 		return 0;
 	}
 
@@ -339,7 +340,7 @@ int64 FO3DTokenManager::ParseJwtExpiry(const FString& JwtToken)
 	TArray<uint8> DecodedPayload;
 	if (!FBase64::Decode(PayloadBase64, DecodedPayload))
 	{
-		UE_LOG(LogO3DWebRTCTokenManager, Warning, TEXT("Failed to Base64 decode JWT payload"));
+		O3D_LOG(LogO3DWebRTCTokenManager, Warning, "Failed to Base64 decode JWT payload");
 		return 0;
 	}
 
@@ -350,7 +351,7 @@ int64 FO3DTokenManager::ParseJwtExpiry(const FString& JwtToken)
 	{
 		// Convert UTF-8 to TCHAR
 		FUTF8ToTCHAR Converter(reinterpret_cast<const ANSICHAR*>(DecodedPayload.GetData()), Utf8Length);
-		PayloadJson = FString(Converter.Length(), Converter.Get());
+		PayloadJson = FString::ConstructFromPtrSize(Converter.Get(), Converter.Length());
 	}
 
 	// Parse JSON to extract "exp" claim
@@ -359,7 +360,7 @@ int64 FO3DTokenManager::ParseJwtExpiry(const FString& JwtToken)
 
 	if (!FJsonSerializer::Deserialize(JsonReader, JsonObject) || !JsonObject.IsValid())
 	{
-		UE_LOG(LogO3DWebRTCTokenManager, Warning, TEXT("Failed to parse JWT payload JSON"));
+		O3D_LOG(LogO3DWebRTCTokenManager, Warning, "Failed to parse JWT payload JSON");
 		return 0;
 	}
 
@@ -367,11 +368,11 @@ int64 FO3DTokenManager::ParseJwtExpiry(const FString& JwtToken)
 	int64 ExpiryTimestamp = 0;
 	if (JsonObject->TryGetNumberField(TEXT("exp"), ExpiryTimestamp))
 	{
-		UE_LOG(LogO3DWebRTCTokenManager, Verbose, TEXT("JWT expiry parsed: %lld (Unix timestamp)"), ExpiryTimestamp);
+		O3D_LOG(LogO3DWebRTCTokenManager, Verbose, "JWT expiry parsed: %lld (Unix timestamp)", ExpiryTimestamp);
 		return ExpiryTimestamp;
 	}
 
-	UE_LOG(LogO3DWebRTCTokenManager, Warning, TEXT("JWT payload missing 'exp' claim"));
+	O3D_LOG(LogO3DWebRTCTokenManager, Warning, "JWT payload missing 'exp' claim");
 	return 0;
 }
 
@@ -406,11 +407,11 @@ void FO3DTokenManager::OnTokenFetchComplete(const TSharedRef<FState, ESPMode::Th
 			InState->TokenExpiresAt = Result.ExpiresAt > 0 ? Result.ExpiresAt : ParseJwtExpiry(InState->CurrentToken);
 
 			const int64 TimeUntilExpiry = InState->TokenExpiresAt > 0 ? (InState->TokenExpiresAt - GetCurrentUnixTime()) : -1;
-			UE_LOG(LogO3DWebRTCTokenManager, Log, TEXT("Token fetch completed successfully (expires in %lld seconds)"), TimeUntilExpiry);
+			O3D_LOG(LogO3DWebRTCTokenManager, Log, "Token fetch completed successfully (expires in %lld seconds)", TimeUntilExpiry);
 		}
 		else
 		{
-			UE_LOG(LogO3DWebRTCTokenManager, Error, TEXT("Token fetch failed: %s"), *Result.ErrorMessage);
+			O3D_LOG(LogO3DWebRTCTokenManager, Error, "Token fetch failed: %ls", *Result.ErrorMessage);
 		}
 
 		CallbacksCopy = MoveTemp(InState->PendingCallbacks);

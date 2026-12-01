@@ -2,6 +2,7 @@
 
 #include "Modules/ModuleManager.h"
 #include "O3DReceiverLogs.h"
+#include "O3DEngineCompat.h"
 
 DEFINE_LOG_CATEGORY(LogO3DReceiver);
 DEFINE_LOG_CATEGORY(LogO3DReceiverSource);
@@ -13,12 +14,12 @@ class FOpen3DReceiverModule : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
-		UE_LOG(LogO3DReceiver, Display, TEXT("Open3DReceiver module started"));
+		O3D_LOG(LogO3DReceiver, Display, "Open3DReceiver module started");
 	}
 
 	virtual void ShutdownModule() override
 	{
-		UE_LOG(LogO3DReceiver, Display, TEXT("Open3DReceiver module shut down"));
+		O3D_LOG(LogO3DReceiver, Display, "Open3DReceiver module shut down");
 	}
 };
 

@@ -13,6 +13,7 @@
 #include "Misc/ScopeLock.h"
 #include "Misc/ScopeRWLock.h"
 #include "O3DSharedLogs.h"
+#include "O3DEngineCompat.h"
 
 namespace O3DTransportRegistryPrivate
 {
@@ -145,21 +146,21 @@ FO3DTransportRegistration FO3DTransportRegistry::Register(FO3DTransportDescripto
 	const FName Name = Descriptor->Name;
 	if (Name.IsNone())
 	{
-		UE_LOG(LogO3DShared, Warning, TEXT("Transport registration refused: the descriptor has no name."));
+		O3D_LOG(LogO3DShared, Warning, "Transport registration refused: the descriptor has no name.");
 		return FO3DTransportRegistration();
 	}
 
 	if (Descriptor->ApiVersion != O3D_TRANSPORT_API_VERSION)
 	{
-		UE_LOG(LogO3DShared, Error,
-			TEXT("Transport '%s' registration refused: it was built for transport API version %d, this Open3DBroadcast provides version %d."),
+		O3D_LOG(LogO3DShared, Error,
+			"Transport '%ls' registration refused: it was built for transport API version %d, this Open3DBroadcast provides version %d.",
 			*Name.ToString(), Descriptor->ApiVersion, O3D_TRANSPORT_API_VERSION);
 		return FO3DTransportRegistration();
 	}
 
 	if (!Descriptor->CreateSender && !Descriptor->CreateReceiver)
 	{
-		UE_LOG(LogO3DShared, Warning, TEXT("Transport '%s' registration refused: the descriptor has neither a sender nor a receiver factory."), *Name.ToString());
+		O3D_LOG(LogO3DShared, Warning, "Transport '%ls' registration refused: the descriptor has neither a sender nor a receiver factory.", *Name.ToString());
 		return FO3DTransportRegistration();
 	}
 
@@ -184,11 +185,11 @@ FO3DTransportRegistration FO3DTransportRegistry::Register(FO3DTransportDescripto
 
 	if (RegistrationId == 0)
 	{
-		UE_LOG(LogO3DShared, Warning, TEXT("Transport '%s' registration refused: a transport with that name is already registered."), *Name.ToString());
+		O3D_LOG(LogO3DShared, Warning, "Transport '%ls' registration refused: a transport with that name is already registered.", *Name.ToString());
 		return FO3DTransportRegistration();
 	}
 
-	UE_LOG(LogO3DShared, Verbose, TEXT("Transport '%s' registered (sender=%d receiver=%d, module %s)."),
+	O3D_LOG(LogO3DShared, Verbose, "Transport '%ls' registered (sender=%d receiver=%d, module %ls).",
 		*Name.ToString(), Descriptor->CreateSender ? 1 : 0, Descriptor->CreateReceiver ? 1 : 0, *Descriptor->OwningModule.ToString());
 	TransportsChanged.Broadcast();
 	return FO3DTransportRegistration(AsShared(), Name, RegistrationId);
@@ -217,7 +218,7 @@ void FO3DTransportRegistry::Unregister(FName Name, uint64 RegistrationId)
 
 	Drain(Name, Removed, Live);
 
-	UE_LOG(LogO3DShared, Verbose, TEXT("Transport '%s' unregistered."), *Name.ToString());
+	O3D_LOG(LogO3DShared, Verbose, "Transport '%ls' unregistered.", *Name.ToString());
 	TransportsChanged.Broadcast();
 }
 
@@ -270,14 +271,14 @@ void FO3DTransportRegistry::Drain(FName Name, const FO3DTransportDescriptorPtr& 
 	if (Leaked > 0)
 	{
 		const FString OwningModule = (Removed.IsValid() && !Removed->OwningModule.IsNone()) ? Removed->OwningModule.ToString() : FString(TEXT("unknown"));
-		UE_LOG(LogO3DShared, Error,
-			TEXT("Transport '%s' from module %s unregistered with %d live instance(s) still referenced (%d sender(s), %d receiver(s)). ")
-			TEXT("They were stopped, but their owner did not release them on OnTransportUnregistering; the transport's code stays in use until they are released."),
+		O3D_LOG(LogO3DShared, Error,
+			"Transport '%ls' from module %ls unregistered with %d live instance(s) still referenced (%d sender(s), %d receiver(s)). "
+			"They were stopped, but their owner did not release them on OnTransportUnregistering; the transport's code stays in use until they are released.",
 			*Name.ToString(), *OwningModule, Leaked, LeakedSenders, LeakedReceivers);
 	}
 	else if (NumStopped > 0)
 	{
-		UE_LOG(LogO3DShared, Log, TEXT("Transport '%s': stopped %d instance(s) on unregister; all were released."), *Name.ToString(), NumStopped);
+		O3D_LOG(LogO3DShared, Log, "Transport '%ls': stopped %d instance(s) on unregister; all were released.", *Name.ToString(), NumStopped);
 	}
 
 	FWriteScopeLock WriteLock(Lock);
@@ -448,7 +449,7 @@ TSharedPtr<IOpen3DSender, ESPMode::ThreadSafe> FO3DTransportRegistry::CreateSend
 	FLiveListPtr Live;
 	if (!FindEntry(Name, Descriptor, Live) || !Descriptor->CreateSender)
 	{
-		UE_LOG(LogO3DShared, Warning, TEXT("No %s factory registered for transport '%s'."),
+		O3D_LOG(LogO3DShared, Warning, "No %ls factory registered for transport '%ls'.",
 			O3DTransportRegistryPrivate::RoleName(EO3DTransportRole::Sender), *Name.ToString());
 		return nullptr;
 	}
@@ -457,7 +458,7 @@ TSharedPtr<IOpen3DSender, ESPMode::ThreadSafe> FO3DTransportRegistry::CreateSend
 	if (Instance.IsValid() && Live.IsValid() && !Live->TryAddSender(Instance))
 	{
 		// The transport unregistered (and drained) while the factory ran: nothing would drain this one.
-		UE_LOG(LogO3DShared, Warning, TEXT("Transport '%s' unregistered while a sender was being created; the new sender was discarded."), *Name.ToString());
+		O3D_LOG(LogO3DShared, Warning, "Transport '%ls' unregistered while a sender was being created; the new sender was discarded.", *Name.ToString());
 		Instance->Stop();
 		return nullptr;
 	}
@@ -470,7 +471,7 @@ TSharedPtr<IOpen3DReceiver, ESPMode::ThreadSafe> FO3DTransportRegistry::CreateRe
 	FLiveListPtr Live;
 	if (!FindEntry(Name, Descriptor, Live) || !Descriptor->CreateReceiver)
 	{
-		UE_LOG(LogO3DShared, Warning, TEXT("No %s factory registered for transport '%s'."),
+		O3D_LOG(LogO3DShared, Warning, "No %ls factory registered for transport '%ls'.",
 			O3DTransportRegistryPrivate::RoleName(EO3DTransportRole::Receiver), *Name.ToString());
 		return nullptr;
 	}
@@ -478,7 +479,7 @@ TSharedPtr<IOpen3DReceiver, ESPMode::ThreadSafe> FO3DTransportRegistry::CreateRe
 	TSharedPtr<IOpen3DReceiver, ESPMode::ThreadSafe> Instance = Descriptor->CreateReceiver();
 	if (Instance.IsValid() && Live.IsValid() && !Live->TryAddReceiver(Instance))
 	{
-		UE_LOG(LogO3DShared, Warning, TEXT("Transport '%s' unregistered while a receiver was being created; the new receiver was discarded."), *Name.ToString());
+		O3D_LOG(LogO3DShared, Warning, "Transport '%ls' unregistered while a receiver was being created; the new receiver was discarded.", *Name.ToString());
 		Instance->Stop();
 		return nullptr;
 	}

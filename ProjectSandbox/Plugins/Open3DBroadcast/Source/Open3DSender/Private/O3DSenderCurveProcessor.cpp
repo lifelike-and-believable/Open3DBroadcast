@@ -11,6 +11,7 @@
 #include "O3DHelpers.h"
 #include "O3DSenderComponent.h"
 #include "O3DSenderLogs.h"
+#include "O3DEngineCompat.h"
 
 THIRD_PARTY_INCLUDES_START
 #include "o3ds/sender_sync.h"
@@ -97,7 +98,7 @@ void FO3DSenderCurveProcessor::CaptureCurves(USkeletalMeshComponent* SkelComp, b
 
         if (bDebugCurves && Index < 5)
         {
-            UE_LOG(LogO3DSenderCurves, Verbose, TEXT("Curve[%d] %s = %.4f"), Index, *Name.ToString(), Value);
+            O3D_LOG(LogO3DSenderCurves, Verbose, "Curve[%d] %ls = %.4f", Index, *Name.ToString(), Value);
         }
     }
 }
@@ -256,7 +257,7 @@ void FO3DSenderCurveFilter::Apply(const FO3DSenderCurveConfig& Config, const TSh
             // full sync (SND-3).
             if (Config.bLogFilteredCurves)
             {
-                UE_LOG(LogO3DSenderCurves, Verbose, TEXT("Curve %s is NaN/Inf; sending 0"), *Name.ToString());
+                O3D_LOG(LogO3DSenderCurves, Verbose, "Curve %ls is NaN/Inf; sending 0", *Name.ToString());
             }
             Value = 0.0f;
         }
@@ -284,7 +285,7 @@ void FO3DSenderCurveFilter::Apply(const FO3DSenderCurveConfig& Config, const TSh
             {
                 if (Config.bLogFilteredCurves)
                 {
-                    UE_LOG(LogO3DSenderCurves, Verbose, TEXT("Filtered curve %s (pattern)"), *Name.ToString());
+                    O3D_LOG(LogO3DSenderCurves, Verbose, "Filtered curve %ls (pattern)", *Name.ToString());
                 }
                 continue;
             }
@@ -298,7 +299,7 @@ void FO3DSenderCurveFilter::Apply(const FO3DSenderCurveConfig& Config, const TSh
                 {
                     if (Config.bLogFilteredCurves)
                     {
-                        UE_LOG(LogO3DSenderCurves, Verbose, TEXT("Filtered curve %s (epsilon %.6f, delta %.6f) V=%.6f Last=%.6f"), *Name.ToString(), Config.CurveEpsilon, Config.CurveDeltaThreshold, Value, Last);
+                        O3D_LOG(LogO3DSenderCurves, Verbose, "Filtered curve %ls (epsilon %.6f, delta %.6f) V=%.6f Last=%.6f", *Name.ToString(), Config.CurveEpsilon, Config.CurveDeltaThreshold, Value, Last);
                     }
                     continue;
                 }
