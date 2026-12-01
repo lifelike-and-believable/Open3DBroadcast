@@ -248,7 +248,7 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
   interface that was `FO3DVideoEncoder` in `Open3DVideo`, renamed with no alias),
   `FO3DVideoEncoderConfig`, `EO3DVideoEncoderBackend` (NVENC, AMF, MediaFoundation, LibVpx),
   `IO3DVideoEncoderFactory` (`GetCapabilities`, a list of `FO3DVideoEncoderCapability`: codec and
-  its backends; `Create(codec, config)`). `O3DVideoDecoder.h`: `IO3DVideoDecoder` (`Initialize`,
+  its backends; `Create(config)`). `O3DVideoDecoder.h`: `IO3DVideoDecoder` (`Initialize`,
   `Decode` appending the frames ready now, `PollFrames` for output that is ready later, as
   Electra's decoders deliver it; one worker per stream, never the game or render thread) and
   `IO3DVideoDecoderFactory` (`GetSupportedCodecs`, `Create(codec)`). `FO3DRuntimeContext` holds

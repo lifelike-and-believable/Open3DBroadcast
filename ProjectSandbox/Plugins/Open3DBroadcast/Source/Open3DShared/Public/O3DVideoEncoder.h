@@ -118,11 +118,11 @@ public:
 	virtual TArray<FO3DVideoEncoderCapability> GetCapabilities() const = 0;
 
 	/**
-	 * An encoder of the first backend for Codec that supports Config (size, frame rate), not yet
+	 * An encoder of the first backend that supports Config (codec, size, frame rate), not yet
 	 * initialized: the caller calls Initialize(Config) on its encode worker. nullptr when no
-	 * backend can, or when Config.Codec is not Codec.
+	 * backend can.
 	 */
-	virtual TUniquePtr<IO3DVideoEncoder> Create(EO3DVideoCodec Codec, const FO3DVideoEncoderConfig& Config) const = 0;
+	virtual TUniquePtr<IO3DVideoEncoder> Create(const FO3DVideoEncoderConfig& Config) const = 0;
 };
 
 using FO3DVideoEncoderFactoryPtr = TSharedPtr<IO3DVideoEncoderFactory, ESPMode::ThreadSafe>;

@@ -33,7 +33,7 @@ namespace O3DRuntimeContextTests
 	{
 	public:
 		virtual TArray<FO3DVideoEncoderCapability> GetCapabilities() const override { return {}; }
-		virtual TUniquePtr<IO3DVideoEncoder> Create(EO3DVideoCodec, const FO3DVideoEncoderConfig&) const override { return nullptr; }
+		virtual TUniquePtr<IO3DVideoEncoder> Create(const FO3DVideoEncoderConfig&) const override { return nullptr; }
 	};
 
 	class FNullDecoderFactory : public IO3DVideoDecoderFactory
