@@ -28,7 +28,7 @@ The live Fab Technical Requirements page (`https://www.fab.com/technical-require
 | 11 | Works when installed to `Engine/Plugins/Marketplace` (TR 4.3.6.3.a) | S | not verified | WP-F10 dry run, at the desk |
 | 12 | Dependencies on Experimental or Beta engine plugins declared (TR 4.3.1.d); no dependency on another seller's plugin | S | open (ADR 0018) | LiveLink ships with the engine. Video adds the engine's AVCodecs plugins, which are Experimental (ADR 0017): declare them in `Open3DBroadcast.uplugin` and in the listing, and confirm Fab's farm builds the plugin with them (ADR 0018 gate G-W4). The WebRTC add-on dependency is gone: WebRTC moves into the main plugin |
 | 13 | Third-party software declared, with licences (TR 4.2.5) | S | open | `THIRD_PARTY_LICENSES.md` covers the shipped binaries. MoQ gate G3 is open: the OpenSSL/SSLeay acknowledgement placement is a counsel question (L2), and the ICU/`ring` notices (L3) too (ADR 0002). Crypto export (L4) is settled: mass market, ECCN 5D992.c (maintainer, 2026-12-01). With WebRTC in the package (ADR 0018), `livekit_ffi.dll` needs generated notices for libwebrtc (`LICENSE.md`, `PATENTS`), libvpx, libaom, dav1d, Opus, BoringSSL, Abseil and its Rust crates (gate G-W2). Opus comes from the engine's `libOpus` module (#479) |
-| 14 | Required dependencies and external services named in the description | F (Unity section; assumed for Unreal) | open, listing text | The listing must say that MoQ needs a draft-18 relay and WebRTC a LiveKit server, that video is VP8, VP9 and AV1 (no H.264 in 1.0 unless counsel clears it), and that hardware video encoding needs an RTX 40 or newer GPU |
+| 14 | Required dependencies and external services named in the description | F (Unity section; assumed for Unreal) | open, listing text | The listing must say that MoQ needs a draft-18 relay and WebRTC a LiveKit server, that video is H.264 (through Windows' own hardware codecs; Windows N needs the Media Feature Pack), VP8, VP9 and AV1, and which GPUs encode in hardware |
 | 15 | "Created with AI" / generative-AI field answered correctly | F (May 2025) | decided | Maintainer, 2026-12-01: the code was written with AI coding assistance and the product contains no generative-AI content (no generated images, models, audio or text assets). Answer the field accordingly; Epic's May 2025 announcement concerns generated content, and has not ruled on AI-assisted code |
 | 16 | Free English documentation covering use and setup | F | pass, URL to fix | `README.md`, `USER_GUIDE.md` ship in the zip. `DocsURL` points at a `develop` blob, not a versioned page (FAB-13) |
 | 17 | Base functionality stands on its own; paid or licensed extras only if the base meets the bar | F | pass | All transports, WebRTC included, are in the Fab package (ADR 0018); nothing is sold separately |
@@ -44,7 +44,7 @@ The 2026-12-01 batch is done: #476 (MoQ "Experimental" label and one-time draft-
 
 - **G-W1 codec scan:** `check-no-video-codecs.sh` passes on the Fab zip with `livekit_ffi` v0.4.0 in it (WR-0, #484).
 - **G-W2 notices:** generated notices for everything in `livekit_ffi.dll`, checked by the licence index.
-- **G-W3 counsel:** L1 reframed for the codec-free DLL in Fab, and W2 (patent-pool claims on VP8, VP9 and AV1). W1 (H.264) gates only H.264.
+- **G-W3 counsel:** L1 reframed for the codec-free DLL in Fab, W2 (patent-pool claims on VP8, VP9 and AV1), and W1 (whether driving the OS's H.264 encoders needs our own licence; if yes, H.264 is switched off and the rest ships).
 - **G-W4 Fab rules:** the Experimental AVCodecs dependency declared and building on Fab's farm; prebuilt `livekit_ffi.dll` accepted (row 5).
 - **G-W5 the work:** WP-F12 (WebRTC back in the main plugin), ADR 0016 (MoQ video) written and accepted, ADR 0017 (WebRTC media) accepted, their work packages merged with tests, and the desk runs in ADR 0018.
 
@@ -59,7 +59,7 @@ Decided by the maintainer (2026-12-01):
 Still open:
 
 - **The LiveLink source name** (UX-5).
-- **Counsel questions L2 and L3** (MoQ gate G3), the reframed L1 and W2 (ADR 0018 gate G-W3); W1 if 1.0 is to have H.264 (ADR 0018, S1). L4 is settled (mass market, maintainer, 2026-12-01), and mlkem-native is under its MIT option (#477).
+- **Counsel questions L2 and L3** (MoQ gate G3), the reframed L1 and W2 (ADR 0018 gate G-W3); W1 for H.264, which 1.0 drives through the OS's hardware encoders (maintainer, 2026-12-01). L4 is settled (mass market, maintainer, 2026-12-01), and mlkem-native is under its MIT option (#477).
 
 At the desk:
 
