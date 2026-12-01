@@ -479,18 +479,18 @@ Open items:
 python3 Build/Scripts/fab-package.py --out-dir <scratch>     # Fab tree/package checks
 python3 Build/Scripts/check-copyright-headers.py
 python3 Build/Scripts/check-runtime-editor-deps.py
-bash    Build/Scripts/check-no-video-codecs.sh                # main plugin must pass; --addon fails by design
+bash    Build/Scripts/check-no-video-codecs.sh                # must pass, livekit_ffi included (G-W1)
 python3 Build/Scripts/sync_o3ds_core.py --check               # needs submodules initialised
 ```
-With UE 5.7 installed locally you can also run the real build and tests: `Build/Scripts/Build-Plugin.ps1`, `Build-WebRTCAddOn.ps1`, `Run-AutomationTests.ps1 -TestFilter Open3DBroadcast` (usage in `Build/README.md`). The cloud session had no UE, so every C++ change was first compiled by CI; a local build before pushing will save cycles.
+With UE 5.7 installed locally you can also run the real build and tests: `Build/Scripts/Build-Plugin.ps1`, `Run-AutomationTests.ps1 -TestFilter Open3DBroadcast` (usage in `Build/README.md`). The cloud session had no UE, so every C++ change was first compiled by CI; a local build before pushing will save cycles.
 
 ### CI
-- `open3dbroadcast-plugin-ci.yml` (PRs): GitHub-hosted jobs (path filter, Fab source zip, copyright headers, runtime-editor deps) plus **one self-hosted Windows UE job**:
+- `open3dbroadcast-plugin-ci.yml` (PRs): GitHub-hosted jobs (path filter, Fab source zip, copyright headers, runtime-editor deps) plus a **self-hosted Windows UE job run as a matrix**: UE 5.7 full and UE 5.8 reduced (build and tests only, ADR 0014). Both legs queue on the single runner, and "Plugin CI result" fails if either fails. The full leg (`open3dbroadcast-ue-build-test.yml`):
   1. BuildPlugin;
-  2. automation tests (WebRTC included since WP-F12, #488; before it, the job also built the add-on against the package and ran the tests again with both plugins);
-  5. a strict build (non-unity, no PCH, warnings as errors);
-  6. BuildPlugin on the Fab zip.
-- **Draft PRs skip the UE job**; mark the PR ready to get it, and check that it ran (see "Working practice learned" in §0a).
+  2. automation tests (WebRTC included since WP-F12, #488);
+  3. a strict build (non-unity, no PCH, warnings as errors);
+  4. BuildPlugin on the Fab source zip.
+- **Draft PRs skip the UE job**; mark the PR ready to get it, or dispatch the workflow manually on the branch (runs both legs), and check that it ran (see "Working practice learned" in §0a).
 - `core-tests.yml`: Linux ASan/UBSan (on `ubuntu-latest`, ubuntu-26.04 with GCC 15, since #467), MSVC (on the self-hosted runner since #463), libFuzzer and the warning ratchet (baseline 8), both pinned to `ubuntu-24.04`, core mirror sync check.
 - `repeater-image-test.yml` (PRs touching the Repeater image's files): builds `docker/Dockerfile.repeater`, pushes through the relay with `nngcat`, checks `docker stop` exits 0; never pushes to a registry. `repeater-image.yml` (publish to GHCR) is disabled.
 - PR CI's UE job runs twice (ADR 0014): the full job on UE 5.7 and a reduced one on UE 5.8 (no strict build, no Fab zip build); 5.8 artifacts end in `-UE5.8`.
