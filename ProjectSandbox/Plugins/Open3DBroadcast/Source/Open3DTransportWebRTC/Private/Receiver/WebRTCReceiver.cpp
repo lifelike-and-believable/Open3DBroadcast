@@ -830,7 +830,7 @@ bool FO3DWebRTCReceiver::SetupClientHandle()
     return true;
 }
 
-void FO3DWebRTCReceiver::DestroyClientHandle(const TCHAR* Context)
+void FO3DWebRTCReceiver::DestroyClientHandle(const TCHAR* Operation)
 {
     if (!ClientHandle)
     {
@@ -845,7 +845,7 @@ void FO3DWebRTCReceiver::DestroyClientHandle(const TCHAR* Context)
     }
     LogIfFailed(Ffi, Ffi.lk_set_connection_callback(ClientHandle, nullptr, nullptr), TEXT("LiveKit clear connection callback"));
 
-    LogIfFailed(Ffi, Ffi.lk_disconnect(ClientHandle), Context);
+    LogIfFailed(Ffi, Ffi.lk_disconnect(ClientHandle), Operation);
 
     Ffi.lk_client_destroy(ClientHandle);
     ClientHandle = nullptr;

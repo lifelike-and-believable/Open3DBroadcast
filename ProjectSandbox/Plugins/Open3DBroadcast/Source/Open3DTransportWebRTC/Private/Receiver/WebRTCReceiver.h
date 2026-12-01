@@ -271,7 +271,7 @@ private:
     int32 AppliedLkState = -1;
     bool bEverConnected = false;
     bool SetupClientHandle();
-    void DestroyClientHandle(const TCHAR* Context);
+    void DestroyClientHandle(const TCHAR* Operation);
     bool BeginConnect(const FString& InToken, uint64 TokenGeneration);
     void ApplyPendingAudioFormatIfNeeded();
     void ProcessReconnectIfNeeded();
