@@ -1,5 +1,7 @@
 # Open3DTransportMoQ - Complete Implementation Plan
 
+> **Historical plan.** This plan describes the draft-07 implementation (moq-rs `draft-ietf-moq-transport-07` branch). MoQ now targets draft-ietf-moq-transport-18 through moq-ffi v0.2.x; see the implementation note of 2026-11-30 in [ADR 0002](../../adr/0002-webrtc-and-moq-in-first-fab-release.md). It is kept as it was written and is not updated.
+
 **Issue Type:** Feature Implementation  
 **Priority:** High  
 **Estimated Complexity:** Large (4-5 weeks)  

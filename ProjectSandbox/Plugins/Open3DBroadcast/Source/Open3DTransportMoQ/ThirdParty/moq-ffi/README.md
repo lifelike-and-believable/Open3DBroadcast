@@ -2,7 +2,7 @@
 
 This directory contains the prebuilt **moq-ffi** package used by the `Open3DTransportMoQ` module. The binaries bridge Unreal Engine C++ code to Cloudflare's Media over QUIC transport implementation, `moq-transport` from [cloudflare/moq-rs](https://github.com/cloudflare/moq-rs), built for IETF draft-ietf-moq-transport-18.
 
-> ℹ️ For full production-readiness details, build notes, and diagnostic procedures see `ProjectSandbox/External/moq-ffi/README.md`.
+> ℹ️ For full production-readiness details, build notes, and diagnostic procedures see the README of the moq-ffi repository, https://github.com/lifelike-and-believable/moq-ffi (in the Open3DBroadcast source repository it is also the `ProjectSandbox/External/moq-ffi` submodule, which the Fab package does not contain).
 
 ## Upstream Provenance
 

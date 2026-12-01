@@ -192,6 +192,7 @@ The proof-of-concept harnesses are in `poc/{poc.cpp,chain.cpp,perf.cpp}` (next t
   - Correct the plugin documentation.
 - Effort: M
 - Owner: design
+- Status: partly fixed in #267 (a full sync every `FullSyncIntervalSeconds` re-sends every channel's value, ADR 0005 (ii)); open: core `SerializeUpdate` still marks a channel sent when it serializes it, so a lost update waits for the next full sync
 
 ### CORE-11: Scale is never transmitted in any update path
 - Category: bug
@@ -311,6 +312,7 @@ The proof-of-concept harnesses are in `poc/{poc.cpp,chain.cpp,perf.cpp}` (next t
   - Index subjects in an `unordered_map`.
 - Effort: M
 - Owner: design
+- Status: partly fixed in #265 (`SubjectList` is move-only: no double delete on assignment, no silent empty copy); open: raw owning pointers, non-const `Serialize`, `Parse(clearInactive = true)` default, linear `findSubject`
 
 ### CORE-18: Per-frame allocation churn on the hot paths
 - Category: performance
@@ -331,6 +333,7 @@ The proof-of-concept harnesses are in `poc/{poc.cpp,chain.cpp,perf.cpp}` (next t
   - Use move/swap in the concealment engine.
 - Effort: M
 - Owner: coding
+- Status: partly fixed in #320 (Serialize: slicing-by-8 CRC, builder reuse, in-place `finalize`) and #321 (Parse reuses subjects, transforms and curve names on a full sync); open: second verification after `PeekMeta`, `ToPoseSample` allocations, `ConcealmentEngine` copies, `ReorderGate` allocations and `std::function`
 
 ### CORE-19: Test gaps: no adversarial, loss or MSVC coverage
 - Category: tests
@@ -370,6 +373,7 @@ The proof-of-concept harnesses are in `poc/{poc.cpp,chain.cpp,perf.cpp}` (next t
   - Plan a FlatBuffers upgrade, keeping plugin headers and flatc in lockstep.
 - Effort: S
 - Owner: coding
+- Status: partly fixed in #266 (`-Wall -Wextra` or `/W4` on the core targets, count ratcheted in CI), #375 (legacy targets and WebRTC behind `O3DS_BUILD_LEGACY`, default OFF) and #467 (FlatBuffers v25.12.19); open: header install still limited to `CONFIGURATIONS RelWithDebInfo`, `CMAKE_CXX_STANDARD_REQUIRED` not set, no `-Werror`, `thirdparty/CMakeLists.txt` builds libdatachannel by default and `.gitmodules` still lists it without a gitlink
 
 ### CORE-21: Vendoring script ships `.cpp` files and legacy headers, is Win64-only, and has no version check
 - Category: build

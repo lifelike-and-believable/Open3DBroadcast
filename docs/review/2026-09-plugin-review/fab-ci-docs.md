@@ -86,6 +86,7 @@ Live fetches of `support.fab.com`, `dev.epicgames.com` and `unrealengine.com` we
 - Recommendation: Do one of the following. (a) Rebuild livekit_ffi against libwebrtc with H.264 and ffmpeg disabled (per the plan), then wire `check-no-video-codecs.sh` into CI as a required gate. (b) Exclude `Open3DTransportWebRTC` from the Fab SKU until the rebuild is done. Get counsel sign-off in either case.
 - Effort: L
 - Owner: design
+- Status: partly fixed in #286 (WebRTC and `livekit_ffi.dll` moved out of the Fab plugin into the Open3DBroadcastWebRTC add-on; `check-no-video-codecs.sh` gates the Fab package); open: the add-on's `livekit_ffi.dll` still contains ffmpeg and OpenH264 until the codec-free rebuild, and counsel question L1 is unanswered
 
 ### FAB-2: Plugin-root ThirdParty/, docs and licenses are not packaged by BuildPlugin (no Config/FilterPlugin.ini), so the packaged plugin can't compile
 - Category: fab-readiness
@@ -255,6 +256,7 @@ Live fetches of `support.fab.com`, `dev.epicgames.com` and `unrealengine.com` we
 - Recommendation: Delete `ThirdParty/Include/`. Switch Open3DShared to the engine's `libOpus` third-party module (`AddEngineThirdPartyPrivateStaticDependencies(Target, "libOpus")`) and remove the vendored `opus.lib`. If you keep it, rebuild from a tagged release and record the version.
 - Effort: S
 - Owner: coding
+- Status: partly fixed in #284 (the orphan `ThirdParty/Include` headers are deleted and `opus/` moved to `Source/ThirdParty/opus/`; its README records the provenance); open: the tracked headers still do not match `opus.lib`, the library is an untagged upstream development snapshot, and the engine's libOpus (symbol clash) was not evaluated
 
 ### FAB-11: livekit_ffi has no MIT license text, and mlkem-native is unattributed
 - Category: licensing
@@ -521,6 +523,7 @@ Live fetches of `support.fab.com`, `dev.epicgames.com` and `unrealengine.com` we
 - Recommendation: Pick one product name and apply it to the FriendlyName, ClassGroup, LiveLink display name and docs.
 - Effort: S
 - Owner: design
+- Status: partly fixed in #281 (`FriendlyName` is Open3DBroadcast) and #299 (editor categories and `ClassGroup` are Open3DBroadcast); open: the LiveLink source names, "Open3DStream Receiver" (`O3DReceiverSourceFactory.cpp`) and "Open3D Stream" (`O3DReceiverSource.cpp`)
 
 ### LIC-1: The WebRTC token mock server ships with a default signing secret
 - Category: licensing
@@ -550,6 +553,7 @@ Live fetches of `support.fab.com`, `dev.epicgames.com` and `unrealengine.com` we
 - Recommendation: After the listing is created, set MarketplaceURL to the Fab product URL. Set SupportURL to a dedicated support page, issue tracker or support email.
 - Effort: S
 - Owner: design
+- Status: partly fixed in #281 (`SupportURL` is the repository's issue tracker); open: `MarketplaceURL` is empty until the Fab listing exists
 
 ### FAB-14: DocsURL points at a branch blob in a GitHub repo that may be private
 - Category: fab-readiness
@@ -559,3 +563,4 @@ Live fetches of `support.fab.com`, `dev.epicgames.com` and `unrealengine.com` we
 - Recommendation: Host docs at a stable public URL (GitHub Pages or a versioned tag path) and use that for DocsURL.
 - Effort: S
 - Owner: docs
+- Status: partly fixed in #281 (the link no longer uses the nonexistent `main` branch; the repository is public); open: `DocsURL` is a `develop` branch blob, not a versioned or hosted docs URL

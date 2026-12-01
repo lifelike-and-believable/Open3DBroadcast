@@ -106,6 +106,7 @@ Severity counts: critical 0, high 4, medium 20, low 10 (34 findings).
 - Recommendation: Map `SubjectList.time` (or a timecode field in the schema, if one is added) to `FQualifiedFrameTime` using a configured frame rate on the source settings. Drop the per-frame string metadata, or only emit it when a debug cvar is on.
 - Effort: M
 - Owner: design
+- Status: closed in #366, #367, #368 and #369 (ADR 0013: the sender stamps `SubjectList.scene_time`, the receiver sets LiveLink `SceneTime`, the per-frame time string is gone); the manual test at the desk is pending
 
 ### RCV-9: How the mapped presentation time and synthetic frames interact with LiveLink's WorldTime is unverified
 - Category: bug
@@ -115,6 +116,7 @@ Severity counts: critical 0, high 4, medium 20, low 10 (34 findings).
 - Recommendation: Check the UE 5.7 `FLiveLinkWorldTime` and `FLiveLinkSubject` frame-insertion semantics, and write down the intended clock contract in the header. If the offset has to be controlled, use the two-argument constructor `FLiveLinkWorldTime(Time, Offset)`. Add an automation test that pushes frames with out-of-order WorldTime and checks the evaluated result.
 - Effort: M
 - Owner: review
+- Status: partly fixed in #368 (ADR 0013 PR 3a: read against the UE sources, LiveLink evaluates on the pushed `WorldTime` after a source-wide offset estimate); open: the live check at the desk (HANDOFF, Next)
 
 ### RCV-10: Render-ahead pushes an identical future frame on every tick
 - Category: bug
@@ -333,6 +335,7 @@ Severity counts: critical 0, high 4, medium 20, low 10 (34 findings).
 - Recommendation: Add a mock `ILiveLinkClient` (or use the real LiveLink client in an editor test) and feed serialized `SubjectList` buffers built with `O3DS::SubjectList::Serialize`/`SerializeUpdate` through `FSerializedConsumer`. Assert the pushed static and frame data. Standardize the test path prefix.
 - Effort: M
 - Owner: coding
+- Status: closed in #276 (receiver correctness tests: legacy and gated dispatch, rename republish, resync, concealment; later extended by the WP-A3 suites)
 
 ### RCV-32: Docs are missing or inconsistent for receiver cvars, UI names and audio labelling
 - Category: docs
