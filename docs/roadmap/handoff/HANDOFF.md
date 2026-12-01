@@ -24,6 +24,7 @@ This section supersedes the "Start here" line in §0 where they disagree.
   2. Counsel L2 and L3 (ADR 0002): OpenSSL/SSLeay acknowledgement placement (recommended: shipped notices plus the listing's technical details; this one gates the submission) and the ICU/`ring` notices. L4 is settled (mass market).
   3. Sample map in the plugin's `Content/` (engine content and plugin assets only), then `"CanContainContent": true`.
   4. #481 puts the planned site URLs into both descriptors and the user guides (draft); merge it once the pages are live.
+  6. **Scope change (2026-12-01, [ADR 0018](../../adr/0018-webrtc-and-video-in-fab-1-0.md)):** 1.0 ships WebRTC inside the main plugin and video over MoQ and WebRTC. New gates G-W1 to G-W5 are in `docs/fab/requirements.md`; WP-F12 folds the add-on back in; the counsel list grows by the reframed L1 and W2.
   5. WP-F10 dry run at the desk on 5.7 and 5.8, the MoQ live test against Cloudflare's draft-18 relay, a release dry run, then the `## [1.0.0]` CHANGELOG section and the tag.
 
 **2026-11-30: NNG library provenance and CI housekeeping**

@@ -1,0 +1,41 @@
+# 0018: WebRTC and video in the Fab 1.0 release
+
+- **Status:** Accepted for scope (maintainer, 2026-12-01: "1.0 will ship with them"). The implementation details are open below.
+- **Date:** 2026-12-01
+- **Supersedes:** Decision item 1 of [ADR 0002](0002-webrtc-and-moq-in-first-fab-release.md) (WebRTC left out of the Fab package and shipped as a separate add-on) and [WP-F11](../roadmap/plugin-hardening-and-fab-readiness.md). ADR 0002's MoQ decisions (items 3 to 5) still hold.
+- **Related:** ADR 0017 (WebRTC mocap, audio and video; Proposed, #483), ADR 0016 (video over MoQ, not yet written), [`docs/fab/requirements.md`](../fab/requirements.md)
+
+**In one line:** Fab 1.0 ships WebRTC inside the main `Open3DBroadcast` plugin, and video over both MoQ and WebRTC. There is no separate add-on. Submission now waits on the video work and on the gates below.
+
+## Context
+
+- ADR 0002 kept WebRTC out of Fab because `livekit_ffi.dll` contained ffmpeg (LGPL-2.1) and OpenH264. It shipped WebRTC as the `Open3DBroadcastWebRTC` add-on from the website (WP-F11). WebRTC could come back once three conditions held: (a) `check-no-video-codecs.sh` passes, (b) the upstream licence text and generated notices exist (FAB-11), and (c) counsel signs off.
+- WR-0 (#484) moves the add-on to the fork's `livekit_ffi` v0.4.0, which is built on the H.264-free libwebrtc `libwebrtc-m137-noh264-1`. The codec scan passes with it, and the fork's MIT `LICENSE` ships. That meets condition (a) and half of (b).
+- ADR 0017 adds video tracks to WebRTC: software VP8, VP9 and AV1 from libwebrtc, and a host encoder (NVENC through the engine's AVCodecs). H.264 stays off until counsel answers W1. ADR 0016 is to do the same for MoQ and share capture, encode and display with WebRTC.
+- On 2026-12-01 the maintainer decided that 1.0 ships with both.
+
+## Decision
+
+1. **One plugin.** `Open3DTransportWebRTC` moves back into `ProjectSandbox/Plugins/Open3DBroadcast/Source/` (with `git mv`) and is listed in `Open3DBroadcast.uplugin`. The `Open3DBroadcastWebRTC` add-on plugin, its download page and the add-on release asset are retired. `fab-package.py` stops rejecting WebRTC (`ADDON_ONLY_MODULES`), and the codec scan runs on the whole Fab package as a required gate.
+2. **Video ships in 1.0 on MoQ and WebRTC.** It is labelled the same way as the transport it rides on. MoQ stays Experimental and the whole plugin stays Beta (ADR 0002 item 4). Video is off unless the user turns it on.
+3. **No H.264 in 1.0** unless counsel clears W1 before submission. The codecs that ship are VP8, VP9 and AV1 (software in libwebrtc; AV1 also through NVENC on RTX 40 and newer). H.264 can come in a later update as a host-encoder setting, with no libwebrtc rebuild (ADR 0017 item 4).
+4. **What gates the Fab submission** (in addition to the gates already in `docs/fab/requirements.md`):
+   - **G-W1 codec scan:** `check-no-video-codecs.sh` passes on the Fab zip with `livekit_ffi` in it (ADR 0002 condition a; WR-0).
+   - **G-W2 notices:** generated notices for everything in `livekit_ffi.dll` replace the hand-recovered list: libwebrtc `LICENSE.md` and `PATENTS`, libvpx, libaom, dav1d, Opus, BoringSSL, Abseil, and the Rust crates through `cargo about`. The licence-index check (#477) covers the DLL and its `.lib` (ADR 0002 condition b; FAB-11).
+   - **G-W3 counsel:** L1 is reframed for the codec-free DLL in Fab (notice placement, including BoringSSL's OpenSSL/SSLeay clauses, which go with L2), and W2 is added: are VP8, VP9 and AV1 acceptable given third-party patent-pool claims? (ADR 0002 condition c.) W1 gates only H.264.
+   - **G-W4 Fab rules:** the dependency on the engine's Experimental AVCodecs plugins is declared in the `.uplugin` and the listing (TR 4.3.1.d), and the plugin builds on Fab's farm with it. Fab support confirms prebuilt `livekit_ffi.dll` is accepted (the same question as `moq_ffi.dll`, requirements row 5).
+   - **G-W5 the work itself:** ADR 0016 written and accepted, ADR 0017 accepted, and their work packages merged with tests. At the desk: video over MoQ and WebRTC between two machines, a browser viewer on WebRTC, and the plugin running with the engine's Pixel Streaming enabled (W10).
+
+## Consequences
+
+- **Easier:** one plugin to install, document, version and support. The interface-version check and the cross-plugin unload work that the add-on needed (WP-F11) are no longer needed.
+- **Harder:** 1.0 now waits on the video work, which has no estimate yet, and on two more counsel answers (reframed L1, W2). The Fab package grows by about 20 MB (`livekit_ffi.dll` v0.4.0 is 20,588,544 bytes). Hardware video is limited to RTX 40 and newer until H.264 is cleared (ADR 0017, W3).
+- **Docs:** USER_GUIDE, README, the transport comparison and the listing text describe WebRTC as part of the plugin. AGENTS.md's project decision about the add-on changes.
+
+## Open questions for the maintainer
+
+| # | Question | Default if unanswered |
+|---|---|---|
+| S1 | Does 1.0 wait for H.264 (counsel W1), or ship VP8/VP9/AV1 and add H.264 in an update? | Ship without H.264 |
+| S2 | Is the add-on folder kept as a migration path for anyone who installed it, or deleted outright? | Deleted; nobody outside the team runs it |
+| S3 | Should video be labelled Experimental on both transports for 1.0? | Yes |

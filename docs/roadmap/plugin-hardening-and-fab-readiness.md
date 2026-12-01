@@ -129,7 +129,8 @@ Several WPs depend on these decisions. Each gets an ADR. The design agent should
 - **Also decide:** whether MoQ ships in v1. It is built on draft IETF protocols (FAB-12), so it should at least be marked Experimental.
 - **Findings:** FAB-1, FAB-11, FAB-12.
 - **ADR:** [docs/adr/0002-webrtc-and-moq-in-first-fab-release.md](../adr/0002-webrtc-and-moq-in-first-fab-release.md) (Accepted)
-- **Decision:** WebRTC is excluded from the Fab package and distributed as the free `Open3DBroadcastWebRTC` add-on plugin from the support site, linked from the Fab listing (WP-F11). The codec-free rebuild continues in parallel. MoQ ships in v1 as Experimental with Fab-ready licences. The whole plugin is marked Beta for v1. Counsel questions L1 to L5 are open.
+- **Superseded 2026-12-01 by [ADR 0018](../adr/0018-webrtc-and-video-in-fab-1-0.md):** Fab 1.0 ships WebRTC inside the main plugin, with video over MoQ and WebRTC; the add-on is folded back in. The original decision follows.
+- **Decision (2026-09-29):** WebRTC is excluded from the Fab package and distributed as the free `Open3DBroadcastWebRTC` add-on plugin from the support site, linked from the Fab listing (WP-F11). The codec-free rebuild continues in parallel. MoQ ships in v1 as Experimental with Fab-ready licences. The whole plugin is marked Beta for v1. Counsel questions L1 to L5 are open.
 
 **D3: How the core library reaches the plugin.** Today `Sync-O3DSCore.ps1` builds a `.lib` that is gitignored, and the headers only install for one configuration (FAB-6, CORE-20, CORE-21).
 - **Options:**
@@ -570,6 +571,7 @@ Each WP lists: **Priority · Size · Owner**, **Findings**, **Goal**, **Approach
 - File any gap as a new WP.
 
 #### WP-F11: WebRTC add-on plugin (`Open3DBroadcastWebRTC`)  ·  P1 · M · coding (after WP-F3 and WP-F1)
+- **Superseded 2026-12-01 by [ADR 0018](../adr/0018-webrtc-and-video-in-fab-1-0.md):** the add-on was built, and is now folded back into the main plugin (WP-F12). Kept as the record of what was done.
 - **Decision:** [ADR 0002](../adr/0002-webrtc-and-moq-in-first-fab-release.md), Decision §1 and Implementation outline step 7. Related findings (owned elsewhere): TRF-4, TRF-14, TRF-19, TRF-28, SHR-13, SHR-14, SHR-19, SHR-36, BUILD-1.
 - **Goal:** WebRTC reaches users as a separate plugin that installs next to the Fab-installed Open3DBroadcast, without editing the Fab install. The main plugin no longer contains the WebRTC module.
 - **Approach:**
@@ -595,6 +597,17 @@ Each WP lists: **Priority · Size · Owner**, **Findings**, **Goal**, **Approach
 - **Depends on:** WP-F3, WP-F1 (`Open3DStreamCore`), WP-F2 (descriptor keys). It benefits from WP-S7 landing first.
 
 ### M3: Architecture
+
+
+#### WP-F12: WebRTC back in the main plugin  ·  P0 · M · coding
+- **Decision:** [ADR 0018](../adr/0018-webrtc-and-video-in-fab-1-0.md), Decision items 1 and 4.
+- **Goal:** the Fab package contains WebRTC; there is no add-on.
+- **Scope:**
+  - `git mv` `Open3DBroadcastWebRTC/Source/Open3DTransportWebRTC/` into the main plugin, list the module in `Open3DBroadcast.uplugin`, and move its tests, licence files and notices with it.
+  - Remove `ADDON_ONLY_MODULES` from `fab-package.py`; run `check-no-video-codecs.sh` on the Fab zip as a required gate; the licence-index check covers `livekit_ffi`.
+  - Retire the add-on plugin, its release asset and its download link; the docs describe WebRTC as part of the plugin.
+- **Acceptance:** the Fab zip builds with BuildPlugin on UE 5.7 and 5.8 with WebRTC in it, passes the codec scan and the licence-index check, and the WebRTC tests run in the main test module.
+- **Depends on:** WR-0 (#484). Coordinate with the ADR 0017 work packages, which today target the add-on's paths.
 
 #### WP-A1: Transport core consolidation  ·  P2 · L · design (D4) then coding (split into 5+ PRs)
 - **Findings:** SHR-12, SHR-13, SHR-14, SHR-16, SHR-24, SHR-35, SHR-36, SND-23, RCV-27, RCV-28, TRB-3, TRB-38, TRF-32, TRF-38, TRB-26, TRB-27, SHR-9
