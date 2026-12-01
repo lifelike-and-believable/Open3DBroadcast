@@ -313,6 +313,37 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
 - Tests: `Open3DBroadcast.Video.*` (14), none needing a GPU or the network. Test floors raised
   by 14 (plugin 553, plugin-with-webrtc 612).
 
+### Video receiver: Electra decode and remote video component (WP-V4, [ADR 0016](docs/adr/0016-video-over-moq.md))
+
+- **Experimental `UO3DRemoteVideoComponent`** ("O3D Remote Video (Experimental)") in
+  `Open3DVideo`: shows received video in a transient `PF_B8G8R8A8` sRGB `UTexture2D`
+  (**Get Video Texture**, **On Video Texture Changed**, **Get Video Stats**). Latest frame wins:
+  the decoded I420 frame is converted to BGRA (BT.709 limited range) on a background task and
+  uploaded with `UpdateTextureRegions`; the game thread only swaps pointers. Settings: Context
+  Name, Stream Label Filter, Subject Name Filter.
+- **Receiver source setting Enable Video (Experimental)**, off by default. When the transport
+  can receive video (MoQ), the source subscribes to it and publishes access units and
+  transport-decoded frames to the context's new **`FO3DVideoBus`** (Open3DShared), so
+  Open3DReceiver does not depend on Open3DVideo.
+- **Decode path**: `FO3DVideoDecodingSink` queues up to 64 access units and, on its own worker,
+  locks onto one stream, runs `FO3DVideoReceiveGate` (first keyframe, frame seq reordered within
+  16 access units or 50 ms, a hole or a decode error waits for the next keyframe, wrap and
+  sender restart), and decodes. `FO3DVideoDecoderElectra` decodes H.264 through Electra's
+  decoder factory (the Windows Media Foundation decoder, CPU output) and copies NV12 to cropped
+  I420. `FO3DVideoDecoderFactory` is registered on the default context in `StartupModule`.
+  No codec code ships with the plugin.
+- **The `.uplugin` enables ElectraCodecs and ElectraUtil** on Win64; `Open3DVideo` depends on
+  `ElectraBase`, `ElectraCodecFactory` and `ElectraDecoders`. AV1 is not decoded yet
+  (AV1DecoderElectra is not enabled).
+- **Transport API 5** (unreleased, no bump): `IO3DVideoDecoderFactory::Create` takes an
+  `EO3DVideoDecodeOutput` (`GpuNv12` by default, or `CpuI420`); the Electra factory supports
+  only `CpuI420` so far. `FO3DRuntimeContext::GetVideoBus`.
+- Tests: 19 more, none needing a GPU or the network (`Open3DBroadcast.Video.ReceiveGate.*`,
+  `.Pixels.*`, `.DecodingSink.*`, `.RemoteVideo.*`, `.AccessUnits.ExtractH264ParameterSets`,
+  `.AccessUnits.H264CodecString`, `.Module.RegistersDecoderFactory`,
+  `Open3DBroadcast.Shared.VideoBus.FansOutToListeners`). Test floors raised by 19 (plugin 572,
+  plugin-with-webrtc 631). Not run against Electra or a live MoQ relay.
+
 ### Core library (`src/o3ds`)
 
 - `ConcealmentEngine` with a null predictor falls back to `HoldPredictor` (freeze on loss) instead of crashing on the first frame (WP-Q1; CORE-25, maintainer decision 2026-10-07). Every caller passes a predictor today. `src/o3ds/o3ds.h`, included by nothing since `o3ds.cpp` went in #440 and duplicating `o3ds_version.h`, is removed. Test: `core.concealment_tests` ConcealmentEngine_NullPredictor_HoldsLastRealPose.

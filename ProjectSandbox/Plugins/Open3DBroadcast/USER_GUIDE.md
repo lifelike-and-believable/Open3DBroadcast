@@ -291,7 +291,7 @@ Bind the Blueprint events from C++ with `AddDynamic` and a `UFUNCTION` handler, 
 
 ### Sending Video (Experimental)
 
-The **O3D Sender Video Capture (Experimental)** component sends a texture as video through the sender on the same actor. It is Experimental: its settings and behaviour can change between releases, and the plugin does not yet decode or display video on the receiving side.
+The **O3D Sender Video Capture (Experimental)** component sends a texture as video through the sender on the same actor. It is Experimental: its settings and behaviour can change between releases. To show the video on the receiving side, see [Receiving Video](#receiving-video-experimental).
 
 It needs an NVIDIA GPU and a D3D12 or D3D11 RHI: it encodes with the GPU's NVENC encoder through the engine's AVCodecs plugins (AVCodecsCore and NVCodecs), which Open3DBroadcast enables. No codec ships with the plugin. Of the transports in this plugin, only MoQ carries video.
 
@@ -318,6 +318,7 @@ The receiver is implemented as a **LiveLink Source** and configured through Unre
    - **Transport**: the same transport as the sender, for example **UDP**.
    - **Enable Audio**: tick it to play the audio the stream carries (see [Audio Playback](#audio-playback-receiver)).
    - **Audio Codec**: available while **Enable Audio** is ticked. **Transport Default** (the default), **PCM16** or **Opus** (Opus only in builds with Opus). Leave it at **Transport Default** unless you have a reason.
+   - **Enable Video (Experimental)**: tick it to receive the video the stream carries (see [Receiving Video](#receiving-video-experimental)). Off by default.
    - **Context Name** (advanced): see [Separate Receivers](#separate-receivers-runtime-contexts).
    - Below these, one row per option the transport declares, for example **Remote Host** and **Port** for TCP. Empty rows use the project default or the transport's default, shown as grey hint text. The rows behave as on the sender; see [Transport Configuration](#transport-configuration).
 4. Click **Create Source**. It is disabled, with the reason shown above it, while the selected transport has no receiver or the transport refuses an option.
@@ -376,6 +377,21 @@ Once the source receives data, its subjects appear in the Live Link panel. To dr
 4. Set the mesh's **Anim Class** to this Animation Blueprint.
 
 When the sender's and the receiver's skeletons differ, see [Retargeting Animation](#retargeting-animation).
+
+### Receiving Video (Experimental)
+
+The **O3D Remote Video (Experimental)** component shows the video a sender's [video capture](#sending-video-experimental) sends, in a texture you can use in a material. It is Experimental: its settings and behaviour can change between releases.
+
+It decodes H.264 with the engine's Electra media plugins (ElectraCodecs, which uses the Windows Media Foundation H.264 decoder), which Open3DBroadcast enables. No codec ships with the plugin. AV1 video is not decoded yet, and of the transports in this plugin only MoQ carries video.
+
+1. Create the LiveLink source as in [Creating a LiveLink Source](#creating-a-livelink-source), with **MoQ (Experimental)** as the transport, and tick **Enable Video (Experimental)**. Without it the source does not subscribe to the video track, which saves the stream's bandwidth.
+2. Add **O3D Remote Video (Experimental)** to any actor in the level.
+3. Optionally set **Stream Label Filter** to the sender's **Stream Label** (empty: the first stream that arrives) and **Subject Name Filter** to its subject. If the source has a **Context Name**, set the same **Context Name** on the component.
+4. In a material, add a **Texture Sample** parameter, and at runtime set it to the component's **Get Video Texture** in the **On Video Texture Changed** event (a Dynamic Material Instance's **Set Texture Parameter Value**). The texture is created when the first frame arrives and again when the video size changes, so set the parameter in that event rather than once at Begin Play.
+
+Video starts at the sender's next keyframe, at most the sender's **Keyframe Interval Seconds** after the source starts. When frames are lost the picture holds until the next keyframe. The component shows only the newest frame: when the game runs slower than the video, frames are skipped rather than delayed. **Get Video Stats** returns the frames shown, the frames skipped, and the frames dropped waiting for a keyframe, lost or put back in order.
+
+If no decoder can be created for the stream (for example on a Windows edition without Media Foundation, such as an N edition without the Media Feature Pack), the Output Log shows one error and no video is shown. The texture is sRGB `B8G8R8A8`, converted from the decoder's output on the CPU with the BT.709 matrix.
 
 ---
 
@@ -1740,7 +1756,7 @@ Set a variable in the console (for example `o3ds.Receiver.DebugParse 1`), or in 
 - **Unreal Engine 5.7 and 5.8, Win64 only**, for editor and game targets. Server and Program targets are not supported.
 - **No sample content.** No map or assets ship with the plugin; the [Quick Start](#quick-start) builds a working setup from the Third Person template.
 - **MoQ is Experimental.** It implements draft-ietf-moq-transport-18 and needs a relay that speaks draft-18; draft-07 relays no longer work. The plugin has not yet been run against Cloudflare's hosted relay (the moq-ffi library it uses has). Frames more than 20 ms apart can arrive out of order in stream mode, and any frames in datagram mode (see [Ordering over MoQ](#ordering-over-moq)). A payload over 16 MiB is dropped by the receiving side. Its options and behaviour can change between releases.
-- **Video sending is Experimental** (see [Sending Video](#sending-video-experimental)). It needs an NVIDIA GPU with a D3D12 or D3D11 RHI, only MoQ carries it so far, and the plugin does not yet decode or display it.
+- **Video is Experimental** (see [Sending Video](#sending-video-experimental) and [Receiving Video](#receiving-video-experimental)). Sending needs an NVIDIA GPU with a D3D12 or D3D11 RHI, only MoQ carries it so far, and the receiver decodes only H.264 (not AV1), converting each frame on the CPU.
 - **WebRTC is a separate add-on**, and each add-on build works only with the Open3DBroadcast release it was built for.
 - **Residual coding needs a reliable, ordered transport** (Loopback, TCP, NNG Pair or Push/Pull, WebRTC by default). On UDP, NNG Pub/Sub, MoQ, or WebRTC with `webrtc.prefer_lossy`, the sender sends without it and logs a warning.
 - **UDP multicast is IPv4 only**, and crosses routers only where they forward multicast. Many Wi-Fi networks and managed switches drop or rate-limit it.
