@@ -149,6 +149,9 @@ void UO3DRemoteVideoComponent::ShowPicture(FO3DRemoteVideoPicture&& Picture)
 		}
 		// The decoder's RGB is gamma encoded (BT.709), so the sampler linearizes it.
 		NewTexture->SRGB = true;
+		// UpdateTextureRegions skips a streamable texture without calling the cleanup
+		// (Texture2D.cpp:1447-1450), which would leak each frame's pixels.
+		NewTexture->NeverStream = true;
 		NewTexture->UpdateResource();
 		VideoTexture = NewTexture;
 		O3D_LOG(LogO3DVideo, Log, "%ls: video texture %dx%d", *GetPathName(), Width, Height);
@@ -156,12 +159,12 @@ void UO3DRemoteVideoComponent::ShowPicture(FO3DRemoteVideoPicture&& Picture)
 	}
 	if (VideoTexture->GetResource() == nullptr)
 	{
-		// UpdateTextureRegions would neither copy nor call the cleanup (Texture2D.cpp:1446-1451).
+		// UpdateTextureRegions would neither copy nor call the cleanup (Texture2D.cpp:1446-1452).
 		return;
 	}
 
 	// UpdateTextureRegions copies on the render thread and calls the cleanup there, so the
-	// region and the pixels live on the heap until then (Texture2D.h:298, Texture2D.cpp:1474).
+	// region and the pixels live on the heap until then (Texture2D.h:298, Texture2D.cpp:1474-1502).
 	FUpdateTextureRegion2D* Region = new FUpdateTextureRegion2D(0, 0, 0, 0, Width, Height);
 	TArray<uint8>* Pixels = new TArray<uint8>(MoveTemp(Picture.Bgra));
 	VideoTexture->UpdateTextureRegions(0, 1, Region, Width * 4, 4, Pixels->GetData(),
