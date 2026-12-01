@@ -624,7 +624,7 @@ Sender->StartCapture();
 - **TCP**: Reliable, ordered
 - **UDP**: **Unreliable**, lowest latency, best effort
 - **WebRTC**: Reliable and ordered by default; unreliable with `webrtc.prefer_lossy`
-- **MoQ**: Rated unreliable in both delivery modes. **Stream** is reliable per frame, but frames can arrive out of order (each travels on a QUIC stream of its own; seen swapped through Cloudflare's relay); the receiver reorders mocap by sequence number. **Datagram** drops late frames instead of waiting and refuses frames over 1127 bytes
+- **MoQ**: Rated unreliable in both delivery modes. **Stream** retransmits; the frames a track publishes within 20 ms share one QUIC stream and arrive in order, frames further apart can arrive swapped; the receiver reorders mocap by sequence number. **Datagram** drops late frames instead of waiting and refuses frames over 1127 bytes. A payload over 16 MiB is dropped by the receiving side
 
 ### Platform Coverage
 - Every transport: Win64 only, editor and game targets

@@ -278,3 +278,7 @@ decision above, and why:
   `ref_seq` for updates whose base was not applied, version checks for control values and
   clears. Audio and control events have no ordering of their own (see the MoQ module README,
   "Ordering").
+- **moq-ffi v0.2.1 (2026-12-01) narrows it.** Stream mode now writes the payloads a track
+  publishes within 20 ms as one MoQ group on one QUIC stream, so those arrive in publish order;
+  across groups order is still not guaranteed. The answer to Q5 stays no, the rating stays
+  `Unreliable`, and the reorder gate is still needed across groups.
