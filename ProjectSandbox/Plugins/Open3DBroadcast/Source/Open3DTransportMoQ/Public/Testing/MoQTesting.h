@@ -131,6 +131,12 @@ namespace MoQTesting
 	/** FMoQFfiSupport::IsSupportedVersion: whether a moq_version() string names the build this module binds. */
 	OPEN3DTRANSPORTMOQ_API bool IsSupportedFfiVersion(const FString& Version);
 
+	/**
+	 * Re-arms the once-per-process Experimental Warning (WP-F9), so the next MoQ sender or
+	 * receiver created through the registry logs it again.
+	 */
+	OPEN3DTRANSPORTMOQ_API void ResetExperimentalWarning();
+
 	/** FMoQResult::FromCode(ToMoQErrorCode(RawCode), Message), flattened. */
 	OPEN3DTRANSPORTMOQ_API FMoQTestResult MakeResultFromRawCode(MoqResultCode RawCode, const FString& Message);
 }

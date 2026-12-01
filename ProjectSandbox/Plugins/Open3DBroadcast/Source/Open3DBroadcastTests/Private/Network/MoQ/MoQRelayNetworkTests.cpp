@@ -263,6 +263,10 @@ bool FO3DNetworkMoQTests::RunTest(const FString& Parameters)
 	}
 	// Redacted: a relay URL can carry a token as its path.
 	AddInfo(FString::Printf(TEXT("Relay: %s%s"), *O3DRedact::Url(Relay.Url), Relay.Token.IsEmpty() ? TEXT("") : TEXT(" (with a relay token)")));
+	// Every case creates MoQ instances through the registry; the first logs the Experimental
+	// Warning (WP-F9), re-armed so each case sees it once.
+	MoQTesting::ResetExperimentalWarning();
+	AddExpectedError(TEXT("MoQ transport is Experimental"), EAutomationExpectedMessageFlags::Contains, 1);
 
 	if (Parameters == TEXT("SenderPublishes"))
 	{

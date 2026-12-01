@@ -225,7 +225,7 @@ s2n-bignum's `Apache-2.0 OR ISC OR MIT-0` terms do **not** (though they would on
 a Linux/macOS build, which is worth remembering when those platforms are
 vendored).
 
-### ⚠️ Two open items
+### ⚠️ Two licence items (the second still open)
 
 1. **mlkem-native is not covered by the vendored LICENSE, and `cargo about`
    does not find it either.** The `crypto/fipsmodule/ml_kem/mlkem/` sources in
@@ -235,10 +235,10 @@ vendored).
    Becker, Amin Abdulrahman and Matthias Kannwischer, or Arm Limited). It is a
    distinct upstream project from the older pqcrystals Kyber code that
    `AWS-LC-LICENSE.txt` *does* mention, built into libcrypto on all platforms and
-   confirmed present in this DLL. An explicit entry for it is still needed (which
-   of the three licences to take, and the attribution wording, is for the
-   maintainer and counsel); the upstream LICENSE omission does not discharge the
-   obligation.
+   confirmed present in this DLL. The upstream LICENSE omission does not
+   discharge the obligation, so the plugin carries its own entry: it takes the
+   MIT option and ships the text as
+   [`MLKEM-NATIVE-LICENSE.txt`](MLKEM-NATIVE-LICENSE.txt) (2026-12-01).
 2. **The OpenSSL/SSLeay advertising clauses need a decision.** Both require an
    acknowledgement string ("This product includes software developed by the
    OpenSSL Project…" / "This product includes cryptographic software written by

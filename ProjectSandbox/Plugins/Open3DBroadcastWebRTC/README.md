@@ -70,6 +70,6 @@ With `0` the module compiles to a stub that registers nothing and logs `Open3D W
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Third-party notices: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+© 2026 Lifelike & Believable, written by Athomas Goldberg, with code derived from Open3DStream (MIT, © 2020–2024 Alastair Macleod); see [LICENSE](LICENSE). Third-party notices: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 The icon in `Resources/` is a copy of Open3DBroadcast's.

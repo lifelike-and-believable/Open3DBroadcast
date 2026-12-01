@@ -2,7 +2,7 @@
 """Check that every tracked prebuilt third-party binary is recorded in its library README.
 
 Each prebuilt library under a ThirdParty/ folder of the plugins keeps a README.md
-with an inventory table (see moq-ffi, livekit_ffi, nng, opus). A tracked binary
+with an inventory table (see moq-ffi, livekit_ffi, nng). A tracked binary
 (.dll, .lib, .so, .dylib, .a) must have a row there whose first cell holds the
 binary's path relative to that README in backticks, and whose row holds the
 file's SHA256 in backticks. The check fails when

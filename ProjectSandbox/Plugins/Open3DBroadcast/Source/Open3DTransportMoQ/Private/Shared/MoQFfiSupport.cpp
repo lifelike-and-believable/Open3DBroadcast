@@ -6,12 +6,16 @@
 #include "MoQFfiApi.h"
 #include "O3DEngineCompat.h"
 
+#include <atomic>
+
 DEFINE_LOG_CATEGORY_STATIC(LogMoQFfiSupport, Log, All);
 
 namespace MoQFfiSupportPrivate
 {
 	/** Plugin that ships moq_ffi. The path below is relative to its base directory. */
 	static constexpr TCHAR OwningPluginName[] = TEXT("Open3DBroadcast");
+
+	static std::atomic<bool> bExperimentalWarningLogged{ false };
 }
 
 FO3DFfiLibraryDesc FMoQFfiSupport::MakeLibraryDesc()
@@ -44,6 +48,22 @@ FString FMoQFfiSupport::GetVersion(const FO3DFfiLibrary& Library)
 	// mistaken for a real version (TRF-29).
 	return FString();
 }
+
+void FMoQFfiSupport::WarnExperimentalOnce()
+{
+	if (!MoQFfiSupportPrivate::bExperimentalWarningLogged.exchange(true))
+	{
+		// USER_GUIDE.md's MoQ section quotes this text; change both together.
+		O3D_LOG(LogMoQFfiSupport, Warning, "MoQ transport is Experimental: draft-ietf-moq-transport-18; relays must speak draft-18");
+	}
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+void FMoQFfiSupport::ResetExperimentalWarningForTest()
+{
+	MoQFfiSupportPrivate::bExperimentalWarningLogged.store(false);
+}
+#endif
 
 bool FMoQFfiSupport::IsSupportedVersion(const FString& Version)
 {

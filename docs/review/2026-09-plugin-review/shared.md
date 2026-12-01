@@ -148,6 +148,7 @@ Paths below are relative to `ProjectSandbox/Plugins/Open3DBroadcast/` unless the
   - Drop the duplicated codec and timestamp from the inner header in v2.
 - Effort: M
 - Owner: design
+- Status: closed in #337 (unified envelope v2: magic and version, little-endian, sequence number, little-endian PCM16) and #339 (one spec, `docs/wire-format.md`); the inner audio header keeps its codec and timestamp on purpose (wire-format.md section on audio)
 
 ### SHR-8: Untrusted audio metadata is not range-validated at the parse boundary
 - Category: security
@@ -431,6 +432,7 @@ Paths below are relative to `ProjectSandbox/Plugins/Open3DBroadcast/` unless the
   - Document or script how `open3dstream/include` and `lib` are produced (a link to the build script).
 - Effort: M
 - Owner: review
+- Status: partly fixed in #284 (orphan `ThirdParty/Include` Opus headers, the flatbuffers compiler headers and the gitignored `open3dstream` folders are gone with the plugin-root `ThirdParty/`); open: `opus.lib` is still not rebuilt from a pinned tag, and its headers do not match it (`Source/ThirdParty/opus/README.md`)
 
 ### SHR-24: `FSerializedFrameConsumerRegistry` is never populated and calls user code under a global lock
 - Category: architecture
@@ -537,7 +539,7 @@ Paths below are relative to `ProjectSandbox/Plugins/Open3DBroadcast/` unless the
   - Rename the fields.
 - Effort: S
 - Owner: coding
-- Status: partly fixed in #441 (WriteBE64 removed, WriteBE32 inline, unused includes); open: renaming the exported FUnifiedHeader fields (MagicBE, ...Host) and its Version = 1 default (maintainer decision)
+- Status: partly fixed in #441 (WriteBE64 removed, WriteBE32 inline, unused includes); open: its Version = 1 default; renaming the exported FUnifiedHeader fields (MagicBE, ...Host) was declined (maintainer, 2026-10-07)
 
 ### SHR-30: `CreateUnifiedMessage` truncates the timestamp with undefined behaviour for negative or NaN input, and the clock domain is undocumented
 - Category: bug
@@ -641,6 +643,7 @@ Paths below are relative to `ProjectSandbox/Plugins/Open3DBroadcast/` unless the
   - Define the header sizes once as `constexpr`.
 - Effort: S
 - Owner: coding
+- Status: closed in #305 (one audio header layout for PCM16 and encoded frames in `O3DAudioSerialization.cpp`, header sizes defined once, the third frame struct gone)
 
 ### SHR-36: `FO3DTransportConfig` mixes LiveKit-specific fields into the canonical config, and the documented identifiers do not match the registry
 - Category: architecture
@@ -690,3 +693,4 @@ Paths below are relative to `ProjectSandbox/Plugins/Open3DBroadcast/` unless the
   - Keep the static accessors only as thin defaults for backward compatibility.
 - Effort: L
 - Owner: design
+- Status: closed in #357 to #365 (ADR 0012: `FO3DRuntimeContext`, per-receiver and per-sender metrics handles, named contexts, `docs/dev/runtime-services.md`); the names-in-use picker for `ContextName` is a follow-up

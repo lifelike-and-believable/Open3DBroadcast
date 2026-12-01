@@ -453,6 +453,7 @@ Paths below are relative to `ProjectSandbox/Plugins/Open3DBroadcast/Source/Open3
   - a lifecycle test with a mock `IOpen3DSender` registered in the registry
 - Effort: L
 - Owner: coding
+- Status: closed in #276 (serializer round-trip tests for every encoding, root bone, audio capture lifetime; one `Open3DBroadcast.<Area>` name prefix and one guard macro)
 
 ### SND-37: Public API documentation gaps and stale references
 - Category: docs

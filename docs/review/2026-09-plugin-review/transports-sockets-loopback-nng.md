@@ -526,3 +526,4 @@ Severity counts: critical 2, high 12, medium 23, low 10 (total 47).
 - Recommendation: Add pure unit tests (no sockets) for the TCP stream parser, the UDP fragment classifier and reassembly (limits, eviction, spoofed totals), NngHelpers option parsing and the unified demux. Add socket-level integration tests for TCP burst and reconnect, UDP fragmentation, and each NNG mode. Add a fuzz-style test feeding random bytes to each parser. Use one guard macro consistently.
 - Effort: L
 - Owner: coding
+- Status: closed in #276 (UE tests for the TCP burst, slow reader, reconnect and keepalive cases, UDP MTU fragmentation and options, every NNG mode and role, URI host options and lifecycle), with later suites in #427 to #433

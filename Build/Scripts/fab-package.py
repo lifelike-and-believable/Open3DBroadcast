@@ -19,9 +19,14 @@ job, so no exclusion rule is needed or accepted for it.
 3. The staged .uplugin gets "EngineVersion": "<X.Y>.0" from --engine-version
    (ADR 0014): the source descriptors carry none, and each Fab zip is for one
    engine. The edit is textual too, and the check below confirms the value.
-4. The zip is written with a single top-level folder named after the plugin
+4. The repository's CHANGELOG.md (the one changelog, ADR 0009 items 5 and 10)
+   is copied into the staged plugin root. Config/FilterPlugin.ini lists it so
+   RunUAT BuildPlugin keeps it as well.
+5. The zip is written with a single top-level folder named after the plugin
    and fixed timestamps, so the same input gives the same bytes.
-5. The zip is opened again and checked (see check_package). The tracked
+6. The zip is opened again and checked (see check_package), including that
+   THIRD_PARTY_LICENSES.md lists every shipped prebuilt binary and no other
+   (ADR 0002 section 5; see check_licence_index). The tracked
    tree is also checked before any exclusion (see check_tree), so a
    committed .pdb, a Python script, or a developer note under Source/
    fails even where a rule would leave it out of the zip.
@@ -33,6 +38,9 @@ Outputs in --out-dir:
   stage/<Plugin>/         the staged tree the zip was made from
   binaries.txt            staged .dll/.so/.dylib paths, for
                           check-no-video-codecs.sh
+
+--self-test runs the package checks on small synthetic zips; it needs no git
+checkout and no --out-dir.
 
 Python 3.8 or later, standard library only. Exit codes: 0 package written
 and checked; 1 a check failed; 2 bad input (missing file, not a git
@@ -47,12 +55,16 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DEFAULT_PLUGIN_DIR = os.path.join(REPO_ROOT, "ProjectSandbox", "Plugins", "Open3DBroadcast")
 DEFAULT_EXCLUDE_MODULES = os.path.join(REPO_ROOT, "Build", "Fab", "exclude-modules.txt")
 DEFAULT_EXCLUDE_FILES = os.path.join(REPO_ROOT, "Build", "Fab", "exclude-files.txt")
+DEFAULT_CHANGELOG = os.path.join(REPO_ROOT, "CHANGELOG.md")
+CHANGELOG_NAME = "CHANGELOG.md"
+LICENCE_INDEX = "THIRD_PARTY_LICENSES.md"
 
 # Fixed zip timestamp (the earliest the zip format can store).
 ZIP_DATE_TIME = (1980, 1, 1, 0, 0, 0)
@@ -73,13 +85,18 @@ ALLOWED_SOURCE_MARKDOWN = {"README.md", "USER_GUIDE.md"}
 FORBIDDEN_TOP_DIRS = ["Binaries", "Intermediate", "Saved", "DerivedDataCache"]
 # Markdown allowed in the package: end-user docs at the plugin root and
 # anything under a ThirdParty/ folder (licences and notices).
-ALLOWED_ROOT_MARKDOWN = {"README.md", "USER_GUIDE.md", "THIRD_PARTY_LICENSES.md", "Transport_Module_Comparison.md"}
+ALLOWED_ROOT_MARKDOWN = {"README.md", "USER_GUIDE.md", "THIRD_PARTY_LICENSES.md", "Transport_Module_Comparison.md",
+                         "CHANGELOG.md"}
 REQUIRED_FILES = [
     "Resources/Icon128.png",
     # The o3ds core compiled from source (WP-F1, ADR 0003) and the FilterPlugin.ini that
     # tells BuildPlugin to package the root documents (FAB-2).
     "Source/ThirdParty/Open3DStreamCore/SYNC_STAMP.txt",
     "Config/FilterPlugin.ini",
+    # The changelog is copied in from the repository root (ADR 0009 item 5); the licence index
+    # is checked against the shipped binaries (ADR 0002 section 5).
+    CHANGELOG_NAME,
+    LICENCE_INDEX,
 ]
 # Top-level folders BuildPlugin packages without a FilterPlugin.ini entry. Anything
 # else at the top level must match a Config/FilterPlugin.ini rule, or BuildPlugin
@@ -96,6 +113,8 @@ ADDON_ONLY_NAME_SUBSTRINGS = ["livekit"]
 ADDON_HINT = ("WebRTC ships only in the Open3DBroadcastWebRTC add-on "
               "(ProjectSandbox/Plugins/Open3DBroadcastWebRTC; ADR 0002, WP-F11)")
 BINARY_SUFFIXES = (".dll", ".so", ".dylib")
+# Prebuilt binaries THIRD_PARTY_LICENSES.md must list: import and static libraries too.
+LICENCE_BINARY_SUFFIXES = (".dll", ".lib", ".so", ".dylib", ".a")
 
 
 class InputError(Exception):
@@ -283,7 +302,7 @@ def remove_modules_from_uplugin(text, names):
     return result
 
 
-def stage(plugin_dir, stage_root, excluded_modules, exclude_globs, engine_version):
+def stage(plugin_dir, stage_root, excluded_modules, exclude_globs, engine_version, changelog_path):
     plugin_name = None
     for f in os.listdir(plugin_dir):
         if f.endswith(".uplugin"):
@@ -318,6 +337,13 @@ def stage(plugin_dir, stage_root, excluded_modules, exclude_globs, engine_versio
         dst = os.path.join(dest, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(src, dst)
+
+    # The repository root holds the only changelog; the plugin folder has none of its own.
+    if not os.path.isfile(changelog_path):
+        raise InputError(f"changelog not found: {changelog_path}")
+    shutil.copyfile(changelog_path, os.path.join(dest, CHANGELOG_NAME))
+    if CHANGELOG_NAME not in kept:
+        kept.append(CHANGELOG_NAME)
 
     uplugin_rel = plugin_name + ".uplugin"
     with open(os.path.join(plugin_dir, uplugin_rel), encoding="utf-8-sig", newline="") as f:
@@ -472,6 +498,37 @@ def check_platforms(desc, uplugin_rel):
     return errors
 
 
+def licence_index_binaries(text):
+    """Binary paths THIRD_PARTY_LICENSES.md lists: backticked tokens ending in a binary suffix, in table rows.
+
+    Only table rows count, so prose may mention a binary (a removed one, or one in the WebRTC add-on)
+    without claiming that it ships. Paths are relative to the plugin root.
+    """
+    listed = set()
+    for line in text.splitlines():
+        if not line.lstrip().startswith("|"):
+            continue
+        for token in re.findall(r"`([^`]+)`", line):
+            if token.lower().endswith(LICENCE_BINARY_SUFFIXES):
+                listed.add(token)
+    return listed
+
+
+def check_licence_index(rels, text):
+    """Problems between the shipped prebuilt binaries and THIRD_PARTY_LICENSES.md (ADR 0002 section 5)."""
+    shipped = {r for r in rels if r.lower().endswith(LICENCE_BINARY_SUFFIXES)}
+    listed = licence_index_binaries(text)
+    errors = []
+    missing = sorted(shipped - listed)
+    if missing:
+        errors.append(f"shipped binaries with no entry in {LICENCE_INDEX} (list each as a backticked "
+                      f"plugin-relative path in a table row): {missing}")
+    extra = sorted(listed - shipped)
+    if extra:
+        errors.append(f"{LICENCE_INDEX} names binaries that are not in the package: {extra}")
+    return errors
+
+
 def check_package(zip_path, plugin_name, excluded_modules, engine_version):
     """Return a list of problems found in the zip. Empty means it passes."""
     errors = []
@@ -504,6 +561,9 @@ def check_package(zip_path, plugin_name, excluded_modules, engine_version):
         if FILTER_PLUGIN_INI in relset:
             filter_text = z.read(root + FILTER_PLUGIN_INI).decode("utf-8-sig", errors="replace")
         errors.extend(check_top_level(rels, uplugin_rel, filter_text))
+        if LICENCE_INDEX in relset:
+            errors.extend(check_licence_index(
+                rels, z.read(root + LICENCE_INDEX).decode("utf-8-sig", errors="replace")))
 
     for m in modules:
         if m in excluded_modules:
@@ -544,16 +604,80 @@ def check_package(zip_path, plugin_name, excluded_modules, engine_version):
     return errors
 
 
+def _fixture_zip(path, drop=(), add=None):
+    """A minimal package that passes check_package, minus the files in drop plus the files in add."""
+    files = {
+        "Open3DBroadcast.uplugin": json.dumps({
+            "FileVersion": 3, "EngineVersion": "5.7.0", "SupportedTargetPlatforms": ["Win64"],
+            "Modules": [{"Name": "M", "PlatformAllowList": ["Win64"]}]}),
+        "Source/M/M.Build.cs": "// build",
+        "Source/ThirdParty/Open3DStreamCore/SYNC_STAMP.txt": "stamp",
+        "Resources/Icon128.png": "png",
+        "Config/FilterPlugin.ini": "[FilterPlugin]\n/CHANGELOG.md\n/THIRD_PARTY_LICENSES.md\n",
+        "CHANGELOG.md": "# Changelog",
+        "THIRD_PARTY_LICENSES.md": "| Component | Files |\n| --- | --- |\n| Foo | `Source/M/ThirdParty/foo/foo.lib` |\n"
+                                   "Prose may mention `old.lib` or `foo.lib` without claiming it ships.\n",
+        "Source/M/ThirdParty/foo/foo.lib": "lib",
+    }
+    files.update(add or {})
+    with zipfile.ZipFile(path, "w") as z:
+        for rel, data in files.items():
+            if rel not in drop:
+                z.writestr("Open3DBroadcast/" + rel, data)
+
+
+def self_test():
+    root = tempfile.mkdtemp(prefix="o3d-fab-package-")
+    failures = []
+    try:
+        def run(name, expect, **kw):
+            path = os.path.join(root, name + ".zip")
+            _fixture_zip(path, **kw)
+            errors = check_package(path, "Open3DBroadcast", [], "5.7.0")
+            found = "\n".join(errors)
+            if expect is None:
+                if errors:
+                    failures.append(f"{name}: expected no problems, got:\n{found}")
+            elif expect not in found:
+                failures.append(f"{name}: expected '{expect}', got:\n{found or '(no problems)'}")
+
+        run("consistent", None)
+        run("no-changelog", "required file missing: CHANGELOG.md", drop=("CHANGELOG.md",))
+        run("unlisted-binary", "no entry in THIRD_PARTY_LICENSES.md",
+            add={"Source/M/ThirdParty/bar/bar.dll": "dll", "Source/M/ThirdParty/baz/baz.a": "a"})
+        run("unshipped-entry", "names binaries that are not in the package",
+            drop=("Source/M/ThirdParty/foo/foo.lib",))
+        run("no-index", "required file missing: THIRD_PARTY_LICENSES.md", drop=("THIRD_PARTY_LICENSES.md",))
+
+        text = "| A | `x/a.dll` `x/b.so` |\n| `c.pdb` | `README.md` |\n- list `x/d.lib`\n"
+        if licence_index_binaries(text) != {"x/a.dll", "x/b.so"}:
+            failures.append(f"licence_index_binaries: {sorted(licence_index_binaries(text))}")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    if failures:
+        print("self-test failed:\n" + "\n".join(failures), file=sys.stderr)
+        return 1
+    print("self-test passed")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--plugin-dir", default=DEFAULT_PLUGIN_DIR)
     ap.add_argument("--exclude-modules", default=DEFAULT_EXCLUDE_MODULES)
     ap.add_argument("--exclude-files", default=DEFAULT_EXCLUDE_FILES)
-    ap.add_argument("--out-dir", required=True)
-    ap.add_argument("--engine-version", required=True,
+    ap.add_argument("--changelog", default=DEFAULT_CHANGELOG,
+                    help="file copied into the package root as CHANGELOG.md (default: the repository's)")
+    ap.add_argument("--self-test", action="store_true", help="run the built-in tests and exit")
+    ap.add_argument("--out-dir")
+    ap.add_argument("--engine-version",
                     help="engine the zip is for, as X.Y or X.Y.Z (ADR 0014); stamped into the staged .uplugin as X.Y.0")
     ap.add_argument("--zip-name", default=None, help="default: <Plugin>-Fab-Source.zip")
     args = ap.parse_args(argv)
+    if args.self_test:
+        return self_test()
+    if not args.out_dir or not args.engine_version:
+        ap.error("--out-dir and --engine-version are required")
 
     try:
         engine_version = parse_engine_version(args.engine_version)
@@ -562,7 +686,8 @@ def main(argv=None):
         os.makedirs(args.out_dir, exist_ok=True)
         stage_root = os.path.join(args.out_dir, "stage")
         plugin_name, stage_dir, files, report = stage(
-            os.path.abspath(args.plugin_dir), stage_root, excluded_modules, exclude_globs, engine_version)
+            os.path.abspath(args.plugin_dir), stage_root, excluded_modules, exclude_globs, engine_version,
+            os.path.abspath(args.changelog))
     except InputError as e:
         print(f"::error::fab-package: {e}")
         return 2

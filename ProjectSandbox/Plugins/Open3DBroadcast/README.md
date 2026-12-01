@@ -99,11 +99,11 @@ The rest of this file is about building the plugin from the [Open3DBroadcast rep
 Everything the plugin compiles or links is under `Source/`, so `RunUAT BuildPlugin` and the Fab source package need nothing else. `Config/FilterPlugin.ini` only adds the documentation and licence files at the plugin root to the package.
 
 - **Open3DStreamCore** (source, `Source/ThirdParty/`): the part of the Open3DStream core (`src/o3ds` in the repository) that the plugin uses, the generated `o3ds_generated.h` and the FlatBuffers 25.12.19 runtime headers. The `Open3DStreamCore` module compiles it. It is a generated copy: see "Open3DStreamCore: the core compiled from source" below.
-- **opus** (prebuilt Win64 library, `Source/ThirdParty/`): audio codec used by `Open3DShared`. Version and provenance are in `THIRD_PARTY_LICENSES.md`.
+- **Opus**: `Open3DShared` links Unreal Engine's own `libOpus` module; the plugin ships no Opus code.
 - **nng** (prebuilt Win64 library, in `Source/Open3DTransportNNG/ThirdParty/`): messaging library for the NNG transport.
 - **moq-ffi** (DLL, in `Source/Open3DTransportMoQ/ThirdParty/`). `livekit_ffi` belongs to the WebRTC add-on and is not in this plugin.
 
-The prebuilt libraries (Opus, NNG, the MoQ DLL) exist for **Win64** only, and every module is limited to Win64 (see "Platforms and target types" below). The core itself is plain C++17 source with no platform code.
+The prebuilt libraries (NNG, the MoQ DLL) exist for **Win64** only, and every module is limited to Win64 (see "Platforms and target types" below). The core itself is plain C++17 source with no platform code.
 
 ### Building
 
@@ -190,7 +190,7 @@ If your own module depends on an Open3DBroadcast module, add that dependency onl
 The core, FlatBuffers and CRC++ are updated through `src/` and the submodule pins, then `Build/Scripts/sync_o3ds_core.py` (see "Open3DStreamCore" above). To update a prebuilt library:
 
 1. Build the new version for your target platform(s)
-2. Replace the library in `Source/ThirdParty/<library>/lib/<Platform>/` (Opus) or `Source/<Module>/ThirdParty/<library>/` (NNG, moq-ffi; livekit_ffi is in the WebRTC add-on)
+2. Replace the library in `Source/<Module>/ThirdParty/<library>/` (NNG, moq-ffi; livekit_ffi is in the WebRTC add-on)
 3. Update the headers next to it if needed
 4. Update version information in `Source/ThirdParty/README.md` or the library's own README, and in `THIRD_PARTY_LICENSES.md`
 5. Test the plugin builds and runs correctly
@@ -200,4 +200,4 @@ The core, FlatBuffers and CRC++ are updated through `src/` and the submodule pin
 
 ## License
 
-The plugin's own licence is in [LICENSE](LICENSE) (MIT). Third-party components and their licences are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+Open3DBroadcast is © 2026 Lifelike & Believable, written by Athomas Goldberg; the Fab package is licensed under the Fab End User License Agreement. It includes code derived from Open3DStream, © 2020–2024 Alastair Macleod, under the MIT licence. Both are set out in [LICENSE](LICENSE). Third-party components and their licences are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
