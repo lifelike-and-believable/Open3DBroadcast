@@ -366,13 +366,6 @@ void FO3DMoQSender::HandleConnectionStateChanged(MoqConnectionState NewState)
 	{
 	case MOQ_STATE_CONNECTED:
 		bConnectInFlight = false;
-<<<<<<< HEAD
-		ConsecutiveFailures = 0;
-		O3D_LOG(LogO3DMoQSender, Log, "Connected to MoQ relay %ls", *O3DRedact::Url(Options.RelayUrl));
-		EnsurePublisher();
-		// Audio publisher is created on-demand when CreateAudioSink is called
-		if (bAudioRequested)
-=======
 		// ConsecutiveFailures is not reset here: only a session that stays up earns that (below).
 		SessionConnectedTimeSeconds = NowSeconds();
 		O3D_LOG(LogO3DMoQSender, Log, "Connected to MoQ relay %ls", *O3DRedact::Url(Options.RelayUrl));
@@ -382,7 +375,6 @@ void FO3DMoQSender::HandleConnectionStateChanged(MoqConnectionState NewState)
 		// announced track, and an event sent before it subscribes is lost. A publisher that
 		// cannot be created now is retried from Tick with backoff.
 		for (const ETrack Track : { ETrack::Mocap, ETrack::Audio, ETrack::Control })
->>>>>>> 1c35269fbf7c63d42d0eacea9336a04b0eb77af5
 		{
 			if (IsTrackWanted(Track) && !EnsureTrackPublisher(Track))
 			{
@@ -872,9 +864,6 @@ bool FO3DMoQSender::PublishItem(const FO3DSendItem& Item)
 		if (Wrapped.Code != EMoQErrorCode::InvalidArgument && Wrapped.Code != EMoQErrorCode::NotConnected
 			&& CachedState.Load() == MOQ_STATE_CONNECTED && !Recovery.bRefused.load())
 		{
-<<<<<<< HEAD
-			O3D_LOG(LogO3DMoQSender, Warning, "moq_publish_data failed for %ls: %ls", O3DMoQSenderPrivate::TrackLabel(Item.Kind), *Wrapped.Message);
-=======
 			FScopeLock Lock(&RefusalMutex);
 			RefusalReasons[static_cast<int32>(Track)] = RedactConnectSecrets(Wrapped.Message, Options.ConnectUrl, Options.RelayToken);
 			Recovery.bRefused.store(true);
@@ -896,7 +885,6 @@ bool FO3DMoQSender::PublishItem(const FO3DSendItem& Item)
 			// moq-ffi's text could quote the connect URL; this runs on the worker, which reads Options, not the session.
 			O3D_LOG(LogO3DMoQSender, Warning, "moq_publish_data failed for %ls: %ls", O3DMoQSenderPrivate::TrackLabel(Item.Kind),
 				*RedactConnectSecrets(Wrapped.Message, Options.ConnectUrl, Options.RelayToken));
->>>>>>> 1c35269fbf7c63d42d0eacea9336a04b0eb77af5
 		}
 		if (Track == ETrack::Mocap)
 		{

@@ -366,14 +366,9 @@ void FO3DMoQReceiver::HandleConnectionStateChanged(MoqConnectionState NewState)
 	{
 	case MOQ_STATE_CONNECTED:
 		bConnectInFlight = false;
-<<<<<<< HEAD
-		ConsecutiveFailures = 0;
-		O3D_LOG(LogO3DMoQReceiver, Log, "Connected to MoQ relay %ls", *O3DRedact::Url(Options.RelayUrl));
-=======
 		// ConsecutiveFailures is not reset here: only a session that stays up earns that (below).
 		SessionConnectedTimeSeconds = NowSeconds();
 		O3D_LOG(LogO3DMoQReceiver, Log, "Connected to MoQ relay %ls", *O3DRedact::Url(Options.RelayUrl));
->>>>>>> 1c35269fbf7c63d42d0eacea9336a04b0eb77af5
 		// A new connection gets an immediate subscribe; retries after that back off (TRF-20).
 		MocapSubscribeRetry.Reset();
 		AudioSubscribeRetry.Reset();
