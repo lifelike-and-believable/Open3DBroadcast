@@ -247,24 +247,6 @@ void FO3DWebRTCReceiver::OnDataReceivedEx(void* user, const char* label, LkRelia
     Self->EnqueueFrame(SubjectLabel, bytes, static_cast<int32>(len));
 }
 
-// Unlabeled data callback: the only one livekit_ffi's async-connect loop calls. Frames take the
-// 'default' label, which only logs see.
-void FO3DWebRTCReceiver::OnDataReceived(void* user, const uint8_t* bytes, size_t len)
-{
-    const TSharedPtr<FWebRTCReceiverLink, ESPMode::ThreadSafe> Self = GetReceiverLinkRegistry().Resolve(user);
-    if (!Self.IsValid() || !IsAcceptablePayload(bytes, len))
-    {
-        return;
-    }
-
-    if (Self->ConsumeControl(bytes, len))
-    {
-        return;
-    }
-
-    Self->EnqueueFrame(DefaultSubjectLabel, bytes, static_cast<int32>(len));
-}
-
 // Per-subject audio callback (participant_name and track_name from LiveKit FFI)
 void FO3DWebRTCReceiver::OnAudioReceivedEx(void* user, const int16_t* pcm_interleaved, size_t frames_per_channel, int32_t channels, int32_t sample_rate, const char* participant_name, const char* track_name)
 {
@@ -759,16 +741,12 @@ bool FO3DWebRTCReceiver::SetupClientHandle()
     LogIfFailed(Ffi, Ffi.lk_set_connection_callback(ClientHandle, FO3DWebRTCReceiver::OnConnectionState, LinkToken),
         TEXT("LiveKit set connection callback"));
 
-    // Register both data callbacks. livekit_ffi's event loops never call both for one packet: the
-    // sync-connect loop calls the labeled callback when set and the unlabeled one otherwise, and
-    // the async-connect loop (lk_connect_with_role_async, used below) calls only the unlabeled
-    // one (backend_livekit.rs, docs/livekit_ffi_feature_request.md section 13). With only the
-    // labeled callback, as TRF-16 had it, this receiver got no data. The label is used for logs
-    // only; streams are keyed by the subject names in each packet (RCV-5).
+    // Only the labeled callback: livekit_ffi 0.4 delivers every packet to it after either connect
+    // call, through the one event loop both share (backend_livekit.rs:723-736, :828, :971, :1054;
+    // FFI request section 13). The label is used for logs only; streams are keyed by the subject
+    // names in each packet (RCV-5).
     LogIfFailed(Ffi, Ffi.lk_client_set_data_callback_ex(ClientHandle, FO3DWebRTCReceiver::OnDataReceivedEx, LinkToken),
         TEXT("LiveKit set extended data callback"));
-    LogIfFailed(Ffi, Ffi.lk_client_set_data_callback(ClientHandle, FO3DWebRTCReceiver::OnDataReceived, LinkToken),
-        TEXT("LiveKit set data callback"));
 
     LogIfFailed(Ffi, Ffi.lk_client_set_audio_callback_ex(ClientHandle, FO3DWebRTCReceiver::OnAudioReceivedEx, LinkToken),
         TEXT("LiveKit set extended audio callback"));
@@ -793,7 +771,6 @@ void FO3DWebRTCReceiver::DestroyClientHandle(const TCHAR* Context)
     }
 
     LogIfFailed(Ffi, Ffi.lk_client_set_data_callback_ex(ClientHandle, nullptr, nullptr), TEXT("LiveKit clear extended data callback"));
-    LogIfFailed(Ffi, Ffi.lk_client_set_data_callback(ClientHandle, nullptr, nullptr), TEXT("LiveKit clear data callback"));
     LogIfFailed(Ffi, Ffi.lk_client_set_audio_callback_ex(ClientHandle, nullptr, nullptr), TEXT("LiveKit clear audio callback"));
     LogIfFailed(Ffi, Ffi.lk_set_connection_callback(ClientHandle, nullptr, nullptr), TEXT("LiveKit clear connection callback"));
 

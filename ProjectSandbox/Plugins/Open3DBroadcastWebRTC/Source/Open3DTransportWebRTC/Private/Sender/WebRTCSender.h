@@ -79,6 +79,14 @@ struct FWebRTCSenderLink
      * Initialize before it registers the callback, and not changed while one can run.
      */
     TSharedPtr<FO3DTransportMetrics, ESPMode::ThreadSafe> TransportMetrics;
+
+    /**
+     * IOpen3DSender::SetPeerJoinedCallback's callback (ADR 0005 (vi)), called by the participant
+     * callback for each remote participant livekit_ffi reports as joined. It only sets the
+     * pipeline's flag, so it never calls back into LiveKit from an FFI thread.
+     */
+    FCriticalSection PeerJoinedLock;
+    FO3DPeerJoinedCallback PeerJoined;
 };
 
 /**
@@ -94,7 +102,9 @@ struct FWebRTCSenderLink
  *   closes) and Stats (StatsMutex).
  * - SendControl may be called from any thread. Like the audio sinks it enters Link->Gate, so
  *   Stop() cannot destroy the client during the send, and it touches no frame counter.
- * - LiveKit callbacks run on FFI threads and touch only the shared Link (atomics).
+ * - LiveKit callbacks run on FFI threads and touch only the shared Link (atomics, and the
+ *   peer-joined callback under its lock). They never call lk_* functions, which livekit_ffi 0.4
+ *   refuses from its callback threads (codes 206 and 403).
  * - Token fetch results never write sender members: FO3DTokenManager stores them under its own
  *   lock and Tick() reads them (TRF-3).
  *
@@ -124,14 +134,19 @@ public:
     virtual FO3DTransportResult Start() override;
     virtual void Stop() override;
     /**
-     * NotRunning before Start or after Stop, NotConnected while LiveKit is not connected (both
-     * counted as dropped frames, as before), TooLarge above WebRTCUtils::ReliableMaxDataBytes,
-     * DroppedBackpressure when lk_send_data_ex refuses the message.
+     * NotRunning before Start or after Stop, NotConnected while LiveKit is not connected or
+     * lk_send_data_ex returns 204 (reconnecting; all counted as dropped frames, as before),
+     * TooLarge above WebRTCUtils::ReliableMaxDataBytes, DroppedBackpressure when lk_send_data_ex
+     * fails otherwise. After 203 or 205 the frame may have arrived; DroppedBackpressure makes the
+     * pipeline send a full sync next rather than resend it (livekit_ffi.h, data delivery contract).
      */
     virtual EO3DSendResult SendSerialized(FO3DSendPayload&& Payload) override;
     virtual void Tick(float DeltaSeconds) override;
     virtual FO3DTransportStats GetStats() const override;
-    /** WebRTCUtils::GetCapabilities for the initialized config (Unreliable with webrtc.prefer_lossy). */
+    /**
+     * WebRTCUtils::GetCapabilities for the initialized config: Unreliable with webrtc.prefer_lossy,
+     * which turns on lk_set_lossy_unreliable; bPeerJoinSignal from the participant callback.
+     */
     virtual FO3DTransportCapabilities GetCapabilities() const override;
     /**
      * Connecting until LiveKit connects, Connected, Reconnecting while LiveKit reconnects and while
@@ -142,6 +157,8 @@ public:
     virtual EO3DConnectionState GetConnectionState() const override { return ConnectionState.Get(); }
     virtual void SetStateChangedCallback(FO3DConnectionStateCallback Callback) override { ConnectionState.SetCallback(MoveTemp(Callback)); }
     virtual TSharedPtr<IO3DSenderAudioSink, ESPMode::ThreadSafe> CreateAudioSink(const FO3DTransportAudioConfig& AudioConfig) override;
+    /** ADR 0005 (vi): called from LiveKit's thread for each remote participant that joins, see FWebRTCSenderLink::PeerJoined. */
+    virtual void SetPeerJoinedCallback(FO3DPeerJoinedCallback Callback) override;
 
     /**
      * Control channel (docs/adr/0011-control-channel.md, CTL-6). Sends one control envelope on
@@ -197,6 +214,13 @@ private:
     FO3DTransportStats Stats;
 
     EO3DSendResult SendBytes(const uint8* Data, int32 Len, const FString& SubjectName);
+    /**
+     * The send result for a failed lk_send_data_ex (livekit_ffi.h error codes): 204 NotConnected,
+     * anything else DroppedBackpressure. Logs 206 (a send from an FFI callback thread, a bug here)
+     * once per sender. Any thread.
+     */
+    EO3DSendResult MapSendFailure(int32 Code);
+    std::atomic<bool> bLoggedSendFromCallback{ false };
 
     /** Set by a successful Start, cleared by Stop. Any thread. */
     std::atomic<bool> bRunning{ false };
@@ -248,4 +272,5 @@ private:
 
     // LiveKit FFI callbacks (static)
     static void OnConnectionState(void* user, LkConnectionState state, int32_t reason_code, const char* message);
+    static void OnParticipant(void* user, LkParticipantEvent event, const char* identity, const char* name);
 };

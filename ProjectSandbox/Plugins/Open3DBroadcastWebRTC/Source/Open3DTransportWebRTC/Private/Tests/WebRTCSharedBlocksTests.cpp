@@ -194,11 +194,6 @@ namespace WebRTCSharedBlocksTest
 		}
 	}
 
-	static LkResult SbtFake_set_data_callback(LkClientHandle*, LkDataCallback, void*)
-	{
-		return SbtMakeResult(0); // the labelled callback is always accepted, so this one stays unused
-	}
-
 	static LkResult SbtFake_set_data_callback_ex(LkClientHandle* Handle, LkDataCallbackEx Cb, void* User)
 	{
 		FSbtFakeClient* Client = SbtAsClient(Handle);
@@ -310,6 +305,16 @@ namespace WebRTCSharedBlocksTest
 		return SbtMakeResult(Fake->SendDataResult.load());
 	}
 
+	static LkResult SbtFake_set_participant_callback(LkClientHandle*, LkParticipantCallback, void*)
+	{
+		return SbtMakeResult(0); // no participants in these tests
+	}
+
+	static LkResult SbtFake_set_lossy_unreliable(LkClientHandle*, int32_t)
+	{
+		return SbtMakeResult(0);
+	}
+
 	static LkResult SbtFake_set_default_data_labels(LkClientHandle*, const char*, const char*)
 	{
 		return SbtMakeResult(0);
@@ -326,10 +331,10 @@ namespace WebRTCSharedBlocksTest
 		Api.lk_free_str = &SbtFake_free_str;
 		Api.lk_client_create = &SbtFake_client_create;
 		Api.lk_client_destroy = &SbtFake_client_destroy;
-		Api.lk_client_set_data_callback = &SbtFake_set_data_callback;
 		Api.lk_client_set_data_callback_ex = &SbtFake_set_data_callback_ex;
 		Api.lk_client_set_audio_callback_ex = &SbtFake_set_audio_callback_ex;
 		Api.lk_set_connection_callback = &SbtFake_set_connection_callback;
+		Api.lk_set_participant_callback = &SbtFake_set_participant_callback;
 		Api.lk_connect_with_role_async = &SbtFake_connect_with_role_async;
 		Api.lk_disconnect = &SbtFake_ok_client;
 		Api.lk_refresh_token = &SbtFake_refresh_token;
@@ -340,6 +345,7 @@ namespace WebRTCSharedBlocksTest
 		Api.lk_audio_track_publish_pcm_i16 = &SbtFake_audio_track_publish_pcm_i16;
 		Api.lk_send_data_ex = &SbtFake_send_data_ex;
 		Api.lk_set_default_data_labels = &SbtFake_set_default_data_labels;
+		Api.lk_set_lossy_unreliable = &SbtFake_set_lossy_unreliable;
 		Api.lk_set_log_level = &SbtFake_set_log_level;
 		return Api;
 	}

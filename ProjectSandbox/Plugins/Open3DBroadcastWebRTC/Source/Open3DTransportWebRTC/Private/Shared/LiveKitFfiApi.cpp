@@ -11,10 +11,10 @@ bool FLkFfiApi::IsComplete() const
 	return lk_free_str
 		&& lk_client_create
 		&& lk_client_destroy
-		&& lk_client_set_data_callback
 		&& lk_client_set_data_callback_ex
 		&& lk_client_set_audio_callback_ex
 		&& lk_set_connection_callback
+		&& lk_set_participant_callback
 		&& lk_connect_with_role_async
 		&& lk_disconnect
 		&& lk_refresh_token
@@ -25,6 +25,7 @@ bool FLkFfiApi::IsComplete() const
 		&& lk_audio_track_publish_pcm_i16
 		&& lk_send_data_ex
 		&& lk_set_default_data_labels
+		&& lk_set_lossy_unreliable
 		&& lk_set_log_level;
 }
 
@@ -52,10 +53,10 @@ namespace
 		Api.lk_free_str = &::lk_free_str;
 		Api.lk_client_create = &::lk_client_create;
 		Api.lk_client_destroy = &::lk_client_destroy;
-		Api.lk_client_set_data_callback = &::lk_client_set_data_callback;
 		Api.lk_client_set_data_callback_ex = &::lk_client_set_data_callback_ex;
 		Api.lk_client_set_audio_callback_ex = &::lk_client_set_audio_callback_ex;
 		Api.lk_set_connection_callback = &::lk_set_connection_callback;
+		Api.lk_set_participant_callback = &::lk_set_participant_callback;
 		Api.lk_connect_with_role_async = &::lk_connect_with_role_async;
 		Api.lk_disconnect = &::lk_disconnect;
 		Api.lk_refresh_token = &::lk_refresh_token;
@@ -66,6 +67,7 @@ namespace
 		Api.lk_audio_track_publish_pcm_i16 = &::lk_audio_track_publish_pcm_i16;
 		Api.lk_send_data_ex = &::lk_send_data_ex;
 		Api.lk_set_default_data_labels = &::lk_set_default_data_labels;
+		Api.lk_set_lossy_unreliable = &::lk_set_lossy_unreliable;
 		Api.lk_set_log_level = &::lk_set_log_level;
 		return Api;
 	}

@@ -224,6 +224,36 @@ void FO3DWebRTCSender::OnConnectionState(void* user, LkConnectionState state, in
     }
 }
 
+// ADR 0005 (vi). livekit_ffi 0.4 reports remote participants only, those already in the room right
+// after LkConnConnected, and every one Left then Joined again across a full reconnect, so a full
+// sync follows each (livekit_ffi.h, LkParticipantCallback).
+void FO3DWebRTCSender::OnParticipant(void* user, LkParticipantEvent event, const char* identity, const char* name)
+{
+    const TSharedPtr<FWebRTCSenderLink, ESPMode::ThreadSafe> Self = GetSenderLinkRegistry().Resolve(user);
+    if (!Self.IsValid())
+    {
+        return;
+    }
+
+    const bool bJoined = (event == LkParticipantJoined);
+    O3D_LOG(LogO3DWebRTCSender, Log, "WebRTC participant %ls: %ls", bJoined ? TEXT("joined") : TEXT("left"), *WebRTCUtils::FromAnsi(identity));
+    if (!bJoined)
+    {
+        return;
+    }
+
+    // Copied under the lock and called outside it, as the NNG sender does.
+    FO3DPeerJoinedCallback Callback;
+    {
+        FScopeLock Guard(&Self->PeerJoinedLock);
+        Callback = Self->PeerJoined;
+    }
+    if (Callback)
+    {
+        Callback();
+    }
+}
+
 FO3DWebRTCSender::FO3DWebRTCSender()
     : FO3DWebRTCSender(GetLinkedLkFfiApi())
 {
@@ -310,6 +340,24 @@ FO3DTransportResult FO3DWebRTCSender::Initialize(const FO3DTransportConfig& Conf
     if (Result.code != 0)
     {
         O3D_LOG(LogO3DWebRTCSender, Warning, "Failed to set connection callback: %ls", *Ffi.TakeMessage(Result));
+    }
+
+    // Before connecting: participants already in the room are announced right after it connects.
+    Result = Ffi.lk_set_participant_callback(ClientHandle, FO3DWebRTCSender::OnParticipant, LinkToken);
+    if (Result.code != 0)
+    {
+        O3D_LOG(LogO3DWebRTCSender, Warning, "Failed to set participant callback: %ls", *Ffi.TakeMessage(Result));
+    }
+
+    // Without this livekit_ffi 0.4 sends LkLossy data on the reliable, ordered channel. Receivers
+    // built on livekit_ffi older than 0.4 drop unreliable packets (livekit_ffi.h).
+    if (bPreferLossyData)
+    {
+        Result = Ffi.lk_set_lossy_unreliable(ClientHandle, 1);
+        if (Result.code != 0)
+        {
+            O3D_LOG(LogO3DWebRTCSender, Warning, "Failed to enable unreliable lossy data: %ls", *Ffi.TakeMessage(Result));
+        }
     }
 
     // Configure audio if enabled
@@ -444,8 +492,9 @@ void FO3DWebRTCSender::Stop()
         }
     }
 
-    // Unregister the connection callback before destroying the client.
+    // Unregister the callbacks before destroying the client.
     Ffi.TakeMessage(Ffi.lk_set_connection_callback(ClientHandle, nullptr, nullptr));
+    Ffi.TakeMessage(Ffi.lk_set_participant_callback(ClientHandle, nullptr, nullptr));
 
     Ffi.lk_client_destroy(ClientHandle);
     ClientHandle = nullptr;
@@ -479,12 +528,12 @@ EO3DSendResult FO3DWebRTCSender::SendSerialized(FO3DSendPayload&& Payload)
         return EO3DSendResult::Invalid;
     }
 
-    // Handed to LiveKit on the caller's thread (TRF-5). LiveKit buffers the message in the data
-    // channel and refuses it when it cannot take it, and that refusal is the backpressure the
-    // caller sees at once (DroppedBackpressure, counted here). WP-A1 PR 4f keeps this rather than
-    // putting an FO3DSendQueue and worker in front: see the ADR 0007 addendum "implementation
-    // notes (WP-A1 PR 4f)". livekit_ffi.h does not say whether lk_send_data_ex can block
-    // (needs-FFI-verification).
+    // Handed to LiveKit on the caller's thread (TRF-5), and its refusal is the backpressure the
+    // caller sees (DroppedBackpressure, counted here). WP-A1 PR 4f keeps this rather than putting
+    // an FO3DSendQueue and worker in front: see the ADR 0007 addendum "implementation notes
+    // (WP-A1 PR 4f)". Since livekit_ffi 0.4, lk_send_data_ex blocks until the data is handed to
+    // the transport, for at most its send timeout (1000 ms by default), and returns 204 at once
+    // while reconnecting (livekit_ffi.h). Moving the send off the caller's thread is WR-2.
     const EO3DSendResult Result = SendBytes(Payload.Bytes.GetData(), Len, Payload.Subject);
     if (Result != EO3DSendResult::Queued)
     {
@@ -541,7 +590,7 @@ EO3DSendResult FO3DWebRTCSender::SendBytes(const uint8* Data, int32 Len, const F
         Data,
         static_cast<size_t>(Len),
         Reliability,
-        1, // ordered = true (preserve frame order)
+        1, // ignored since livekit_ffi 0.4: reliable data is ordered, unreliable data is not
         LabelUtf8.Get()
     );
 
@@ -549,12 +598,13 @@ EO3DSendResult FO3DWebRTCSender::SendBytes(const uint8* Data, int32 Len, const F
     {
         O3D_LOG(LogO3DWebRTCSender, Verbose, "Failed to send subject '%ls' (code=%d): %ls",
             *SubjectLabel, Result.code, *Ffi.TakeMessage(Result));
+        const EO3DSendResult Failure = MapSendFailure(Result.code);
+        if (Failure != EO3DSendResult::NotConnected)
         {
             FScopeLock Lock(&StatsMutex);
             Stats.SendErrors++;
         }
-        // LiveKit refused the message (its data channel buffer is full, or the room is closing).
-        return EO3DSendResult::DroppedBackpressure;
+        return Failure;
     }
 
     SenderMetrics->RecordBytesSent(Len);
@@ -605,7 +655,7 @@ EO3DSendResult FO3DWebRTCSender::SendControl(const uint8* Envelope, int32 Len)
         Envelope,
         static_cast<size_t>(Len),
         LkReliable,
-        1, // ordered
+        1, // ignored since livekit_ffi 0.4: reliable data is ordered
         WebRTCUtils::ControlDataLabelUtf8);
 
     if (Result.code != 0)
@@ -617,9 +667,35 @@ EO3DSendResult FO3DWebRTCSender::SendControl(const uint8* Envelope, int32 Len)
         {
             O3D_LOG(LogO3DWebRTCSender, Warning, "Failed to send a control envelope (code=%d): %ls", Result.code, *Message);
         }
-        return EO3DSendResult::DroppedBackpressure;
+        return MapSendFailure(Result.code);
     }
     return EO3DSendResult::Queued;
+}
+
+EO3DSendResult FO3DWebRTCSender::MapSendFailure(int32 Code)
+{
+    // livekit_ffi.h, lk_send_data_ex. 204: not sent, the connection is reconnecting. 203 and 205:
+    // the outcome is unknown, so the caller must not resend the same data; DroppedBackpressure
+    // makes the pipeline send a full sync next (FO3DSenderPipeline::RequestFullSyncAfterUndelivered).
+    switch (Code)
+    {
+    case 204:
+        return EO3DSendResult::NotConnected;
+    case 206:
+        if (!bLoggedSendFromCallback.exchange(true))
+        {
+            O3D_LOG(LogO3DWebRTCSender, Error, "lk_send_data_ex was called from a LiveKit callback thread and refused (code 206). This is a bug in the WebRTC transport; please report it.");
+        }
+        return EO3DSendResult::DroppedBackpressure;
+    default:
+        return EO3DSendResult::DroppedBackpressure;
+    }
+}
+
+void FO3DWebRTCSender::SetPeerJoinedCallback(FO3DPeerJoinedCallback Callback)
+{
+    FScopeLock Guard(&Link->PeerJoinedLock);
+    Link->PeerJoined = MoveTemp(Callback);
 }
 
 void FO3DWebRTCSender::Tick(float DeltaSeconds)
@@ -727,7 +803,7 @@ bool FO3DWebRTCSender::TryConnect(const FString& InToken, uint64 TokenGeneration
 
     bConnectIssued = true;
     AppliedTokenGeneration = TokenGeneration;
-    // livekit_ffi reports Connecting from inside the connect call (backend_livekit.rs:786-794); the
+    // livekit_ffi reports Connecting from inside the connect call (backend_livekit.rs v0.4.0 :1021-1024); the
     // sender records it too, so a later Disconnected or Failed is seen as a change even when the
     // previous attempt ended in the same state.
     int32 Previous = Link->LkState.load();
