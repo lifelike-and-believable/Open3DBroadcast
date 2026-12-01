@@ -11,7 +11,7 @@
  * Where a transport's FFI shared library lives (ADR 0007 item 7, TRF-28).
  *
  * The path is relative to the base directory of the plugin that owns the transport module, so
- * a transport in an add-on plugin (WP-F11) names its own plugin rather than Open3DBroadcast.
+ * a transport in another plugin names that plugin rather than Open3DBroadcast.
  */
 struct FO3DFfiLibraryDesc
 {

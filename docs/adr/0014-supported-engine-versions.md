@@ -1,6 +1,7 @@
 # 0014: Supported engine versions (UE 5.7 and 5.8)
 
 - **Status:** Accepted (maintainer sign-off 2026-10-07)
+- **Note (2026-12-01):** since WP-F12 (ADR 0018) WebRTC is part of the main plugin, not an add-on. Read "the WebRTC add-on" below as the `Open3DTransportWebRTC` module of Open3DBroadcast, and `Open3DBroadcastWebRTC/` paths as `Open3DBroadcast/`.
 - **Date:** 2026-10-07
 - **Plan:** [`docs/roadmap/engine-version-5.8-plan.md`](../roadmap/engine-version-5.8-plan.md); spike: [`engine-version-5.8-spike.md`](../roadmap/engine-version-5.8-spike.md)
 - **Amends:** [ADR 0001](0001-platform-scope-first-fab-release.md)'s engine scope (UE 5.7 only). Its platform decision, Win64 only, stays.

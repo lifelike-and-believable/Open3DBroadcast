@@ -19,8 +19,6 @@ Open3DBroadcast streams skeletal animation and animation curves (morph targets) 
 | Transports | Loopback, Sockets (TCP/UDP), NNG, MoQ (draft-ietf-moq-transport-18), WebRTC through LiveKit |
 | Docs | [README](ProjectSandbox/Plugins/Open3DBroadcast/README.md), [User Guide](ProjectSandbox/Plugins/Open3DBroadcast/USER_GUIDE.md), [Transport comparison](ProjectSandbox/Plugins/Open3DBroadcast/Transport_Module_Comparison.md) |
 
-WebRTC was a separate add-on plugin, Open3DBroadcastWebRTC, until WP-F12 moved it back into Open3DBroadcast (ADR 0018).
-
 What the plugin provides:
 
 - **Sender:** `UO3DSenderComponent` captures a skeletal mesh's pose and animation curves and streams them under a subject name. `UO3DSenderAudioCaptureComponent` sends audio with it.

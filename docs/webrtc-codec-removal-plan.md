@@ -3,7 +3,7 @@
 **Goal:** eliminate the copyleft/patent blocker without losing the WebRTC
 transport.
 
-**Status:** carried out in the `livekit-ffi` fork in July 2026; this add-on ships the result
+**Status:** carried out in the `livekit-ffi` fork in July 2026; the plugin's WebRTC transport ships the result
 since livekit_ffi v0.4.0 (WR-0). The plan below is kept as written; §7 records what was done
 and where it differed. The end-to-end check in Step 4 (mocap and Opus audio through a real
 LiveKit room) has not been done yet.
