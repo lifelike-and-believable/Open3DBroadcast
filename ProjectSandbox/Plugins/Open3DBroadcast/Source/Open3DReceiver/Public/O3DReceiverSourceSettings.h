@@ -49,6 +49,15 @@ public:
     UPROPERTY(EditAnywhere, Category = "Open3DBroadcast|Audio", meta = (EditCondition = "bEnableAudio", EditConditionHides))
     FName AudioCodec = NAME_None;
 
+    /**
+     * Experimental. Receive video from transports that carry it (MoQ), for the Remote Video
+     * components of this source's runtime context (Open3DVideo). Off by default: on MoQ it
+     * subscribes to the sender's video track, which costs the bandwidth of the stream. Applies
+     * when the transport starts.
+     */
+    UPROPERTY(EditAnywhere, Category = "Open3DBroadcast|Video", meta = (DisplayName = "Enable Video (Experimental)"))
+    bool bEnableVideo = false;
+
     /** Transport-specific key/value overrides populated by modular transport UIs. Hidden from the generic details panel. */
     UPROPERTY(VisibleAnywhere, Category = "Open3DBroadcast", meta = (HideInDetailPanel))
     TMap<FString, FString> TransportOptions;
