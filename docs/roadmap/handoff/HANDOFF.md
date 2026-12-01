@@ -17,12 +17,13 @@ This section supersedes the "Start here" line in §0 where they disagree.
   - #478: `Status:` markers for 21 findings (8 closed, 13 partly fixed), and the MoQ draft-07 leftovers (`.gitmodules` branch line, dev plan notes, the moq-ffi README pointer).
   - #479, WP-F5: `Open3DShared` links the engine's `libOpus` (Opus 1.3.1, the call form of the engine's `Voice.Build.cs`) and the vendored `Source/ThirdParty/opus/` is removed (FAB-10, SHR-23). #477 and #479 both edit the section 3 table of `THIRD_PARTY_LICENSES.md`; the second to merge reconciles it.
   - #480, WP-F4: `LICENSE` in the repository and both plugins names Lifelike & Believable as rights holder, Athomas Goldberg as author, the Fab EULA for the Fab package, and reproduces Open3DStream's MIT licence in full; Alastair Macleod's licence moved unchanged to `LICENSE-Open3DStream.txt`, which `sync_o3ds_core.py` mirrors.
+  - #481, WP-F9: `CreatedByURL` and versioned `DocsURL` on `www.lifelikeandbelievable.com`, the WebRTC add-on download page in place of the placeholder; `SupportURL` stays on GitHub Issues. Waits for the site pages.
 - **Maintainer decisions (2026-12-01):** the first Fab release is **1.0.0**; the URLs (`CreatedByURL`, `DocsURL`, `SupportURL`, the add-on download link) will be pages on the Lifelike & Believable site, which links to the repository; a **sample map ships** (WP-U5); Fab's AI field: AI code assistance only, no generative-AI content; Lifelike & Believable holds the copyright and Athomas Goldberg is credited as author; Opus comes from the engine; mlkem-native under MIT.
 - **Next:**
   1. Check the **S** rows of `docs/fab/requirements.md` against the live TR page; ask Fab support about the prebuilt binaries (row 5) and hyphenated folder names (row 6) if the page is silent.
   2. Counsel L2–L4 (ADR 0002): OpenSSL/SSLeay acknowledgement placement (recommended: shipped notices plus the listing's technical details), ICU/`ring` notices, the export question.
   3. Sample map in the plugin's `Content/` (engine content and plugin assets only), then `"CanContainContent": true`.
-  4. The site URLs into both descriptors and the docs once the pages exist.
+  4. #481 puts the planned site URLs into both descriptors and the user guides (draft); merge it once the pages are live.
   5. WP-F10 dry run at the desk on 5.7 and 5.8, the MoQ live test against Cloudflare's draft-18 relay, a release dry run, then the `## [1.0.0]` CHANGELOG section and the tag.
 
 **2026-11-30: NNG library provenance and CI housekeeping**
