@@ -6,10 +6,14 @@ nothing that is gitignored or generated (Binaries/, Intermediate/) can reach
 it. The o3ds core is part of that tree: the Open3DStreamCore module compiles
 the mirror in Source/ThirdParty/Open3DStreamCore (WP-F1, ADR 0003). Then:
 
-WebRTC is not in this plugin at all: it is the separate Open3DBroadcastWebRTC
-add-on plugin (ADR 0002, WP-F11). The tracked tree, its .uplugin and the
-package are checked for a WebRTC module or livekit file, and any hit fails the
-job, so no exclusion rule is needed or accepted for it.
+WebRTC (Open3DTransportWebRTC) ships in the package (ADR 0018, WP-F12). When the
+staged .uplugin lists it, two of ADR 0018's Fab gates are checked here: G-W1,
+check-no-video-codecs.sh passes on the staged livekit_ffi.dll; and G-W2, the
+licence index lists livekit_ffi.dll and its .lib (as it must every shipped
+binary) and livekit_ffi's licence and generated notices (LIVEKIT_NOTICES) are in
+the package. Its gates G-W3 (counsel) and G-W4 (Fab rules) are answers from
+people, recorded in docs/fab/requirements.md and checked at the WP-F10 dry run,
+not here.
 
 1. Modules listed in Build/Fab/exclude-modules.txt are removed: their
    Source/<Module>/ folder is dropped and their entry is removed from the
@@ -105,13 +109,14 @@ STANDARD_TOP_DIRS = {"Binaries", "Config", "Content", "Resources", "Shaders", "S
 FILTER_PLUGIN_INI = "Config/FilterPlugin.ini"
 # Prebuilt core libraries that WP-F1 replaced with the Open3DStreamCore module.
 FORBIDDEN_NAME_SUBSTRINGS = ["open3dstreamstatic", "flatbuffers.lib"]
-# WebRTC ships only in the Open3DBroadcastWebRTC add-on plugin (ADR 0002, WP-F11). None of these
-# may appear in the main plugin's tracked tree, its .uplugin or the package; an exclusion rule
-# does not make them acceptable.
-ADDON_ONLY_MODULES = {"Open3DTransportWebRTC"}
-ADDON_ONLY_NAME_SUBSTRINGS = ["livekit"]
-ADDON_HINT = ("WebRTC ships only in the Open3DBroadcastWebRTC add-on "
-              "(ProjectSandbox/Plugins/Open3DBroadcastWebRTC; ADR 0002, WP-F11)")
+# WebRTC in the package (ADR 0018 gates G-W1 and G-W2). Paths are relative to the plugin root.
+WEBRTC_MODULE = "Open3DTransportWebRTC"
+LIVEKIT_DIR = f"Source/{WEBRTC_MODULE}/ThirdParty/livekit_ffi/"
+LIVEKIT_BINARIES = [LIVEKIT_DIR + "bin/Win64/livekit_ffi.dll", LIVEKIT_DIR + "lib/Win64/livekit_ffi.dll.lib"]
+# The wrapper's MIT licence, the hand-made inventory, libwebrtc's LICENSE.md and PATENTS (from the
+# pinned libwebrtc build) and the Rust crates' licences (cargo about).
+LIVEKIT_NOTICES = ["LICENSE", "THIRD_PARTY_NOTICES.md", "LICENSE-libwebrtc.md", "THIRD_PARTY_LICENSES_RUST.md"]
+CODEC_SCAN = os.path.join(REPO_ROOT, "Build", "Scripts", "check-no-video-codecs.sh")
 BINARY_SUFFIXES = (".dll", ".so", ".dylib")
 # Prebuilt binaries THIRD_PARTY_LICENSES.md must list: import and static libraries too.
 LICENCE_BINARY_SUFFIXES = (".dll", ".lib", ".so", ".dylib", ".a")
@@ -349,7 +354,6 @@ def stage(plugin_dir, stage_root, excluded_modules, exclude_globs, engine_versio
     with open(os.path.join(plugin_dir, uplugin_rel), encoding="utf-8-sig", newline="") as f:
         text = f.read()
     try:
-        report["tree_errors"].extend(check_addon_modules(json.loads(text), f"{uplugin_rel} (source tree)"))
         edited = stamp_engine_version(remove_modules_from_uplugin(text, set(excluded_modules)), engine_version)
     except json.JSONDecodeError as e:
         raise InputError(f"{uplugin_rel} is not valid JSON: {e}")
@@ -378,7 +382,6 @@ def check_tree(files):
     - FORBIDDEN_TREE_SCRIPT_GLOBS: Python scripts (HYG-1).
     - Markdown under Source/, outside a ThirdParty/ folder, whose name is not
       in ALLOWED_SOURCE_MARKDOWN: developer notes (HYG-1).
-    - Anything of the WebRTC add-on (ADDON_ONLY_MODULES, ADDON_ONLY_NAME_SUBSTRINGS).
     """
     errors = []
     forbidden = [glob_to_regex(g) for g in FORBIDDEN_TREE_GLOBS]
@@ -402,30 +405,19 @@ def check_tree(files):
                       f"(only {', '.join(sorted(ALLOWED_SOURCE_MARKDOWN))} may live there, "
                       f"plus anything under ThirdParty/; HYG-1): {bad}")
 
-    errors.extend(check_addon_files(files, "tracked in the plugin tree"))
     return errors
 
 
-def check_addon_files(rels, where):
-    """Problems for WebRTC add-on files (module folders or livekit files) among rels."""
-    errors = []
-    for m in sorted(ADDON_ONLY_MODULES):
-        hits = [r for r in rels if r.startswith(f"Source/{m}/")]
-        if hits:
-            errors.append(f"module {m} is {where}; {ADDON_HINT}: {hits[:5]}")
-    for sub in ADDON_ONLY_NAME_SUBSTRINGS:
-        hits = [r for r in rels if sub in r.lower()]
-        if hits:
-            errors.append(f"'{sub}' files are {where}; {ADDON_HINT}: {hits[:5]}")
-    return errors
-
-
-def check_addon_modules(desc, where):
-    """Problems for WebRTC add-on modules listed in a plugin descriptor."""
-    listed = sorted(m.get("Name") for m in desc.get("Modules", []) if m.get("Name") in ADDON_ONLY_MODULES)
-    if listed:
-        return [f"{where} lists {', '.join(listed)}; {ADDON_HINT}"]
-    return []
+def codec_scan(binary):
+    """ADR 0018 gate G-W1: check-no-video-codecs.sh on one binary. Returns a problem, or None."""
+    try:
+        result = subprocess.run(["bash", CODEC_SCAN, binary], capture_output=True, text=True)
+    except OSError as e:
+        return f"cannot run {CODEC_SCAN} (bash and binutils' strings are required): {e}"
+    if result.returncode != 0:
+        return (f"the codec scan found ffmpeg/OpenH264 in {os.path.basename(binary)}, or could not run "
+                f"(ADR 0018 G-W1; docs/webrtc-codec-removal-plan.md):\n{result.stdout}{result.stderr}")
+    return None
 
 
 def filter_plugin_rules(text):
@@ -501,7 +493,7 @@ def check_platforms(desc, uplugin_rel):
 def licence_index_binaries(text):
     """Binary paths THIRD_PARTY_LICENSES.md lists: backticked tokens ending in a binary suffix, in table rows.
 
-    Only table rows count, so prose may mention a binary (a removed one, or one in the WebRTC add-on)
+    Only table rows count, so prose may mention a binary (for example a removed one)
     without claiming that it ships. Paths are relative to the plugin root.
     """
     listed = set()
@@ -550,7 +542,6 @@ def check_package(zip_path, plugin_name, excluded_modules, engine_version):
                 desc = json.loads(z.read(root + uplugin_rel).decode("utf-8-sig"))
                 modules = [m.get("Name") for m in desc.get("Modules", [])]
                 errors.extend(check_platforms(desc, uplugin_rel))
-                errors.extend(check_addon_modules(desc, f"{uplugin_rel} (package)"))
                 if desc.get("EngineVersion") != engine_version:
                     errors.append(f"{uplugin_rel} has EngineVersion {desc.get('EngineVersion')!r}, not {engine_version!r} (ADR 0014)")
             except (ValueError, UnicodeDecodeError) as e:
@@ -574,7 +565,6 @@ def check_package(zip_path, plugin_name, excluded_modules, engine_version):
         leaked = [r for r in rels if r.startswith(f"Source/{m}/")]
         if leaked:
             errors.append(f"excluded module {m} has files in the package: {leaked[:5]}")
-    errors.extend(check_addon_files(rels, "in the package"))
 
     top_dirs = {r.split("/")[0] for r in rels if "/" in r}
     for d in FORBIDDEN_TOP_DIRS:
@@ -598,7 +588,11 @@ def check_package(zip_path, plugin_name, excluded_modules, engine_version):
         errors.append("prebuilt o3ds core or FlatBuffers libraries in the package; the core is compiled "
                       f"from source by Open3DStreamCore (WP-F1): {prebuilt}")
 
-    for req in REQUIRED_FILES:
+    required = list(REQUIRED_FILES)
+    if WEBRTC_MODULE in modules:
+        # ADR 0018 G-W2. The licence index check above makes THIRD_PARTY_LICENSES.md list them.
+        required += LIVEKIT_BINARIES + [LIVEKIT_DIR + n for n in LIVEKIT_NOTICES]
+    for req in required:
         if req not in relset:
             errors.append(f"required file missing: {req}")
     return errors
@@ -648,6 +642,36 @@ def self_test():
         run("unshipped-entry", "names binaries that are not in the package",
             drop=("Source/M/ThirdParty/foo/foo.lib",))
         run("no-index", "required file missing: THIRD_PARTY_LICENSES.md", drop=("THIRD_PARTY_LICENSES.md",))
+
+        # ADR 0018 gate G-W2: with WebRTC in the package, livekit_ffi's binaries and notices ship.
+        lk = "Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/"
+        webrtc = {
+            "Open3DBroadcast.uplugin": json.dumps({
+                "FileVersion": 3, "EngineVersion": "5.7.0", "SupportedTargetPlatforms": ["Win64"],
+                "Modules": [{"Name": "M", "PlatformAllowList": ["Win64"]},
+                            {"Name": "Open3DTransportWebRTC", "PlatformAllowList": ["Win64"]}]}),
+            "Source/Open3DTransportWebRTC/Open3DTransportWebRTC.Build.cs": "// build",
+            lk + "bin/Win64/livekit_ffi.dll": "dll",
+            lk + "lib/Win64/livekit_ffi.dll.lib": "lib",
+            "THIRD_PARTY_LICENSES.md": "| Component | Files |\n| --- | --- |\n| Foo | `Source/M/ThirdParty/foo/foo.lib` |\n"
+                                       f"| livekit_ffi | `{lk}bin/Win64/livekit_ffi.dll`, `{lk}lib/Win64/livekit_ffi.dll.lib` |\n",
+        }
+        webrtc.update({lk + n: "text" for n in LIVEKIT_NOTICES})
+        run("webrtc-complete", None, add=webrtc)
+        for n in LIVEKIT_NOTICES:
+            run(f"webrtc-no-{n}", f"required file missing: {lk}{n}", add={k: v for k, v in webrtc.items() if k != lk + n})
+        run("webrtc-no-dll", f"required file missing: {lk}bin/Win64/livekit_ffi.dll",
+            add={k: v for k, v in webrtc.items() if not k.endswith("livekit_ffi.dll")})
+
+        # ADR 0018 gate G-W1: the codec scan on livekit_ffi.dll decides, and a hit fails.
+        for name, data, expect_ok in (("clean", b"lk_client_create\0webrtc", True),
+                                      ("ffmpeg", b"lk_client_create\0avcodec_open2\0", False)):
+            path = os.path.join(root, f"livekit_ffi-{name}.dll")
+            with open(path, "wb") as f:
+                f.write(data)
+            scan = codec_scan(path)
+            if (not scan) != expect_ok:
+                failures.append(f"codec_scan {name}: expected {'no problem' if expect_ok else 'a problem'}, got {scan!r}")
 
         text = "| A | `x/a.dll` `x/b.so` |\n| `c.pdb` | `README.md` |\n- list `x/d.lib`\n"
         if licence_index_binaries(text) != {"x/a.dll", "x/b.so"}:
@@ -718,6 +742,13 @@ def main(argv=None):
     print(f"Zip:              {zip_path} ({os.path.getsize(zip_path)} bytes)")
 
     errors = report["tree_errors"] + check_package(zip_path, plugin_name, excluded_modules, engine_version)
+    staged_livekit = os.path.join(stage_dir, LIVEKIT_BINARIES[0])
+    if os.path.isfile(staged_livekit):
+        problem = codec_scan(staged_livekit)
+        if problem:
+            errors.append(problem)
+        else:
+            print(f"Codec scan:       {LIVEKIT_BINARIES[0]} has no ffmpeg/OpenH264 (ADR 0018 G-W1)")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as s:

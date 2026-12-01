@@ -1,29 +1,24 @@
 #!/usr/bin/env bash
 # Fails if a vendored FFI binary contains ffmpeg or OpenH264.
 #
-# Neither is reachable from this plugin - the livekit_ffi C ABI has no video
-# path at all - but both are copyleft/patent-encumbered and we ship the bytes,
-# which is what creates the obligation. See docs/webrtc-codec-removal-plan.md.
+# Both are copyleft/patent-encumbered, and shipping the bytes is what creates
+# the obligation, whether or not the plugin calls them. livekit_ffi.dll had both
+# up to v0.2.7; v0.4.0 is built against an H.264-free libwebrtc (WR-0). See
+# docs/webrtc-codec-removal-plan.md.
 #
 # CI: .github/workflows/open3dbroadcast-fab-package.yml runs this on every
-# binary in the Fab source package, and again with no arguments on the main
-# plugin tree; .github/workflows/open3dbroadcast-plugin-ci.yml runs it with
-# --addon on the Open3DBroadcastWebRTC add-on. All three are required gates
-# (CI-8, ADR 0002). The add-on passes since livekit_ffi v0.4.0, which is built
-# against an H.264-free libwebrtc (WR-0).
+# binary in the Fab source package, and again with no arguments on the plugin
+# tree; Build/Scripts/fab-package.py runs it on the staged livekit_ffi.dll. All
+# are required gates (CI-8, ADR 0018 G-W1).
 #
-# Usage: Build/Scripts/check-no-video-codecs.sh [--addon | binary ...]
-#        (no arguments: every vendored FFI binary in the Open3DBroadcast
-#        plugin; --addon: every one in the Open3DBroadcastWebRTC add-on)
+# Usage: Build/Scripts/check-no-video-codecs.sh [binary ...]
+#        (no arguments: every vendored FFI binary in the Open3DBroadcast plugin,
+#        livekit_ffi.dll and moq_ffi.dll included)
 
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PLUGIN="$REPO_ROOT/ProjectSandbox/Plugins/Open3DBroadcast"
-if [ "${1:-}" = "--addon" ]; then
-	PLUGIN="$REPO_ROOT/ProjectSandbox/Plugins/Open3DBroadcastWebRTC"
-	shift
-fi
 
 # Substrings that indicate ffmpeg or OpenH264 code is linked in. Deliberately
 # not VP8/VP9/AV1: libvpx, dav1d and libaom are permissively licensed and are

@@ -1053,7 +1053,7 @@ bool FWebRTCS7LateCallbackAfterDestroyTest::RunTest(const FString& Parameters)
 
 // ---------------------------------------------------------------------------------------------
 // WP-A1 PR 3 (ADR 0007 items 3 and 4): result codes, connection state and capabilities. The
-// WebRTC conformance profile waits for an add-on test module (WP-T2e), so these mirror the
+// WebRTC conformance profile waits for WP-T2e, so these mirror the
 // conformance cases on the fake LiveKit table.
 // ---------------------------------------------------------------------------------------------
 

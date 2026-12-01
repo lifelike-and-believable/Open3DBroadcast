@@ -8,11 +8,10 @@
 #include "O3DFfiLibrary.h"
 #include "Sender/WebRTCSender.h"
 #include "Receiver/WebRTCReceiver.h"
-#include "Shared/WebRTCAddOn.h"
+#include "Shared/WebRTCFfiLibrary.h"
 #include "Shared/WebRTCUtils.h"
 #include "O3DSecretStore.h"
 #include "O3DTransportOptionSchema.h"
-#include "Transport/O3DTransportApiVersion.h"
 #include "Transport/O3DTransportOptions.h"
 #include "Transport/O3DTransportRegistry.h"
 
@@ -48,7 +47,7 @@ namespace WebRTCConfig
 
 	/**
 	 * Fills the fields both roles share from the role's options (WP-A1 PR 5a: the configure
-	 * functions take an FO3DTransportOptionsView, so the add-on reads neither the sender component
+	 * functions take an FO3DTransportOptionsView, so the transport reads neither the sender component
 	 * nor the source settings). The token, auto-fetch, endpoint and refresh settings are no longer
 	 * config fields: the sender and receiver read them from the options and Config.Secrets
 	 * (WebRTCUtils::ReadTokenSettings), so nothing is copied here. The token stays in
@@ -165,22 +164,11 @@ class FOpen3DTransportWebRTCModule : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
-		// This module ships in the Open3DBroadcastWebRTC add-on and links against Open3DBroadcast's
-		// exported transport interface. Check the interface version before anything else, so an
-		// add-on built for another Open3DBroadcast release registers nothing instead of crashing
-		// (ADR 0002, ADR 0007 item 2, WP-F11).
-		FString VersionError;
-		if (!O3DWebRTCAddOn::CheckHostApiVersion(O3DTransport::GetHostApiVersion(), VersionError))
-		{
-			O3D_LOG(LogO3DWebRTCSender, Error, "WebRTC transport not registered: %ls", *VersionError);
-			return;
-		}
-
-		// livekit_ffi.dll is delay-loaded, so it must be loaded from this add-on's own plugin
-		// folder before the first call (ADR 0002 blocker 1, TRF-28). Without it the transport is
-		// not registered at all: a factory would otherwise hand out instances whose first FFI
-		// call fails on delay-load (TRF-14).
-		TSharedRef<FO3DFfiLibrary, ESPMode::ThreadSafe> NewLibrary = MakeShared<FO3DFfiLibrary, ESPMode::ThreadSafe>(O3DWebRTCAddOn::MakeLiveKitLibraryDesc());
+		// livekit_ffi.dll is delay-loaded, so it must be loaded from the plugin folder before the
+		// first call (TRF-28). Without it the transport is not registered at all: a factory would
+		// otherwise hand out instances whose first FFI call fails on delay-load (TRF-14). The
+		// other transports are not affected.
+		TSharedRef<FO3DFfiLibrary, ESPMode::ThreadSafe> NewLibrary = MakeShared<FO3DFfiLibrary, ESPMode::ThreadSafe>(O3DWebRTCFfi::MakeLiveKitLibraryDesc());
 		if (!NewLibrary->Load())
 		{
 			O3D_LOG(LogO3DWebRTCSender, Error, "WebRTC transport not registered: %ls", *NewLibrary->GetStatusMessage());
@@ -244,7 +232,7 @@ public:
 	{
 		if (!Library.IsValid())
 		{
-			// StartupModule registered nothing (version mismatch or livekit_ffi missing), so there
+			// StartupModule registered nothing (livekit_ffi missing), so there
 			// is nothing to unregister, and a registration under this name belongs to someone else.
 			return;
 		}
@@ -281,7 +269,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogOpen3DTransportWebRTCModule, Log, All);
 /**
  * Stub module, compiled when O3D_WITH_TRANSPORT_WEBRTC is 0: the transport was switched off with that
  * environment variable, or the target platform has no prebuilt livekit_ffi
- * (O3DWebRtcBuildFlags in Open3DTransportWebRTC.Build.cs). It registers nothing.
+ * (O3DBuildFlags in Open3DBroadcastBuildFlags.Build.cs). It registers nothing.
  */
 class FOpen3DTransportWebRTCModule : public IModuleInterface
 {

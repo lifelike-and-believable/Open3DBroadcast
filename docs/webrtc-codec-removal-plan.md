@@ -243,8 +243,9 @@ detailed record.
 - **Step 3.** `libwebrtc.lock.json` pins the artifact's URL and SHA256; `build-ffi.yml`
   downloads it, checks the digest and sets `LK_CUSTOM_WEBRTC`.
 - **Regression gate.** `build-ffi.yml` runs `tools/check-no-video-codecs.ps1` on the release
-  DLL as a hard failure. Here, `Build/Scripts/check-no-video-codecs.sh --addon` runs in the
-  plugin CI (`open3dbroadcast-plugin-ci.yml`) as a required step.
+  DLL as a hard failure. Here, `Build/Scripts/check-no-video-codecs.sh` runs on the plugin
+  tree and the Fab package (`open3dbroadcast-fab-package.yml`) as a required step (the `--addon`
+  mode it had while WebRTC was an add-on is gone, WP-F12).
 - **Step 4.** The symbol scan passes on livekit_ffi v0.4.0's DLL (20,588,544 bytes, down from
   23,449,088). `check-no-video-codecs.sh` had to learn to skip MSVC's mangled
   `PEAVCodecLookupHelper` (a WebRTC class), which matched `avcodec`. The end-to-end check is

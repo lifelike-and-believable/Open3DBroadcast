@@ -3,8 +3,8 @@
 
 #pragma once
 
-// Shared fixtures for Open3DBroadcast automation tests (ADR 0006, WP-T2). Exported so an add-on
-// plugin's test module (for example Open3DBroadcastWebRTC's) can reuse them.
+// Shared fixtures for Open3DBroadcast automation tests (ADR 0006, WP-T2). Exported so another
+// plugin's test module can reuse them.
 
 #include "CoreMinimal.h"
 

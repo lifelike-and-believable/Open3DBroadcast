@@ -34,7 +34,7 @@ asset, and `include/livekit_ffi.h` is identical apart from line endings (the ass
 not recorded.
 
 `build-ffi.yml` runs `tools/check-no-video-codecs.ps1` on the release DLL as a hard gate, and
-`Build/Scripts/check-no-video-codecs.sh --addon` passes on this DLL (no ffmpeg or OpenH264; see
+`Build/Scripts/check-no-video-codecs.sh` passes on this DLL (no ffmpeg or OpenH264; see
 `docs/webrtc-codec-removal-plan.md`).
 
 ### What changed from v0.2.7
@@ -113,7 +113,7 @@ drift silently when the crate graph changes.
 4. Update the provenance table (commit, toolchain, SDK versions) **and** the
    SHA256 column above.
 5. Regenerate `THIRD_PARTY_NOTICES.md` from the new build's crate graph.
-6. Run `Build/Scripts/check-no-video-codecs.sh --addon` (CI gates it) and an Unreal
+6. Run `Build/Scripts/check-no-video-codecs.sh` (CI gates it) and an Unreal
    build to confirm `Open3DTransportWebRTC.Build.cs` resolves the new files and that
    the DLL loads at runtime.
 7. Commit the DLL and import library, this README, and the notices file together.

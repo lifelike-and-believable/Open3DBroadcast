@@ -117,7 +117,7 @@ libjpeg_turbo, libsrtp, libvpx, libyuv, nasm, ooura, opus, perfetto, pffft, prot
 protobuf-javascript, rnnoise, sigslot, spl_sqrt_floor, zlib. The mix is predominantly
 BSD-2-Clause, BSD-3-Clause, Apache-2.0, Apache-2.0-with-LLVM-exception (libc++, compiler-rt)
 and Zlib. **ffmpeg and OpenH264 are not among them**, and neither appears in the DLL
-(`Build/Scripts/check-no-video-codecs.sh --addon`, gated in CI; the fork gates its release DLL
+(`Build/Scripts/check-no-video-codecs.sh`, gated in CI; the fork gates its release DLL
 with `tools/check-no-video-codecs.ps1`).
 
 libwebrtc itself is **BSD-3-Clause** and ships a separate `PATENTS` file — an
