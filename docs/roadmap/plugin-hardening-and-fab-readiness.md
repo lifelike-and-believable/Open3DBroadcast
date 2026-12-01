@@ -603,10 +603,11 @@ Each WP lists: **Priority · Size · Owner**, **Findings**, **Goal**, **Approach
 - **Decision:** [ADR 0018](../adr/0018-webrtc-and-video-in-fab-1-0.md), Decision items 1 and 4.
 - **Goal:** the Fab package contains WebRTC; there is no add-on.
 - **Scope:**
-  - `git mv` `Open3DBroadcastWebRTC/Source/Open3DTransportWebRTC/` into the main plugin, list the module in `Open3DBroadcast.uplugin`, and move its tests, licence files and notices with it.
+  - `git mv` `Open3DBroadcastWebRTC/Source/Open3DTransportWebRTC/` into the main plugin, list the module in `Open3DBroadcast.uplugin`, and move its licence files and notices with it. Its tests stay in the module's `Private/Tests/`, left out of the Fab zip, until WP-T2e adds the `Public/Testing` façade they need (about 5,700 lines use private classes).
   - Remove `ADDON_ONLY_MODULES` from `fab-package.py`; run `check-no-video-codecs.sh` on the Fab zip as a required gate; the licence-index check covers `livekit_ffi`.
   - Retire the add-on plugin, its release asset and its download link; the docs describe WebRTC as part of the plugin.
-- **Acceptance:** the Fab zip builds with BuildPlugin on UE 5.7 and 5.8 with WebRTC in it, passes the codec scan and the licence-index check, and the WebRTC tests run in the main test module.
+- **Acceptance:** the Fab zip builds with BuildPlugin on UE 5.7 and 5.8 with WebRTC in it, passes the codec scan and the licence-index check, and the WebRTC tests still run (from the module's `Private/Tests/` until WP-T2e).
+- **Progress:** draft #488 (stacked on #485 and #484).
 - **Depends on:** WR-0 (#484). Coordinate with the ADR 0017 work packages, which today target the add-on's paths.
 
 #### WP-A1: Transport core consolidation  ·  P2 · L · design (D4) then coding (split into 5+ PRs)

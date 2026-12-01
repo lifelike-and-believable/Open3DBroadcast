@@ -43,7 +43,7 @@ The 2026-12-01 batch is done: #476 (MoQ "Experimental" label and one-time draft-
 **Scope change, 2026-12-01 ([ADR 0018](../adr/0018-webrtc-and-video-in-fab-1-0.md)):** 1.0 ships WebRTC inside the main plugin and video over MoQ and WebRTC. Submission now also waits on:
 
 - **G-W1 codec scan:** `check-no-video-codecs.sh` passes on the Fab zip with `livekit_ffi` v0.4.0 in it (WR-0, #484).
-- **G-W2 notices:** generated notices for everything in `livekit_ffi.dll`, checked by the licence index.
+- **G-W2 notices:** generated notices for everything in `livekit_ffi.dll`, checked by the licence index (#488). The v0.4.0 DLL still contains `webpki-roots` (MPL-2.0); the next DLL uses the OS certificate store instead (livekit-ffi #20), and that DLL is the one to submit.
 - **G-W3 counsel:** L1 reframed for the codec-free DLL in Fab, W2 (patent-pool claims on VP8, VP9 and AV1). W1 is settled: counsel cleared H.264 through the OS's codecs on 2026-12-01, provided no H.264 code ships, which G-W1's codec scan enforces.
 - **G-W4 Fab rules:** the Experimental AVCodecs dependency declared and building on Fab's farm; prebuilt `livekit_ffi.dll` accepted (row 5).
 - **G-W5 the work:** WP-F12 (WebRTC back in the main plugin), ADR 0016 (MoQ video) written and accepted, ADR 0017 (WebRTC media) accepted, their work packages merged with tests, and the desk runs in ADR 0018.
