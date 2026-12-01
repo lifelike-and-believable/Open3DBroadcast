@@ -98,8 +98,6 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 private:
-	friend struct FO3DRemoteVideoComponentTestAccess;
-
 	/** Creates the mailbox and decoding sink and joins ContextName's video bus. */
 	void Bind();
 	void Unbind();
