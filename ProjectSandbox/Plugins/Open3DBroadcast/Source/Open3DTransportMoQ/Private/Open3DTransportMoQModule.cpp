@@ -182,17 +182,22 @@ private:
 		// One descriptor: factories, configure functions and option schemas. The pickers list the
 		// names that have a factory, so "MoQ" appears in both transport dropdowns from this alone.
 		FO3DTransportDescriptor Descriptor;
+		// Only the label changes: assets and presets keep storing "MoQ" (ADR 0002 §4, WP-F9).
 		Descriptor.Name = TEXT("MoQ");
+		Descriptor.DisplayName = LOCTEXT("MoQDisplayName", "MoQ (Experimental)");
 		Descriptor.OwningModule = TEXT("Open3DTransportMoQ");
 
 		// The registry tracks every instance it creates, so unregistering drains them before
-		// ShutdownModule unloads moq_ffi (ADR 0007 item 5).
+		// ShutdownModule unloads moq_ffi (ADR 0007 item 5). The sender component and the LiveLink
+		// source create their instances here, so the factories are where MoQ is first used.
 		Descriptor.CreateSender = []() -> TSharedPtr<IOpen3DSender, ESPMode::ThreadSafe>
 		{
+			FMoQFfiSupport::WarnExperimentalOnce();
 			return MakeShared<FO3DMoQSender, ESPMode::ThreadSafe>();
 		};
 		Descriptor.CreateReceiver = []() -> TSharedPtr<IOpen3DReceiver, ESPMode::ThreadSafe>
 		{
+			FMoQFfiSupport::WarnExperimentalOnce();
 			return MakeShared<FO3DMoQReceiver, ESPMode::ThreadSafe>();
 		};
 		Descriptor.GetCapabilities = [](const FO3DTransportConfig& Config) { return MoQHelpers::GetCapabilities(Config); };

@@ -1,3 +1,7 @@
+NOTE: Historical plan. This summary describes the draft-07 implementation (moq-rs draft-ietf-moq-transport-07 branch).
+MoQ now targets draft-ietf-moq-transport-18 through moq-ffi v0.2.x; see the implementation note of 2026-11-30 in
+docs/adr/0002-webrtc-and-moq-in-first-fab-release.md. It is kept as it was written and is not updated.
+
 # MoQ Transport Implementation Plan - Execution Summary
 
 ## Files Created

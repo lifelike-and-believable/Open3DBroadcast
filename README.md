@@ -159,7 +159,7 @@ Contributions are welcome through pull requests against `develop`. CI runs the c
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Third-party licences for the plugin are in [THIRD_PARTY_LICENSES.md](ProjectSandbox/Plugins/Open3DBroadcast/THIRD_PARTY_LICENSES.md).
+© 2026 Lifelike & Believable, written by Athomas Goldberg; the Fab package is licensed under the Fab End User License Agreement. The Open3DStream code this builds on is MIT, © 2020–2024 Alastair Macleod ([LICENSE-Open3DStream.txt](LICENSE-Open3DStream.txt)). See [LICENSE](LICENSE). Third-party licences for the plugin are in [THIRD_PARTY_LICENSES.md](ProjectSandbox/Plugins/Open3DBroadcast/THIRD_PARTY_LICENSES.md).
 
 ## Credits
 

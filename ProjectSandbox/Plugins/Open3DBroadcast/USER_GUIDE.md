@@ -190,7 +190,7 @@ UO3DSenderComponent* Sender = CreateDefaultSubobject<UO3DSenderComponent>(TEXT("
 #### Required Settings
 
 - **Subject Name**: Unique identifier for this animation stream (e.g., "MainCharacter", "Player1")
-- **Transport Name**: Which transport to use: **Loopback**, **TCP**, **UDP**, **NNG**, **MoQ**, or **WebRTC** with the add-on. It is greyed out until **Auto Create Transport** is ticked (see [Transport Configuration](#transport-configuration))
+- **Transport Name**: Which transport to use: **Loopback**, **TCP**, **UDP**, **NNG**, **MoQ (Experimental)**, or **WebRTC** with the add-on. It is greyed out until **Auto Create Transport** is ticked (see [Transport Configuration](#transport-configuration))
 
 #### Capture Settings
 
@@ -350,7 +350,7 @@ What to set in the source panel for each transport. The sender's side is in [Tra
 | **TCP** | **Remote Host**: the sender's IP address. **Port**: the sender's port if it is not 17700 | **Connection Timeout (seconds)** |
 | **UDP** | **Port**: the port the sender sends to if it is not 17800. **Multicast Group** if the sender sends to one. **Bind Address** `0.0.0.0` when the sender is on another machine | **Bind Address** (`127.0.0.1`, this machine only) |
 | **NNG** | **Mode**: **Subscriber**, **Pair** or **Pull**, matching the sender. **Host**: the sender's IP address when this end dials | **Role**, **Port** |
-| **MoQ** | **Relay URL**, **Track Namespace (optional)** and **Track Name (optional)**, the same as on the sender | |
+| **MoQ (Experimental)** | **Relay URL**, **Track Namespace (optional)** and **Track Name (optional)**, the same as on the sender | |
 | **WebRTC** | See the Open3DBroadcastWebRTC add-on's USER_GUIDE | |
 
 ### Applying Animation to Characters
@@ -489,13 +489,19 @@ Every address defaults to `127.0.0.1`, so a sender and a receiver on one machine
 
 The MoQ transport is Experimental. It implements draft-ietf-moq-transport-18, the relay must speak draft-18, and its options and behaviour can change between releases. A relay for another draft (for example a draft-07 relay used with earlier versions of this plugin) does not work with it.
 
+The transport pickers list it as **MoQ (Experimental)**; levels, Blueprints and presets still store the transport name `MoQ`. The first time a MoQ sender or receiver is created in an editor or game session, the Output Log shows this Warning, once per session:
+
+```text
+MoQ transport is Experimental: draft-ietf-moq-transport-18; relays must speak draft-18
+```
+
 **What you need:** a MoQ relay that speaks draft-18 and that both machines can reach over UDP (QUIC), such as Cloudflare's hosted relay (below) or one you run. The plugin does not include a relay.
 
 **Setup:**
-1. On the sender, select **MoQ** and set **Relay URL**, for example `https://draft-18.cloudflare.mediaoverquic.com`.
+1. On the sender, select **MoQ (Experimental)** and set **Relay URL**, for example `https://draft-18.cloudflare.mediaoverquic.com`.
 2. If the relay needs a relay token (Cloudflare's does), put it in **Relay Token**, not in the URL.
 3. Set **Track Namespace (optional)** and **Track Name (optional)** on the sender, for example `mocap/stage1` and `performer1`.
-4. On the receiver, select **MoQ** and set the same **Relay URL**, a **Relay Token** for the same relay, and the same **Track Namespace (optional)** and **Track Name (optional)**.
+4. On the receiver, select **MoQ (Experimental)** and set the same **Relay URL**, a **Relay Token** for the same relay, and the same **Track Namespace (optional)** and **Track Name (optional)**.
 
 **Cloudflare's hosted relay:**
 

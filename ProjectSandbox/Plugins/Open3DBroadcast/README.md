@@ -200,4 +200,4 @@ The core, FlatBuffers and CRC++ are updated through `src/` and the submodule pin
 
 ## License
 
-The plugin's own licence is in [LICENSE](LICENSE) (MIT). Third-party components and their licences are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+Open3DBroadcast is © 2026 Lifelike & Believable, written by Athomas Goldberg; the Fab package is licensed under the Fab End User License Agreement. It includes code derived from Open3DStream, © 2020–2024 Alastair Macleod, under the MIT licence. Both are set out in [LICENSE](LICENSE). Third-party components and their licences are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

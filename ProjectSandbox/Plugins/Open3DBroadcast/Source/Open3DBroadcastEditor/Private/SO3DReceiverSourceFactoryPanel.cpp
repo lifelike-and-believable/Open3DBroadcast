@@ -31,7 +31,7 @@ namespace
 {
 	FText GetReceiverTransportDisplayName(FName TransportName)
 	{
-		return FText::FromName(TransportName);
+		return FO3DTransportRegistry::Get().GetDisplayName(TransportName);
 	}
 }
 

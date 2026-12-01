@@ -59,7 +59,7 @@ transport. Plan, mechanism, and acceptance criteria:
 
 | Component | License | Text |
 | --- | --- | --- |
-| Open3DBroadcastWebRTC (`Source/Open3DTransportWebRTC`) | MIT | [`LICENSE`](LICENSE) |
+| Open3DBroadcastWebRTC (`Source/Open3DTransportWebRTC`) | © Lifelike & Believable; portions derived from Open3DStream: MIT | [`LICENSE`](LICENSE) |
 
 ---
 

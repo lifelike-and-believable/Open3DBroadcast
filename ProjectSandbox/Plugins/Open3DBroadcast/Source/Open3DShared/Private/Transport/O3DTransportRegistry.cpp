@@ -421,6 +421,12 @@ bool FO3DTransportRegistry::GetOptionSchema(FName Name, EO3DTransportRole Role, 
 	return true;
 }
 
+FText FO3DTransportRegistry::GetDisplayName(FName Name) const
+{
+	const FO3DTransportDescriptorPtr Descriptor = Find(Name);
+	return Descriptor.IsValid() ? Descriptor->GetDisplayName() : FText::FromName(Name);
+}
+
 bool FO3DTransportRegistry::GetCapabilities(FName Name, const FO3DTransportConfig& Config, FO3DTransportCapabilities& OutCapabilities) const
 {
 	OutCapabilities = FO3DTransportCapabilities();

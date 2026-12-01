@@ -64,6 +64,9 @@ jobs:
           name: ${{ inputs.uplugin-artifact }}
           path: ProjectSandbox/Plugins
 
+      - name: Self-test the package checks
+        run: python3 Build/Scripts/fab-package.py --self-test
+
       - name: Build and check the Fab source zip
         env:
           # A manual run has no inputs.

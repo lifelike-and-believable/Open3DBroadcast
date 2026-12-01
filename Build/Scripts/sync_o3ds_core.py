@@ -92,7 +92,7 @@ INCLUDE_ROOTS = [
 # be copied; None means always). Since WP-A2e no core file includes CRC.h
 # (o3ds/crc32.cpp computes the CRC), so the CRCpp licence goes with it.
 LICENSES = [
-    (os.path.join(REPO_ROOT, "LICENSE"), "LICENSES/Open3DStream_LICENSE.txt", None),
+    (os.path.join(REPO_ROOT, "LICENSE-Open3DStream.txt"), "LICENSES/Open3DStream_LICENSE.txt", None),
     (os.path.join(FLATBUFFERS_DIR, "LICENSE"), "LICENSES/FlatBuffers_LICENSE.txt", None),
     (os.path.join(CRCPP_DIR, "LICENSE"), "LICENSES/CRCpp_LICENSE.txt", "crccpp/"),
 ]
