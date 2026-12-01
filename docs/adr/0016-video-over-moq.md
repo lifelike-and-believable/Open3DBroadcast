@@ -226,7 +226,7 @@ later PRs need a fixed wire contract.
 
    | Piece | Name | Notes |
    |---|---|---|
-   | Capture | `UO3DSenderVideoCaptureComponent` | Render-thread copy into a `PF_B8G8R8A8` shared render target, then **either** a GPU texture with a fence **or** a CPU BGRA readback; the fence wait and the readback map run on a worker, never the game thread |
+   | Capture | `UO3DSenderVideoCaptureComponent` | Render-thread copy into a `PF_B8G8R8A8` shared render target, then **either** a GPU texture with a fence **or** a CPU BGRA readback; a worker polls the fence (`FRHIGPUFence::Wait` is render-thread only) and maps the readback, never the game thread |
    | Sender seam | `IO3DSenderVideoSink::SubmitFrame(label, frame, capture time)` | `frame` is the texture and fence, or the CPU BGRA buffer (the readback path, for WebRTC Path A) |
    | Encoder | `FO3DVideoEncoder` | Item 7 |
    | Receiver seam | `IO3DReceiverVideoSink` | Delivers an NV12 GPU texture (Electra) or I420 planes (WebRTC, LibVpx) |
@@ -238,7 +238,7 @@ later PRs need a fixed wire contract.
 
 9. **Sender threading** (ADR 0008).
    - The capture component copies on the render thread after the media texture's BGRA conversion, enqueued from the
-     core ticker; the game thread only enqueues. The fence wait (median 6 to 8 ms) and the encode run on a worker.
+     core ticker; the game thread only enqueues. A worker polls the fence until the copy is done (median 6 to 8 ms; `FRHIGPUFence::Wait` may be called only on the render thread) and then encodes.
    - Video bypasses the pose pipe, as audio does (ADR 0008 item 8). It enters `FO3DSendQueue` as its own item kind
      (`EO3DSendItemKind::Video`) with its own byte budget. On overflow the queue drops video up to the next keyframe
      and asks the encoder for one; video never displaces mocap, audio or control (ADR 0007 item 7).
