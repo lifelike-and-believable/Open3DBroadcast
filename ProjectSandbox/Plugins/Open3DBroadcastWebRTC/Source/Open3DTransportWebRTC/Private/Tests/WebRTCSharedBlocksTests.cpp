@@ -7,8 +7,13 @@
 //
 // The receiver hands data-channel frames and control from LiveKit's threads to Poll through
 // FO3DSendQueue (frames: RefuseNewest, 16 MiB) and delivers them through FO3DUnifiedReceiveDemux;
-// audio goes from LiveKit's audio callback straight to the audio sink. The sender keeps its
-// synchronous lk_send_data_ex path and its gated audio sink.
+// audio goes from LiveKit's audio callback straight to the audio sink. The sender keeps its gated
+// audio sink.
+//
+// WR-2: the sender's frames go through an FO3DSendQueue (DropOldest) to a worker thread that calls
+// lk_send_data_ex. The fake models what livekit_ffi 0.4 does in that call: 204 at once while the
+// room is not connected, otherwise a send that blocks until the data is handed over (a test holds
+// it with bBlockSends).
 //
 // Everything runs against a fake LiveKit function table (FLkFfiApi, ADR 0006 F2); nothing touches
 // the network or livekit_ffi.dll. Like the real library, the fake makes no callback after the
@@ -25,6 +30,7 @@
 
 #include "Async/Async.h"
 #include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTLS.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Base64.h"
@@ -65,9 +71,16 @@ namespace WebRTCSharedBlocksTest
 		LkAudioCallbackEx AudioCallbackEx = nullptr;
 		void* AudioUserEx = nullptr;
 		std::atomic<bool> bDestroyed{ false };
+		/**
+		 * The room's connection state as livekit_ffi sees it (-1 before any). FireConnection sets it
+		 * before the callback runs; a test may set it alone to model the SDK's state changing before
+		 * its event reaches the callback.
+		 */
+		std::atomic<int32> RoomState{ -1 };
 
 		void FireConnection(LkConnectionState State)
 		{
+			RoomState.store(static_cast<int32>(State));
 			FScopeLock Lock(&CallbackMutex);
 			if (ConnectionCallback)
 			{
@@ -98,6 +111,17 @@ namespace WebRTCSharedBlocksTest
 			AudioCallbackEx(AudioUserEx, Pcm, FramesPerChannel, Channels, SampleRate, "sbt-participant", TrackNameUtf8);
 			return true;
 		}
+	};
+
+	/** One lk_send_data_ex call, recorded when it returns. */
+	struct FSbtSend
+	{
+		/** The first four bytes of the payload (SbtMakeFrame's index). */
+		int32 Index = -1;
+		FString Label;
+		LkReliability Reliability = LkReliable;
+		uint32 ThreadId = 0;
+		int32 Code = 0;
 	};
 
 	/**
@@ -132,6 +156,32 @@ namespace WebRTCSharedBlocksTest
 		std::atomic<int32> AudioPublishCalls{ 0 };
 		/** A send on a destroyed client, or a publish on a destroyed track or client (must stay 0). */
 		std::atomic<int32> CallsAfterDestroy{ 0 };
+		/** While true, lk_send_data_ex on a connected room blocks, as a slow real send does. */
+		std::atomic<bool> bBlockSends{ false };
+		/** Sends blocked on bBlockSends right now. */
+		std::atomic<int32> SendsBlocked{ 0 };
+		/** Every lk_send_data_ex call, guarded by Mutex. */
+		TArray<FSbtSend> Sends;
+
+		TArray<FSbtSend> GetSends()
+		{
+			FScopeLock Lock(&Mutex);
+			return Sends;
+		}
+
+		/** The indices of the frames LiveKit took (code 0) for Label, in send order. */
+		TArray<int32> SentIndices(const FString& Label)
+		{
+			TArray<int32> Indices;
+			for (const FSbtSend& Send : GetSends())
+			{
+				if (Send.Code == 0 && Send.Label == Label)
+				{
+					Indices.Add(Send.Index);
+				}
+			}
+			return Indices;
+		}
 
 		FSbtFakeClient* LastClient()
 		{
@@ -289,7 +339,7 @@ namespace WebRTCSharedBlocksTest
 		return SbtMakeResult(0);
 	}
 
-	static LkResult SbtFake_send_data_ex(LkClientHandle* Handle, const uint8_t*, size_t, LkReliability, int32_t, const char*)
+	static LkResult SbtFake_send_data_ex(LkClientHandle* Handle, const uint8_t* Bytes, size_t Len, LkReliability Reliability, int32_t, const char* Label)
 	{
 		FSbtFakeLiveKit* Fake = FSbtFakeLiveKit::Active;
 		FSbtFakeClient* Client = SbtAsClient(Handle);
@@ -302,7 +352,39 @@ namespace WebRTCSharedBlocksTest
 		{
 			Fake->CallsAfterDestroy.fetch_add(1);
 		}
-		return SbtMakeResult(Fake->SendDataResult.load());
+
+		int32 Code = 0;
+		if (Client->RoomState.load() != static_cast<int32>(LkConnConnected))
+		{
+			// livekit_ffi v0.4.0 (backend_livekit.rs:1483-1493): refused at once, before anything
+			// can block, while the room is not connected.
+			Code = 204;
+		}
+		else
+		{
+			// :1568-1576: otherwise the call blocks until the data is handed to the transport, for
+			// at most the send timeout. The bound here only keeps a failing test from hanging.
+			Fake->SendsBlocked.fetch_add(1);
+			const double Deadline = FPlatformTime::Seconds() + 10.0;
+			while (Fake->bBlockSends.load() && FPlatformTime::Seconds() < Deadline)
+			{
+				FPlatformProcess::Sleep(0.001f);
+			}
+			Fake->SendsBlocked.fetch_sub(1);
+			Code = Fake->SendDataResult.load();
+		}
+
+		FSbtSend Send;
+		Send.Index = (Bytes && Len >= 4) ? *reinterpret_cast<const int32*>(Bytes) : -1;
+		Send.Label = UTF8_TO_TCHAR(Label ? Label : "");
+		Send.Reliability = Reliability;
+		Send.ThreadId = FPlatformTLS::GetCurrentThreadId();
+		Send.Code = Code;
+		{
+			FScopeLock Lock(&Fake->Mutex);
+			Fake->Sends.Add(MoveTemp(Send));
+		}
+		return SbtMakeResult(Code);
 	}
 
 	static LkResult SbtFake_set_participant_callback(LkClientHandle*, LkParticipantCallback, void*)
@@ -442,9 +524,9 @@ namespace WebRTCSharedBlocksTest
 		return Bytes;
 	}
 
-	static FSbtFakeClient* SbtStartSender(FAutomationTestBase& Test, FSbtFakeLiveKit& Fake, FO3DWebRTCSender& Sender)
+	static FSbtFakeClient* SbtStartSender(FAutomationTestBase& Test, FSbtFakeLiveKit& Fake, FO3DWebRTCSender& Sender, const FO3DTransportConfig& Config = SbtMakeConfig())
 	{
-		if (!Test.TestTrue(TEXT("Sender Initialize"), Sender.Initialize(SbtMakeConfig()).IsOk()))
+		if (!Test.TestTrue(TEXT("Sender Initialize"), Sender.Initialize(Config).IsOk()))
 		{
 			return nullptr;
 		}
@@ -631,10 +713,12 @@ bool FWebRTCSharedBlocksSenderAudioIndependentTest::RunTest(const FString& Param
 			return false;
 		}
 
-		// LiveKit's data channel is full: it refuses every message.
+		// LiveKit's data channel is full: it refuses every message. The worker finds out (WR-2).
 		Fake.SendDataResult.store(201);
 		const uint8 Small[8] = { 1, 0, 0, 0, 2, 0, 0, 0 };
-		TestTrue(TEXT("The data channel refuses mocap"), Sender.SendSerialized(FO3DSendPayload::MakeCopy(Small, 8, TEXT("SubjectA"))) == EO3DSendResult::DroppedBackpressure);
+		TestTrue(TEXT("The frame is queued"), Sender.SendSerialized(FO3DSendPayload::MakeCopy(Small, 8, TEXT("SubjectA"))) == EO3DSendResult::Queued);
+		TestTrue(TEXT("The worker tried it"), Sender.WaitForWorkerIdleForTesting());
+		TestEqual(TEXT("The data channel refused it"), Sender.GetStats().DroppedFrames, static_cast<int64>(1));
 
 		// Audio goes to its own track, so it is published regardless.
 		TArray<float> Pcm;
@@ -871,6 +955,455 @@ bool FWebRTCSharedBlocksReceiverStopWhileReceivingTest::RunTest(const FString& P
 			}
 		}
 	}
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// WR-2: the sender's frames go through FO3DSendQueue to a worker that calls lk_send_data_ex
+// ---------------------------------------------------------------------------------------------
+
+namespace WebRTCSharedBlocksTest
+{
+	/** Polls Condition until it holds or Seconds pass. */
+	template <typename TCondition>
+	static bool SbtWaitFor(double Seconds, TCondition&& Condition)
+	{
+		const double Deadline = FPlatformTime::Seconds() + Seconds;
+		while (!Condition())
+		{
+			if (FPlatformTime::Seconds() >= Deadline)
+			{
+				return false;
+			}
+			FPlatformProcess::Sleep(0.001f);
+		}
+		return true;
+	}
+
+	static EO3DSendResult SbtSendFrame(FO3DWebRTCSender& Sender, int32 Index, const TCHAR* Subject, bool bFullSync = false, int32 Size = 64)
+	{
+		const TArray<uint8> Frame = SbtMakeFrame(Index, Size);
+		return Sender.SendSerialized(FO3DSendPayload::MakeCopy(Frame.GetData(), Frame.Num(), Subject, FPlatformTime::Seconds(), bFullSync));
+	}
+
+	static TArray<int32> SbtRange(int32 First, int32 Last)
+	{
+		TArray<int32> Out;
+		for (int32 Index = First; Index <= Last; ++Index)
+		{
+			Out.Add(Index);
+		}
+		return Out;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCSharedBlocksSenderSendsOffCallerThreadTest,
+	"Open3DBroadcast.Transport.WebRTC.SharedBlocks.SenderCallsLiveKitOnWorkerOnly",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCSharedBlocksSenderSendsOffCallerThreadTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCSharedBlocksTest;
+	FSbtFakeLiveKit Fake;
+	FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeApi());
+	if (!SbtStartSender(*this, Fake, Sender))
+	{
+		return false;
+	}
+
+	const uint32 CallerThread = FPlatformTLS::GetCurrentThreadId();
+	constexpr int32 NumFrames = 8;
+	for (int32 Index = 0; Index < NumFrames; ++Index)
+	{
+		TestTrue(TEXT("SendSerialized queues the frame"), SbtSendFrame(Sender, Index, TEXT("SubjectA")) == EO3DSendResult::Queued);
+	}
+	TestTrue(TEXT("The worker sends every frame"), Sender.WaitForWorkerIdleForTesting());
+
+	const TArray<FSbtSend> Sends = Fake.GetSends();
+	TestEqual(TEXT("Every frame reached LiveKit"), Sends.Num(), NumFrames);
+	for (const FSbtSend& Send : Sends)
+	{
+		TestTrue(TEXT("lk_send_data_ex never runs on the caller's thread"), Send.ThreadId != CallerThread);
+	}
+	TestEqual(TEXT("Counted as sent by the worker"), Sender.GetStats().FramesSent, static_cast<int64>(NumFrames));
+	Sender.Stop();
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCSharedBlocksSenderWorkerOrderTest,
+	"Open3DBroadcast.Transport.WebRTC.SharedBlocks.SenderWorkerSendsInOrder",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCSharedBlocksSenderWorkerOrderTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCSharedBlocksTest;
+	FSbtFakeLiveKit Fake;
+	FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeApi());
+	if (!SbtStartSender(*this, Fake, Sender))
+	{
+		return false;
+	}
+
+	// Up to the soft cap, so the queue never discards one, however far the worker falls behind.
+	const int32 NumFrames = FO3DWebRTCSender::FrameQueueSoftCap;
+	for (int32 Index = 0; Index < NumFrames; ++Index)
+	{
+		SbtSendFrame(Sender, Index, (Index % 2) == 0 ? TEXT("SubjectA") : TEXT("SubjectB"));
+	}
+	TestTrue(TEXT("The worker drains the queue"), Sender.WaitForWorkerIdleForTesting());
+
+	TArray<int32> Order;
+	TArray<FString> Labels;
+	for (const FSbtSend& Send : Fake.GetSends())
+	{
+		Order.Add(Send.Index);
+		Labels.Add(Send.Label);
+	}
+	TestTrue(TEXT("Frames reach LiveKit in the order they were queued"), Order == SbtRange(0, NumFrames - 1));
+	bool bLabels = Labels.Num() == NumFrames;
+	for (int32 Index = 0; bLabels && Index < NumFrames; ++Index)
+	{
+		bLabels = Labels[Index] == ((Index % 2) == 0 ? TEXT("SubjectA") : TEXT("SubjectB"));
+	}
+	TestTrue(TEXT("Each frame keeps its subject's label"), bLabels);
+	Sender.Stop();
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCSharedBlocksSenderReliabilityTest,
+	"Open3DBroadcast.Transport.WebRTC.SharedBlocks.SenderFullSyncReliableWhenPreferLossy",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCSharedBlocksSenderReliabilityTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCSharedBlocksTest;
+	FSbtFakeLiveKit Fake;
+	{
+		FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeApi());
+		FO3DTransportConfig Config = SbtMakeConfig();
+		Config.AdvancedParams.Add(WebRTCUtils::PreferLossyOptionKey, TEXT("true"));
+		if (!SbtStartSender(*this, Fake, Sender, Config))
+		{
+			return false;
+		}
+		SbtSendFrame(Sender, 0, TEXT("Lossy"));
+		SbtSendFrame(Sender, 1, TEXT("Lossy"), /*bFullSync=*/true);
+		SbtSendFrame(Sender, 2, TEXT("Lossy"), false, WebRTCUtils::LossyMaxDataBytes + 1);
+		TestTrue(TEXT("Sent"), Sender.WaitForWorkerIdleForTesting());
+		TestTrue(TEXT("prefer_lossy reports Unreliable, which is what deltas get"), Sender.GetCapabilities().Delivery == EO3DDeliveryGuarantee::Unreliable);
+		Sender.Stop();
+	}
+	{
+		FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeApi());
+		if (!SbtStartSender(*this, Fake, Sender))
+		{
+			return false;
+		}
+		SbtSendFrame(Sender, 3, TEXT("Default"));
+		TestTrue(TEXT("Sent"), Sender.WaitForWorkerIdleForTesting());
+		TestTrue(TEXT("The default reports ReliableOrdered"), Sender.GetCapabilities().Delivery == EO3DDeliveryGuarantee::ReliableOrdered);
+		Sender.Stop();
+	}
+
+	const TArray<FSbtSend> Sends = Fake.GetSends();
+	if (!TestEqual(TEXT("Four frames sent"), Sends.Num(), 4))
+	{
+		return false;
+	}
+	TestEqual(TEXT("prefer_lossy: a delta goes LkLossy"), static_cast<int32>(Sends[0].Reliability), static_cast<int32>(LkLossy));
+	TestEqual(TEXT("prefer_lossy: a full sync goes LkReliable"), static_cast<int32>(Sends[1].Reliability), static_cast<int32>(LkReliable));
+	TestEqual(TEXT("prefer_lossy: a delta over the lossy limit goes LkReliable"), static_cast<int32>(Sends[2].Reliability), static_cast<int32>(LkReliable));
+	TestEqual(TEXT("Default: a delta goes LkReliable"), static_cast<int32>(Sends[3].Reliability), static_cast<int32>(LkReliable));
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCSharedBlocksSenderBlockingSendTest,
+	"Open3DBroadcast.Transport.WebRTC.SharedBlocks.SenderBlockingSendDoesNotBlockCaller",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCSharedBlocksSenderBlockingSendTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCSharedBlocksTest;
+	FSbtFakeLiveKit Fake;
+	FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeApi());
+	if (!SbtStartSender(*this, Fake, Sender))
+	{
+		return false;
+	}
+	std::atomic<int32> DropReports{ 0 };
+	Sender.SetFramesDroppedCallback([&DropReports]() { DropReports.fetch_add(1); });
+
+	// LiveKit's send blocks (a slow or congested connection) until the test releases it.
+	Fake.bBlockSends.store(true);
+	TestTrue(TEXT("Frame 0 queued"), SbtSendFrame(Sender, 0, TEXT("SubjectA")) == EO3DSendResult::Queued);
+	if (!TestTrue(TEXT("The worker is inside lk_send_data_ex"), SbtWaitFor(5.0, [&Fake]() { return Fake.SendsBlocked.load() == 1; })))
+	{
+		Fake.bBlockSends.store(false);
+		return false;
+	}
+
+	const int32 HardCap = 2 * FO3DWebRTCSender::FrameQueueSoftCap;
+	constexpr int32 Extra = 8;
+	int32 Queued = 0;
+	int32 Refused = 0;
+	double Slowest = 0.0;
+	for (int32 Index = 1; Index <= HardCap + Extra; ++Index)
+	{
+		const double Start = FPlatformTime::Seconds();
+		const EO3DSendResult Result = SbtSendFrame(Sender, Index, TEXT("SubjectA"));
+		Slowest = FMath::Max(Slowest, FPlatformTime::Seconds() - Start);
+		Queued += Result == EO3DSendResult::Queued ? 1 : 0;
+		Refused += Result == EO3DSendResult::DroppedBackpressure ? 1 : 0;
+	}
+	TestTrue(TEXT("SendSerialized returns at once while LiveKit blocks"), Slowest < 0.25);
+	TestEqual(TEXT("Frames are accepted up to twice the soft cap"), Queued, HardCap);
+	TestEqual(TEXT("Then refused, not waited for"), Refused, Extra);
+	TestEqual(TEXT("Still one send in flight"), Fake.SendsBlocked.load(), 1);
+
+	Fake.bBlockSends.store(false);
+	TestTrue(TEXT("The worker catches up"), Sender.WaitForWorkerIdleForTesting());
+
+	// DropOldest: the worker discards the oldest waiting frames down to the soft cap and sends the
+	// newest accepted ones.
+	TArray<int32> Expected = { 0 };
+	Expected.Append(SbtRange(HardCap - FO3DWebRTCSender::FrameQueueSoftCap + 1, HardCap));
+	TestTrue(TEXT("The frame in flight and the newest accepted frames are sent"), Fake.SentIndices(TEXT("SubjectA")) == Expected);
+	const FO3DTransportStats Stats = Sender.GetStats();
+	TestEqual(TEXT("Sent"), Stats.FramesSent, static_cast<int64>(Expected.Num()));
+	TestEqual(TEXT("Sent plus dropped is every frame"), Stats.FramesSent + Stats.DroppedFrames, static_cast<int64>(1 + HardCap + Extra));
+	TestTrue(TEXT("Discarding accepted frames asks for a full sync"), DropReports.load() > 0);
+	Sender.Stop();
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCSharedBlocksSenderKeepsFullSyncTest,
+	"Open3DBroadcast.Transport.WebRTC.SharedBlocks.SenderQueueKeepsFullSync",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCSharedBlocksSenderKeepsFullSyncTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCSharedBlocksTest;
+	FSbtFakeLiveKit Fake;
+	FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeApi());
+	if (!SbtStartSender(*this, Fake, Sender))
+	{
+		return false;
+	}
+
+	Fake.bBlockSends.store(true);
+	SbtSendFrame(Sender, 0, TEXT("SubjectA"));
+	if (!TestTrue(TEXT("The worker is inside lk_send_data_ex"), SbtWaitFor(5.0, [&Fake]() { return Fake.SendsBlocked.load() == 1; })))
+	{
+		Fake.bBlockSends.store(false);
+		return false;
+	}
+	// The oldest waiting frame is a full sync, followed by more deltas than the soft cap.
+	const int32 LastDelta = FO3DWebRTCSender::FrameQueueSoftCap + 5;
+	TestTrue(TEXT("Full sync queued"), SbtSendFrame(Sender, 1, TEXT("SubjectA"), /*bFullSync=*/true) == EO3DSendResult::Queued);
+	for (int32 Index = 2; Index <= LastDelta; ++Index)
+	{
+		TestTrue(TEXT("Delta queued"), SbtSendFrame(Sender, Index, TEXT("SubjectA")) == EO3DSendResult::Queued);
+	}
+	Fake.bBlockSends.store(false);
+	TestTrue(TEXT("The worker catches up"), Sender.WaitForWorkerIdleForTesting());
+
+	const TArray<int32> Sent = Fake.SentIndices(TEXT("SubjectA"));
+	TestTrue(TEXT("The full sync is sent although it was the oldest waiting frame"), Sent.Contains(1));
+	// 1 + (LastDelta - 1) frames waited; the oldest deltas go until the soft cap is reached.
+	TArray<int32> Expected = { 0, 1 };
+	Expected.Append(SbtRange(LastDelta - FO3DWebRTCSender::FrameQueueSoftCap + 1, LastDelta));
+	TestTrue(TEXT("The oldest deltas are discarded, the newest sent in order"), Sent == Expected);
+	Sender.Stop();
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCSharedBlocksSenderStopQuiescesTest,
+	"Open3DBroadcast.Transport.WebRTC.SharedBlocks.SenderStopQuiescesWorker",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCSharedBlocksSenderStopQuiescesTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCSharedBlocksTest;
+	FSbtFakeLiveKit Fake;
+	{
+		FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeApi());
+		if (!SbtStartSender(*this, Fake, Sender))
+		{
+			return false;
+		}
+
+		Fake.bBlockSends.store(true);
+		SbtSendFrame(Sender, 0, TEXT("SubjectA"));
+		if (!TestTrue(TEXT("The worker is inside lk_send_data_ex"), SbtWaitFor(5.0, [&Fake]() { return Fake.SendsBlocked.load() == 1; })))
+		{
+			Fake.bBlockSends.store(false);
+			return false;
+		}
+		constexpr int32 Waiting = 4;
+		for (int32 Index = 1; Index <= Waiting; ++Index)
+		{
+			SbtSendFrame(Sender, Index, TEXT("SubjectA"));
+		}
+
+		// The send in flight finishes a moment after Stop starts, as LiveKit's would within its
+		// send timeout. Stop must wait for it before it destroys the client.
+		TFuture<void> Release = Async(EAsyncExecution::Thread, [&Fake]()
+		{
+			FPlatformProcess::Sleep(0.1f);
+			Fake.bBlockSends.store(false);
+		});
+		const double StopStart = FPlatformTime::Seconds();
+		Sender.Stop();
+		const double StopSeconds = FPlatformTime::Seconds() - StopStart;
+		Release.Wait();
+
+		TestTrue(TEXT("Stop returns once the send in flight has finished"), StopSeconds < 5.0);
+		TestEqual(TEXT("No send in flight after Stop"), Fake.SendsBlocked.load(), 0);
+		TestEqual(TEXT("The waiting frames never reached LiveKit"), Fake.SendCalls.load(), 1);
+		FPlatformProcess::Sleep(0.05f);
+		TestEqual(TEXT("Nothing is sent after Stop"), Fake.SendCalls.load(), 1);
+
+		const FO3DTransportStats Stats = Sender.GetStats();
+		TestEqual(TEXT("The frame in flight was sent"), Stats.FramesSent, static_cast<int64>(1));
+		TestEqual(TEXT("The waiting frames count as dropped"), Stats.DroppedFrames, static_cast<int64>(Waiting));
+		TestEqual(TEXT("Nothing waits after Stop"), Stats.PendingFrames, static_cast<int64>(0));
+		TestTrue(TEXT("SendSerialized after Stop returns NotRunning"), SbtSendFrame(Sender, 99, TEXT("SubjectA")) == EO3DSendResult::NotRunning);
+
+		// A second session starts a new worker on the same sender.
+		if (SbtStartSender(*this, Fake, Sender))
+		{
+			TestTrue(TEXT("Queued in the next session"), SbtSendFrame(Sender, 100, TEXT("SubjectA")) == EO3DSendResult::Queued);
+			TestTrue(TEXT("Sent in the next session"), Sender.WaitForWorkerIdleForTesting() && Fake.SentIndices(TEXT("SubjectA")).Contains(100));
+			Sender.Stop();
+		}
+	}
+	TestEqual(TEXT("Nothing reached a destroyed client"), Fake.CallsAfterDestroy.load(), 0);
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+// livekit_ffi.h: while the room reconnects lk_send_data_ex returns 204 at once ("not sent"). The SDK's
+// state can change before its event reaches the connection callback, so the worker can get 204 for
+// frames queued while the sender still saw Connected.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCSharedBlocksSender204Test,
+	"Open3DBroadcast.Transport.WebRTC.SharedBlocks.SenderNotSentDuringReconnectRequestsFullSync",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCSharedBlocksSender204Test::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCSharedBlocksTest;
+	FSbtFakeLiveKit Fake;
+	FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeApi());
+	FSbtFakeClient* Client = SbtStartSender(*this, Fake, Sender);
+	if (!Client)
+	{
+		return false;
+	}
+	std::atomic<int32> DropReports{ 0 };
+	Sender.SetFramesDroppedCallback([&DropReports]() { DropReports.fetch_add(1); });
+
+	Client->RoomState.store(static_cast<int32>(LkConnReconnecting)); // the callback has not run yet
+	TestTrue(TEXT("Full sync queued"), SbtSendFrame(Sender, 0, TEXT("SubjectA"), /*bFullSync=*/true) == EO3DSendResult::Queued);
+	TestTrue(TEXT("Delta queued"), SbtSendFrame(Sender, 1, TEXT("SubjectA")) == EO3DSendResult::Queued);
+	TestTrue(TEXT("Delta queued"), SbtSendFrame(Sender, 2, TEXT("SubjectA")) == EO3DSendResult::Queued);
+	TestTrue(TEXT("The worker handled them"), Sender.WaitForWorkerIdleForTesting());
+
+	bool bAll204 = true;
+	for (const FSbtSend& Send : Fake.GetSends())
+	{
+		bAll204 &= Send.Code == 204;
+	}
+	TestTrue(TEXT("LiveKit refused each with 204"), bAll204);
+	const FO3DTransportStats Stats = Sender.GetStats();
+	TestEqual(TEXT("Nothing sent"), Stats.FramesSent, static_cast<int64>(0));
+	TestEqual(TEXT("All three dropped, the stale full sync too"), Stats.DroppedFrames, static_cast<int64>(3));
+	TestEqual(TEXT("204 is not a send error"), Stats.SendErrors, static_cast<int64>(0));
+	TestTrue(TEXT("The pipeline is asked for a new full sync"), DropReports.load() > 0);
+
+	// Once the callback has run, the sender refuses frames itself.
+	Client->FireConnection(LkConnReconnecting);
+	TestTrue(TEXT("NotConnected while reconnecting"), SbtSendFrame(Sender, 3, TEXT("SubjectA")) == EO3DSendResult::NotConnected);
+	Sender.Stop();
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+// livekit_ffi.h, "Reconnects": data in flight when a reconnect starts may be lost, so a sender of
+// deltas sends full state after LkConnConnected. Frames still waiting are dropped, never replayed.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCSharedBlocksSenderReconnectTest,
+	"Open3DBroadcast.Transport.WebRTC.SharedBlocks.SenderReconnectDropsQueuedAndRequestsFullSync",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCSharedBlocksSenderReconnectTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCSharedBlocksTest;
+	FSbtFakeLiveKit Fake;
+	FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeApi());
+	FSbtFakeClient* Client = SbtStartSender(*this, Fake, Sender);
+	if (!Client)
+	{
+		return false;
+	}
+	Sender.Tick(0.0f); // applies the first Connected
+	std::atomic<int32> DropReports{ 0 };
+	Sender.SetFramesDroppedCallback([&DropReports]() { DropReports.fetch_add(1); });
+
+	Fake.bBlockSends.store(true);
+	SbtSendFrame(Sender, 0, TEXT("SubjectA"));
+	if (!TestTrue(TEXT("The worker is inside lk_send_data_ex"), SbtWaitFor(5.0, [&Fake]() { return Fake.SendsBlocked.load() == 1; })))
+	{
+		Fake.bBlockSends.store(false);
+		return false;
+	}
+	SbtSendFrame(Sender, 1, TEXT("SubjectA"));
+	SbtSendFrame(Sender, 2, TEXT("SubjectA"), /*bFullSync=*/true);
+
+	// The reconnect starts while frame 0 is in flight; its send times out (205, outcome unknown).
+	Client->FireConnection(LkConnReconnecting);
+	Fake.SendDataResult.store(205);
+	Fake.bBlockSends.store(false);
+	TestTrue(TEXT("The worker handled them"), Sender.WaitForWorkerIdleForTesting());
+	Fake.SendDataResult.store(0);
+
+	TestEqual(TEXT("The waiting frames are not handed to LiveKit while it reconnects"), Fake.SendCalls.load(), 1);
+	FO3DTransportStats Stats = Sender.GetStats();
+	TestEqual(TEXT("Nothing counted as sent"), Stats.FramesSent, static_cast<int64>(0));
+	TestEqual(TEXT("All three dropped"), Stats.DroppedFrames, static_cast<int64>(3));
+	TestEqual(TEXT("Only the timed-out send is a send error"), Stats.SendErrors, static_cast<int64>(1));
+	TestTrue(TEXT("The drops ask for a full sync"), DropReports.load() > 0);
+
+	Sender.Tick(0.0f);
+	const int32 BeforeConnected = DropReports.load();
+	Client->FireConnection(LkConnConnected);
+	Sender.Tick(0.0f);
+	TestEqual(TEXT("Connected again asks for a full sync"), DropReports.load(), BeforeConnected + 1);
+
+	TestTrue(TEXT("Frames are queued again"), SbtSendFrame(Sender, 3, TEXT("SubjectA"), /*bFullSync=*/true) == EO3DSendResult::Queued);
+	TestTrue(TEXT("Sent"), Sender.WaitForWorkerIdleForTesting());
+	TestTrue(TEXT("Only the frame sent after the reconnect arrived"), Fake.SentIndices(TEXT("SubjectA")) == TArray<int32>({ 3 }));
+	Sender.Stop();
 #else
 	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
 #endif

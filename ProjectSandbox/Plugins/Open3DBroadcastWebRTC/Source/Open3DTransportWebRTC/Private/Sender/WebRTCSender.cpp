@@ -32,6 +32,21 @@ namespace
 
     /** Seconds between control send-failure warnings (per sender). */
     constexpr double ControlErrorLogIntervalSec = 2.0;
+    /** Seconds between queue-full warnings (per sender). */
+    constexpr double BackpressureLogIntervalSec = 2.0;
+    /** Idle wait of the worker; an Enqueue wakes it earlier. */
+    constexpr uint32 WorkerIdleWaitMs = 50;
+
+    /**
+     * WR-2 / ADR 0005: a full sync is what receivers resync from and later updates name it
+     * (ref_seq), so it always goes reliable. Other frames go lossy only with webrtc.prefer_lossy,
+     * and only up to LiveKit's lossy limit; livekit_ffi would promote a larger one anyway
+     * (lk_send_data_ex).
+     */
+    LkReliability ChooseReliability(const FO3DSendItem& Item, bool bPreferLossy)
+    {
+        return (bPreferLossy && !Item.bFullSync && Item.Bytes.Num() <= LossyMaxBytes) ? LkLossy : LkReliable;
+    }
 
     TO3DFfiContextRegistry<FWebRTCSenderLink>& GetSenderLinkRegistry()
     {
@@ -267,8 +282,18 @@ FO3DWebRTCSender::FO3DWebRTCSender(const FLkFfiApi& InFfi, FO3DTokenFetcherFacto
     , Context(FO3DRuntimeContext::Default())
     , TransportMetrics(Context->GetMetrics().AcquireTransportMetrics(TEXT("WebRTC")))
     , SenderMetrics(Context->GetMetrics().AcquireSenderMetrics(TEXT("WebRTC sender")))
+    , Queue(MakeShared<FO3DSendQueue, ESPMode::ThreadSafe>())
 {
     LinkToken = GetSenderLinkRegistry().Register(Link);
+
+    // WR-2: live mocap is worth more fresh than complete (ADR 0008 decision driver 4), as the ADR
+    // 0007 PR 4f addendum planned: drop the oldest frames while the worker is behind and refuse
+    // callers only at twice the soft cap. The queue never discards a full sync. Audio has its own
+    // LiveKit tracks and control its own synchronous path, so only frames use this queue.
+    FO3DSendQueueLimits Limits;
+    Limits.Mocap.MaxItems = FrameQueueSoftCap;
+    Limits.MocapOverflow = EO3DMocapOverflow::DropOldest;
+    Queue->SetLimits(Limits);
 }
 
 FO3DWebRTCSender::~FO3DWebRTCSender()
@@ -411,6 +436,18 @@ FO3DTransportResult FO3DWebRTCSender::Start()
         return FO3DTransportResult::Error(EO3DTransportError::NotRunning, TEXT("WebRTC sender Start() before a successful Initialize()."));
     }
 
+    // The worker is not running yet, so this thread is the queue's only consumer. Frames a
+    // SendSerialized racing the last Stop() enqueued are dropped here.
+    if (!Worker.IsRunning())
+    {
+        DrainQueue();
+        if (!Worker.Start(TEXT("O3D_WebRTC_Sender_Worker"), [this]() { return RunWorkerIteration(); }, Queue))
+        {
+            O3D_LOG(LogO3DWebRTCSender, Error, "WebRTC sender could not start its worker thread");
+            return FO3DTransportResult::Error(EO3DTransportError::ResourceUnavailable, TEXT("WebRTC sender could not start its worker thread."));
+        }
+    }
+
     // "Connect requested" is tracked separately from the token (TRF-3). If no token is
     // available yet, Tick() connects as soon as the token manager has one.
     bConnectRequested = true;
@@ -424,6 +461,7 @@ FO3DTransportResult FO3DWebRTCSender::Start()
             FString::Printf(TEXT("LiveKit refused the connect to %s."), *O3DRedact::Url(RoomUrl)));
         ConnectionState.End(EO3DConnectionState::Failed, Result);
         bConnectRequested = false;
+        Worker.Stop();
         return Result;
     }
     bRunning.store(true);
@@ -435,10 +473,15 @@ void FO3DWebRTCSender::Stop()
     FScopeLock Lock(&StateMutex);
 
     // WP-S5 (TRF-1): mark the audio path invalid before any handle is destroyed. Close()
-    // returns once every publish already inside a sink has finished.
+    // returns once every publish already inside a sink, control send and the worker's frame send
+    // have finished; a send in flight can take up to LiveKit's send timeout (1000 ms by default).
     Link->Gate->Close();
 
     bRunning.store(false);
+    // WR-2: the worker finds the gate closed from now on and sends nothing; join it, then
+    // nothing but this thread touches the queue.
+    Worker.Stop();
+    DrainQueue();
     bConnectRequested = false;
     bConnectIssued = false;
     // Nothing reports a change after Stop: Tick translates LiveKit states only while connecting
@@ -514,7 +557,7 @@ void FO3DWebRTCSender::RecordDroppedFrame()
 
 EO3DSendResult FO3DWebRTCSender::SendSerialized(FO3DSendPayload&& Payload)
 {
-    if (!Link->bConnected.Load())
+    if (!bRunning.load() || !Link->bConnected.Load())
     {
         // Counted as dropped, as before: the pose pipeline keeps producing frames while LiveKit
         // connects or reconnects.
@@ -528,68 +571,82 @@ EO3DSendResult FO3DWebRTCSender::SendSerialized(FO3DSendPayload&& Payload)
         return EO3DSendResult::Invalid;
     }
 
-    // Handed to LiveKit on the caller's thread (TRF-5), and its refusal is the backpressure the
-    // caller sees (DroppedBackpressure, counted here). WP-A1 PR 4f keeps this rather than putting
-    // an FO3DSendQueue and worker in front: see the ADR 0007 addendum "implementation notes
-    // (WP-A1 PR 4f)". Since livekit_ffi 0.4, lk_send_data_ex blocks until the data is handed to
-    // the transport, for at most its send timeout (1000 ms by default), and returns 204 at once
-    // while reconnecting (livekit_ffi.h). Moving the send off the caller's thread is WR-2.
-    const EO3DSendResult Result = SendBytes(Payload.Bytes.GetData(), Len, Payload.Subject);
-    if (Result != EO3DSendResult::Queued)
-    {
-        FScopeLock Lock(&StatsMutex);
-        Stats.DroppedFrames++;
-    }
-
-    return Result;
-}
-
-/** Sends one serialized payload over a labeled LiveKit data channel. Backpressure is whatever
- *  lk_send_data_ex reports: the heuristic pending-frame estimator was removed (TRF-5). */
-EO3DSendResult FO3DWebRTCSender::SendBytes(const uint8* Data, int32 Len, const FString& SubjectName)
-{
-    const bool bAllowLossy = bPreferLossyData;
-    LkReliability Reliability = bAllowLossy ? LkLossy : LkReliable;
-
-    if (bAllowLossy && Len > LossyMaxBytes)
-    {
-        if (Len <= ReliableMaxBytes)
-        {
-            Reliability = LkReliable;
-        }
-        else
-        {
-            int64 Suppressed = 0;
-            if (WebRTCTooLargeLog.ShouldLog(Suppressed))
-            {
-                O3D_LOG(LogO3DWebRTCSender, Error,
-                    "Subject '%ls' payload size (%d bytes) exceeds maximum (%d bytes), consider simplifying skeleton; %lld similar since the last error",
-                    *SubjectName, Len, ReliableMaxBytes, Suppressed);
-            }
-            return EO3DSendResult::TooLarge;
-        }
-    }
-    else if (!bAllowLossy && Len > ReliableMaxBytes)
+    // Lossy data over LossyMaxBytes goes reliable (ChooseReliability), so the reliable limit is
+    // the limit of every frame. Refused here, so the caller learns at once (WP-R3, TR-7).
+    if (Len > ReliableMaxBytes)
     {
         int64 Suppressed = 0;
         if (WebRTCTooLargeLog.ShouldLog(Suppressed))
         {
             O3D_LOG(LogO3DWebRTCSender, Error,
                 "Subject '%ls' payload size (%d bytes) exceeds maximum (%d bytes), consider simplifying skeleton; %lld similar since the last error",
-                *SubjectName, Len, ReliableMaxBytes, Suppressed);
+                *Payload.Subject, Len, ReliableMaxBytes, Suppressed);
         }
+        RecordDroppedFrame();
         return EO3DSendResult::TooLarge;
     }
 
-    const FString SubjectLabel = SubjectName.IsEmpty() ? FString(TEXT("subject_0")) : SubjectName;
+    // WR-2: the worker hands the frame to LiveKit; lk_send_data_ex can block for up to its send
+    // timeout, which must never stall the pose pipeline (ADR 0008). The queue takes the bytes
+    // without a copy.
+    const EO3DSendResult Result = Queue->Enqueue(FO3DSendItem::MakeMocap(MoveTemp(Payload.Bytes), MoveTemp(Payload.Subject), Payload.CaptureTimeSec, Payload.bFullSync));
+    if (Result == EO3DSendResult::DroppedBackpressure)
+    {
+        RecordDroppedFrame();
+        // Any sending thread may get here; the compare-exchange lets one of them log (TRB-43).
+        const double NowSec = FPlatformTime::Seconds();
+        double Last = LastBackpressureLogTime.load();
+        if (NowSec - Last >= BackpressureLogIntervalSec && LastBackpressureLogTime.compare_exchange_strong(Last, NowSec))
+        {
+            O3D_LOG(LogO3DWebRTCSender, Warning, "WebRTC sender queue full (%d frames waiting); dropping frames. LiveKit is not taking data as fast as frames arrive.",
+                Queue->GetPendingItems(EO3DSendItemKind::Mocap));
+        }
+    }
+    return Result;
+}
 
+uint32 FO3DWebRTCSender::RunWorkerIteration()
+{
+    bWorkerBusy.store(true);
+    FO3DSendItem Item;
+    // DropOldest: while more than FrameQueueSoftCap frames wait, Dequeue discards the oldest
+    // (never a full sync).
+    const bool bDequeued = Queue->Dequeue(Item);
+    if (const int32 Discarded = Queue->ConsumeMocapDiscarded())
+    {
+        RecordAcceptedFramesDropped(Discarded);
+    }
+    if (bDequeued)
+    {
+        SendQueuedFrame(Item);
+    }
+    bWorkerBusy.store(false);
+    return bDequeued ? 0 : WorkerIdleWaitMs;
+}
+
+void FO3DWebRTCSender::SendQueuedFrame(const FO3DSendItem& Item)
+{
+    // The gate keeps ClientHandle alive for the call: Stop() closes it, waiting for this send,
+    // before it destroys the client.
+    FO3DLifetimeGate::FReadScope Scope(*Link->Gate, Link->Gate->GetEpoch());
+    if (!Scope || !Link->ClientHandle || !Link->bConnected.Load())
+    {
+        // Stopping, or LiveKit is reconnecting: not sent, and never kept for after the reconnect,
+        // which would replay stale frames. The pipeline sends a full sync instead (livekit_ffi.h,
+        // "Reconnects").
+        RecordAcceptedFramesDropped(1);
+        return;
+    }
+
+    const int32 Len = Item.Bytes.Num();
+    const FString SubjectLabel = Item.Subject.IsEmpty() ? FString(TEXT("subject_0")) : Item.Subject;
     // The converter lives until the end of this function, across the FFI call (TRF-2, TRF-31).
     const FTCHARToUTF8 LabelUtf8(*SubjectLabel);
     const LkResult Result = Ffi.lk_send_data_ex(
-        ClientHandle,
-        Data,
+        Link->ClientHandle,
+        Item.Bytes.GetData(),
         static_cast<size_t>(Len),
-        Reliability,
+        ChooseReliability(Item, bPreferLossyData),
         1, // ignored since livekit_ffi 0.4: reliable data is ordered, unreliable data is not
         LabelUtf8.Get()
     );
@@ -598,25 +655,86 @@ EO3DSendResult FO3DWebRTCSender::SendBytes(const uint8* Data, int32 Len, const F
     {
         O3D_LOG(LogO3DWebRTCSender, Verbose, "Failed to send subject '%ls' (code=%d): %ls",
             *SubjectLabel, Result.code, *Ffi.TakeMessage(Result));
-        const EO3DSendResult Failure = MapSendFailure(Result.code);
-        if (Failure != EO3DSendResult::NotConnected)
+        // 204: not sent (reconnecting). 203, 205: the outcome is unknown, so never resend this
+        // delta; the full sync the drop asks for replaces it (livekit_ffi.h, lk_send_data_ex).
+        if (MapSendFailure(Result.code) != EO3DSendResult::NotConnected)
         {
             FScopeLock Lock(&StatsMutex);
             Stats.SendErrors++;
         }
-        return Failure;
+        RecordAcceptedFramesDropped(1);
+        return;
     }
 
     SenderMetrics->RecordBytesSent(Len);
     TransportMetrics->RecordFrameSent(static_cast<uint64>(Len));
-
     {
         FScopeLock Lock(&StatsMutex);
         Stats.FramesSent++;
         Stats.BytesSent += Len;
     }
+}
 
-    return EO3DSendResult::Queued;
+void FO3DWebRTCSender::RecordAcceptedFramesDropped(int32 Count)
+{
+    {
+        FScopeLock Lock(&StatsMutex);
+        Stats.DroppedFrames += Count;
+    }
+    for (int32 Index = 0; Index < Count; ++Index)
+    {
+        SenderMetrics->RecordTransportFrameDropped(); // WP-R3
+    }
+    // WP-R1 (TR-1): SendSerialized returned Queued for it, and it may have been a full sync or an
+    // update residual receivers needed.
+    NotifyFramesDropped();
+}
+
+void FO3DWebRTCSender::SetFramesDroppedCallback(FO3DFramesDroppedCallback Callback)
+{
+    FScopeLock Guard(&FramesDroppedLock);
+    FramesDroppedCallback = MoveTemp(Callback);
+}
+
+void FO3DWebRTCSender::NotifyFramesDropped()
+{
+    // Copied under the lock and called outside it, as the NNG sender does.
+    FO3DFramesDroppedCallback Callback;
+    {
+        FScopeLock Guard(&FramesDroppedLock);
+        Callback = FramesDroppedCallback;
+    }
+    if (Callback)
+    {
+        Callback();
+    }
+}
+
+void FO3DWebRTCSender::DrainQueue()
+{
+    // Consumer-side call: only while the worker is not running. Counted as dropped, so that sent
+    // plus dropped still equals the frames SendSerialized was given.
+    check(!Worker.IsRunning());
+    const int32 Drained = Queue->Empty();
+    FScopeLock Lock(&StatsMutex);
+    Stats.DroppedFrames += Drained;
+}
+
+bool FO3DWebRTCSender::WaitForWorkerIdleForTesting(double TimeoutSeconds) const
+{
+    // The worker sets bWorkerBusy before it dequeues, so no pending frame and an idle worker
+    // means every frame queued before this call has been sent or dropped.
+    const double Deadline = FPlatformTime::Seconds() + TimeoutSeconds;
+    do
+    {
+        if (Queue->GetPendingItems(EO3DSendItemKind::Mocap) == 0 && !bWorkerBusy.load())
+        {
+            return true;
+        }
+        FPlatformProcess::YieldThread();
+    }
+    while (FPlatformTime::Seconds() < Deadline);
+    return false;
 }
 
 /**
@@ -865,6 +983,8 @@ FO3DTransportStats FO3DWebRTCSender::GetStats() const
         FScopeLock Lock(&StatsMutex);
         Copy = Stats;
     }
+    Copy.PendingFrames = Queue->GetPendingItems(EO3DSendItemKind::Mocap);
+    Copy.PendingBytes = Queue->GetPendingBytes();
     Copy.State = ConnectionState.Get();
     return Copy;
 }
@@ -896,6 +1016,12 @@ void FO3DWebRTCSender::UpdateConnectionState()
         ConnectionState.Set(bEverConnected ? EO3DConnectionState::Reconnecting : EO3DConnectionState::Connecting);
         break;
     case static_cast<int32>(LkConnConnected):
+        if (bEverConnected)
+        {
+            // livekit_ffi.h, "Reconnects": data in flight when the reconnect started may be lost,
+            // even when the session resumed, so the next frame is a full sync.
+            NotifyFramesDropped();
+        }
         bEverConnected = true;
         bRoomHeld = true;
         ReconnectPolicy.OnSuccess();

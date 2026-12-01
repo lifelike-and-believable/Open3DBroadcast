@@ -227,6 +227,34 @@ Not a wire change: the O3DS protocol is untouched.
   livekit_ffi older than 0.4 do not get those packets. The default stays reliable.
 - Not yet checked live: mocap and Opus audio through a real LiveKit room with the new DLL.
 
+### WebRTC sender: mocap through a send queue (WR-2)
+
+Not a wire change: the O3DS protocol is untouched.
+
+- `SendSerialized` only enqueues: an `FO3DSendQueue` and an `FO3DTransportWorker` hand each frame
+  to `lk_send_data_ex`, which can block for up to livekit_ffi's send timeout (1 s). The pose
+  pipeline's worker no longer waits on LiveKit (ADR 0008), and the send runs inside the sender's
+  lifetime gate, as `SendControl` and the audio sinks do (HANDOFF, `ClientHandle` outside the gate).
+- Queue: `DropOldest` with a soft cap of 16 frames. While the worker is behind, the oldest frames
+  are discarded and the newest sent; callers get `DroppedBackpressure` only at 32. A full sync is
+  never discarded.
+- Results: `SendSerialized` returns `Queued` for a frame LiveKit later refuses. The worker counts a
+  frame it could not send (not connected, 204, 203, 205, 206, other codes) in `DroppedFrames` (and
+  in `SendErrors` except for 204) and calls the frames-dropped callback, so the pipeline sends a
+  full sync next. `NotRunning`, `NotConnected`, `Invalid` and `TooLarge` are still returned at once.
+- Reliability per frame: a full sync always goes `LkReliable`; with `webrtc.prefer_lossy` other
+  frames go `LkLossy` (up to 1,300 bytes). The default stays reliable for every frame.
+- Reconnect: frames still waiting when LiveKit reconnects are dropped, not sent after it; when
+  LiveKit reports `LkConnConnected` again, the sender asks for a full sync (livekit_ffi.h, "data
+  in flight across a reconnect may be lost").
+- `Stop` closes the gate (waiting for a send in flight, at most the send timeout), joins the
+  worker, then counts frames still waiting as dropped.
+- Control envelopes still go to LiveKit on the caller's thread.
+- Tests: eight `Open3DBroadcast.Transport.WebRTC.SharedBlocks.Sender*` cases on a fake LiveKit that
+  models 0.4's 204 and a blocking send; the result, failure-code, label and control round-trip
+  tests wait for the worker. `plugin-with-webrtc` floor 584 to 592.
+- Not yet checked live: a real LiveKit room under load.
+
 ### Core library (`src/o3ds`)
 
 - `ConcealmentEngine` with a null predictor falls back to `HoldPredictor` (freeze on loss) instead of crashing on the first frame (WP-Q1; CORE-25, maintainer decision 2026-10-07). Every caller passes a predictor today. `src/o3ds/o3ds.h`, included by nothing since `o3ds.cpp` went in #440 and duplicating `o3ds_version.h`, is removed. Test: `core.concealment_tests` ConcealmentEngine_NullPredictor_HoldsLastRealPose.
