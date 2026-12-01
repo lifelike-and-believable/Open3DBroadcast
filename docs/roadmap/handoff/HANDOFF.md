@@ -17,8 +17,8 @@ This section supersedes the "Start here" line in §0 where they disagree.
   - #478: `Status:` markers for 21 findings (8 closed, 13 partly fixed), and the MoQ draft-07 leftovers (`.gitmodules` branch line, dev plan notes, the moq-ffi README pointer).
   - #479, WP-F5: `Open3DShared` links the engine's `libOpus` (Opus 1.3.1, the call form of the engine's `Voice.Build.cs`) and the vendored `Source/ThirdParty/opus/` is removed (FAB-10, SHR-23). #479 merged last and reconciled the section 3 table of `THIRD_PARTY_LICENSES.md` with #477's "Shipped binaries" column.
   - #480, WP-F4: `LICENSE` in the repository and both plugins names Lifelike & Believable as rights holder, Athomas Goldberg as author, the Fab EULA for the Fab package, and reproduces Open3DStream's MIT licence in full; Alastair Macleod's licence moved unchanged to `LICENSE-Open3DStream.txt`, which `sync_o3ds_core.py` mirrors.
-  - #481, WP-F9: `CreatedByURL` and versioned `DocsURL` on `www.lifelikeandbelievable.com`, the WebRTC add-on download page in place of the placeholder; `SupportURL` stays on GitHub Issues. Waits for the site pages.
-- **Maintainer decisions (2026-12-01):** the first Fab release is **1.0.0**; the URLs (`CreatedByURL`, `DocsURL`, `SupportURL`, the add-on download link) will be pages on the Lifelike & Believable site, which links to the repository; a **sample map ships** (WP-U5); Fab's AI field: AI code assistance only, no generative-AI content; Lifelike & Believable holds the copyright and Athomas Goldberg is credited as author; Opus comes from the engine; mlkem-native under MIT; the encryption is mass market (ECCN 5D992.c), so export (L4) is not a counsel question.
+  - #481, WP-F9: `CreatedByURL` and versioned `DocsURL` on `www.lifelikeandbelievable.com` for the main plugin; `SupportURL` stays on GitHub Issues. Waits for the site pages. (It no longer sets an add-on download link: WebRTC is in the main plugin, ADR 0018.)
+- **Maintainer decisions (2026-12-01):** the first Fab release is **1.0.0**; the URLs (`CreatedByURL`, `DocsURL`, `SupportURL`) will be pages on the Lifelike & Believable site, which links to the repository; a **sample map ships** (WP-U5); Fab's AI field: AI code assistance only, no generative-AI content; Lifelike & Believable holds the copyright and Athomas Goldberg is credited as author; Opus comes from the engine; mlkem-native under MIT; the encryption is mass market (ECCN 5D992.c), so export (L4) is not a counsel question.
 - **Next:**
   1. Check the **S** rows of `docs/fab/requirements.md` against the live TR page; ask Fab support about the prebuilt binaries (row 5) and hyphenated folder names (row 6) if the page is silent.
   2. Counsel L2 and L3 (ADR 0002): OpenSSL/SSLeay acknowledgement placement (recommended: shipped notices plus the listing's technical details; this one gates the submission) and the ICU/`ring` notices. L4 is settled (mass market).
@@ -168,7 +168,7 @@ This section supersedes the "Start here" line in §0 where they disagree.
     - still include a deleted file, so the build fails;
     - and after a failed build, the automation run uses the old binaries and can report green.
 
-    Check that the build succeeded and compare the test count: 553 with the WebRTC add-on (494 without) on `develop` as of #449. CI fails below the floors in `Build/automation-test-floors.json`. When several PRs add tests, each raises the floors by its own tests; after one merges, merge `develop` into the others and add their tests to `develop`'s floors.
+    Check that the build succeeded and compare the test count: 553 (WebRTC included) on `develop` as of #449; WP-F12 (#488) runs WebRTC's tests with the main plugin. CI fails below the floors in `Build/automation-test-floors.json`. When several PRs add tests, each raises the floors by its own tests; after one merges, merge `develop` into the others and add their tests to `develop`'s floors.
   - The test editor runs with `-NoSound`, so audible playback can't be tested automatically. Audio tests cover the component's state and the jitter buffer; listening is a desk check.
   - `close_findings.py`-style helpers must put the Status line after a finding's last top-level bullet, not inside nested bullets.
 - **Next, after the maintainer's go-ahead:**
@@ -224,7 +224,7 @@ This section supersedes the "Start here" line in §0 where they disagree.
 - RCV-8: sender timecode on the wire with a receiver-derived fallback (ADR 0013, accepted 2026-10-04).
 - WP-A7: archive Maya, MotionBuilder, `python/`, `sphinx/` (done). The Repeater image is not deployed; an updated NNG Repeater is wanted (done, #371, #372).
 - Agent and repository conventions (2026-10-05): PRs are squash-merged into `develop`; release tags are `open3dbroadcast-vX.Y.Z`; the rules-for-robots waivers above are approved.
-- WebRTC add-on distribution (2026-10-05): from the Open3DBroadcast website to registered plugin users, not Fab, so Fab rules (no dependency on user-made plugins) do not apply to it. Third-party code stays in per-module `Source/<Module>/ThirdParty` folders unless Fab review rejects it.
+- WebRTC add-on distribution (2026-10-05): from the website, not Fab. **Superseded 2026-12-01 by ADR 0018:** WebRTC ships inside the Fab plugin and there is no add-on. Third-party code stays in per-module `Source/<Module>/ThirdParty` folders unless Fab review rejects it.
 - Repeater late joiners (2026-10-04): no cache. A receiver that joins behind the Repeater waits for the sender's next full frame, because the sender's peer-joined trigger cannot reach it; `apps/Repeater/README.md` says so.
 
 **Next, in order:**
@@ -252,7 +252,7 @@ This section supersedes the "Start here" line in §0 where they disagree.
 - The maintainer's Pushover notification when Claude stops is a user-level Claude Code hook (`~/.claude/settings.json`), not part of this repository. `.claude/settings.local.json` is ignored (personal settings); shared settings are in `.claude/settings.json` (#380).
 - `nngcat --ascii` prints messages without a newline, and `docker logs` holds back a partial line while the container runs; use `--quoted` in container tests (#372).
 - `Build/Scripts/Run-AutomationTests.ps1` writes its report under the current directory's `Artifacts/`; run it from the repo root, or delete a stray `Artifacts/` inside the source tree before committing.
-- One-shot local check for a plugin change: build, WebRTC add-on build, then all tests on the add-on host project (469 tests with both plugins as of #361).
+- One-shot local check for a plugin change: build, then all tests (WebRTC is part of the main plugin since WP-F12, #488).
 
 ## 0. Handover to Claude on desktop (2026-10-03)
 
@@ -451,7 +451,7 @@ Done outside the cloud session, after the first version of this doc. Design: `do
 
 Open items:
 - ADR 0011 was accepted on 2026-10-01 (open questions with their defaults), and WP-CTL is in the roadmap as decision D11 with its own work package section.
-- The WebRTC transport supports control since CTL-6. Its conformance profile is still deferred (WP-T2e: no add-on test module), so the control conformance cases are mirrored in the add-on's `Open3DBroadcast.Transport.WebRTC.Control.*` tests; when WP-T2e adds the profile, give it the control cases too. ADR 0011 open question 4 (is the reliable LiveKit data channel ordered; does the callback expose the participant) is still unverified; the manual case 12 checks ordering, and `source_id` in the payload covers sender identity.
+- The WebRTC transport supports control since CTL-6. Its conformance profile is still deferred (WP-T2e: WebRTC's tests still live in its own module), so the control conformance cases are mirrored in WebRTC's `Open3DBroadcast.Transport.WebRTC.Control.*` tests; when WP-T2e adds the profile, give it the control cases too. ADR 0011 open question 4 (is the reliable LiveKit data channel ordered; does the callback expose the participant) is still unverified; the manual case 12 checks ordering, and `source_id` in the payload covers sender identity.
 - The packaged Shipping test ADR 0011 asks of CTL-4 (control enabled in a Shipping build through the project setting and the runtime call) is not in CI yet; the nightly Shipping build (`Build-ShippingGame.ps1`) is the natural place for it.
 - New-peer snapshots wait for ADR 0005 (vi); until then recovery is bounded by the snapshot interval.
 - CTL and WP-A1 overlap: see the notes on steps 3 and 4 in §2.
@@ -459,7 +459,7 @@ Open items:
 ## 3. Repository map (what changed during M1/M2)
 
 - Main plugin: `ProjectSandbox/Plugins/Open3DBroadcast`. Modules: `Open3DShared`, `Open3DSender`, `Open3DReceiver`, the transports (`Open3DTransportSockets`, NNG, MoQ, Loopback), `Open3DStreamCore`, `Open3DBroadcastEditor` (editor-only UI, ADR 0010), `Open3DBroadcastTests` (editor-only, ADR 0006).
-- WebRTC add-on: `ProjectSandbox/Plugins/Open3DBroadcastWebRTC` (WP-F11, ADR 0002). Depends on Open3DBroadcast; checks the transport API version at startup. Publishing it waits on counsel question L1; the release workflow attaches it only when the repo variable `O3D_PUBLISH_WEBRTC_ADDON` is `true`.
+- WebRTC: `ProjectSandbox/Plugins/Open3DBroadcast/Source/Open3DTransportWebRTC` (moved back from the former `Open3DBroadcastWebRTC` add-on by WP-F12, #488; ADR 0018).
 - The o3ds core (`src/o3ds`) is compiled inside the plugin from a generated copy in `Source/ThirdParty/Open3DStreamCore` (ADR 0003). After touching `src/o3ds`, `src/o3ds_generated.h` or the flatbuffers/crccpp pins: run `python3 Build/Scripts/sync_o3ds_core.py` and commit the result. Never edit the copy by hand.
 - Control channel: core in `src/o3ds/control.{h,cpp}` and `src/o3ds_control.fbs` (the second generated header is in the core manifest, so `sync_o3ds_core.py` mirrors it); UE types in `Open3DShared/Public/O3DControl*.h`; receiver-side `O3DControlSettings.h` and `O3DRemoteControlComponent.h` in `Open3DReceiver/Public`.
 - Rider IDE settings are committed under `.idea/`.
@@ -487,9 +487,7 @@ With UE 5.7 installed locally you can also run the real build and tests: `Build/
 ### CI
 - `open3dbroadcast-plugin-ci.yml` (PRs): GitHub-hosted jobs (path filter, Fab source zip, copyright headers, runtime-editor deps) plus **one self-hosted Windows UE job**:
   1. BuildPlugin;
-  2. automation tests with the main plugin only;
-  3. build the WebRTC add-on against that package;
-  4. automation tests with both plugins;
+  2. automation tests (WebRTC included since WP-F12, #488; before it, the job also built the add-on against the package and ran the tests again with both plugins);
   5. a strict build (non-unity, no PCH, warnings as errors);
   6. BuildPlugin on the Fab zip.
 - **Draft PRs skip the UE job**; mark the PR ready to get it, and check that it ran (see "Working practice learned" in §0a).
@@ -539,16 +537,15 @@ With UE 5.7 installed locally you can also run the real build and tests: `Build/
 - **WP-F0:** review [`docs/fab/requirements.md`](../../fab/requirements.md) (#475) and check its **S** rows against the live Fab technical requirements page.
 - **Repeater image publishing:** enable `.github/workflows/repeater-image.yml` (disabled manually; pushes `ghcr.io/lifelike-and-believable/open3dstream-repeater` on `main`/`develop` pushes and nightly), which `compose/` and `cloud-init/` pull. The image builds and passes its relay test (#372).
 - **LiveKit FFI request:** forward `docs/livekit_ffi_feature_request.md` (sections 11 to 13 are new) to the LiveKit FFI developers.
-- **WP-F5:** counsel questions L1–L5 (ADR 0002). L1 gates publishing the WebRTC add-on before the codec-free `livekit_ffi` rebuild.
-- **Listing details:** `CreatedByURL` (still `https://open3dstream.com/` in both `.uplugin` files); real `SupportURL` and `DocsURL` (stand-ins today; all three will be Lifelike & Believable site pages, maintainer 2026-12-01); `MarketplaceURL` once the Fab listing exists; the WebRTC add-on download link (a marked placeholder in the user guides). Decided 2026-10-01, extended 2026-12-01 (#480): `CreatedBy` is "Lifelike & Believable (Athomas Goldberg) and Open3DStream Contributors" in both descriptors.
+- **WP-F5:** counsel questions (ADR 0002, ADR 0018). L1 is reframed: notices for the codec-free `livekit_ffi` in the Fab plugin; W2 (VP8/VP9/AV1 patent pools) added; W1 (H.264 through OS codecs) and L4 settled.
+- **Listing details:** `CreatedByURL` and `DocsURL` move to the Lifelike & Believable site in #481 (waits for the pages); `SupportURL` stays on GitHub Issues; `MarketplaceURL` once the Fab listing exists. Decided 2026-10-01, extended 2026-12-01 (#480): `CreatedBy` is "Lifelike & Believable (Athomas Goldberg) and Open3DStream Contributors".
 - **Naming:** decided 2026-10-01: editor categories (`Category = "Open3DBroadcast|..."`, the Sender details customization) and `ClassGroup = (Open3DBroadcast)` use Open3DBroadcast. Still open: the LiveLink source name (factory display name "Open3DStream Receiver" and tooltip in `O3DReceiverSourceFactory.cpp`, source type "Open3D Stream" in `O3DReceiverSource.cpp`), and whether anything saved in assets, presets or config (property names, config section names, ini keys) should ever be renamed. None of those contain "Open3DStream" today; renaming them would need redirects.
-- **ADR 0002 Q8(b):** confirm on a real Fab install that the installed plugin ships the import libraries (`UnrealEditor-Open3DShared.lib` etc.) a source build of the add-on needs.
 - **Red-gate branches:** five throwaway branches proving each CI gate fails when it should (unused local with `-FailOnWarnings`, failing test, include only the PCH provided, dev notes in `Private/`, WebRTC in the Fab zip). They were never pushed. The patches are in `docs/roadmap/handoff/redgate-patches/`. To use one: branch from `develop`, `git am` the patch, open a **draft** PR, mark it ready, confirm the named check goes red, then close the PR and delete the branch. They predate F1/F7/F11, so a patch may need a small path fix.
 
 ## 6. Decisions already made (don't reopen)
 
 - Rights holder: Lifelike & Believable; Athomas Goldberg is credited as author (2026-12-01). Open3DStream Contributors notices stay on files that had them, and Open3DStream's MIT licence ships in full in `LICENSE`.
 - First Fab release: 1.0.0 (2026-12-01). Opus comes from the engine's `libOpus` (2026-12-01).
-- FriendlyName "Open3DBroadcast"; the add-on is "Open3DBroadcast WebRTC". Whole plugin is Beta for v1; MoQ ships as Experimental.
-- WebRTC ships only as the separate free add-on, not in the Fab package.
+- FriendlyName "Open3DBroadcast". Whole plugin is Beta for v1; MoQ ships as Experimental.
+- WebRTC and video ship inside the Fab package (ADR 0018).
 - v1 platform scope and the rest: see ADRs 0001–0011.

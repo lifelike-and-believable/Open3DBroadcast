@@ -608,7 +608,7 @@ Each WP lists: **Priority · Size · Owner**, **Findings**, **Goal**, **Approach
   - Retire the add-on plugin, its release asset and its download link; the docs describe WebRTC as part of the plugin.
 - **Acceptance:** the Fab zip builds with BuildPlugin on UE 5.7 and 5.8 with WebRTC in it, passes the codec scan and the licence-index check, and the WebRTC tests still run (from the module's `Private/Tests/` until WP-T2e).
 - **Progress:** draft #488 (stacked on #485 and #484).
-- **Depends on:** WR-0 (#484). Coordinate with the ADR 0017 work packages, which today target the add-on's paths.
+- **Depends on:** WR-0 (#484).
 
 #### WP-A1: Transport core consolidation  ·  P2 · L · design (D4) then coding (split into 5+ PRs)
 - **Findings:** SHR-12, SHR-13, SHR-14, SHR-16, SHR-24, SHR-35, SHR-36, SND-23, RCV-27, RCV-28, TRB-3, TRB-38, TRF-32, TRF-38, TRB-26, TRB-27, SHR-9
@@ -895,7 +895,7 @@ Each WP lists: **Priority · Size · Owner**, **Findings**, **Goal**, **Approach
   - #413: TR-10;
   - #414: TR-4, not reproduced, so the change is test-only;
   - #416: TR-7.
-- **WP-T2e (defined here):** the WebRTC add-on's conformance profile, deferred by WP-T2 and WP-CTL; it also covers TR-11 (Start after Stop, re-Initialize).
+- **WP-T2e (defined here):** the WebRTC transport's conformance profile, deferred by WP-T2 and WP-CTL; it also covers TR-11 (Start after Stop, re-Initialize).
 
 ---
 
