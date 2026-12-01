@@ -15,7 +15,9 @@
 	"IsExperimentalVersion": false,
 	"Installed": false,
 	"Plugins": [
-		{ "Name": "LiveLink", "Enabled": true }
+		{ "Name": "LiveLink", "Enabled": true },
+		{ "Name": "AVCodecsCore", "Enabled": true, "PlatformAllowList": [ "Win64" ] },
+		{ "Name": "NVCodecs", "Enabled": true, "PlatformAllowList": [ "Win64" ] }
 	],
 	"SupportedTargetPlatforms": [ "Win64" ],
 	"Modules": [
