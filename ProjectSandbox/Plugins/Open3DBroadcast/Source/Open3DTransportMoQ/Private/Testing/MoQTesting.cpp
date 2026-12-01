@@ -295,6 +295,11 @@ namespace MoQTesting
 	{
 		return FMoQFfiSupport::IsSupportedVersion(Version);
 	}
+
+	void ResetExperimentalWarning()
+	{
+		FMoQFfiSupport::ResetExperimentalWarningForTest();
+	}
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS

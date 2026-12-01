@@ -110,10 +110,10 @@ struct FO3DTransportRoleOptions
  */
 struct FO3DTransportDescriptor
 {
-	/** Registered transport name, e.g. "TCP" or "WebRTC". Pickers show it; assets store it. */
+	/** Registered transport name, e.g. "TCP" or "WebRTC". Assets store it; pickers show it unless DisplayName is set. */
 	FName Name;
 
-	/** Optional human-readable name. Empty means "use Name". */
+	/** Optional name the pickers show instead of Name, e.g. "MoQ (Experimental)". Empty means "use Name". */
 	FText DisplayName;
 
 	/**
@@ -236,6 +236,12 @@ public:
 
 	/** Copies the option schema of Role for Name. Returns false, with an empty output, when Name is not registered. Any thread. */
 	bool GetOptionSchema(FName Name, EO3DTransportRole Role, FO3DTransportOptionSchema& OutSchema) const;
+
+	/**
+	 * What pickers show for Name: its descriptor's GetDisplayName(), or Name itself when Name is
+	 * not registered, so a saved choice whose transport is gone stays readable. Any thread.
+	 */
+	FText GetDisplayName(FName Name) const;
 
 	/**
 	 * The capabilities of Name for Config (FO3DTransportDescriptor::GetCapabilities, called

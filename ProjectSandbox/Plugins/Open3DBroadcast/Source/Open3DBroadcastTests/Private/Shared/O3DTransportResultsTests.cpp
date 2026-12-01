@@ -27,6 +27,9 @@
 #include "O3DUnifiedMessage.h"
 #include "Transport/O3DConnectionState.h"
 #include "Transport/O3DTransportRegistry.h"
+#if O3D_WITH_TRANSPORT_MOQ
+#include "Testing/MoQTesting.h"
+#endif
 
 #include <atomic>
 
@@ -331,6 +334,12 @@ bool FO3DTransportResultCodesTest::RunTest(const FString& Parameters)
 	if (IsBuiltIn(TEXT("MoQ")))
 	{
 		AddExpectedError(TEXT("configuration invalid"), EAutomationExpectedMessageFlags::Contains, 0);
+#if O3D_WITH_TRANSPORT_MOQ
+		// The first MoQ instance of the process logs the Experimental Warning (WP-F9); re-armed so
+		// it is logged here whichever test used MoQ before.
+		MoQTesting::ResetExperimentalWarning();
+		AddExpectedError(TEXT("MoQ transport is Experimental"), EAutomationExpectedMessageFlags::Contains, 1);
+#endif
 	}
 
 	// Start before Initialize: NotRunning, for every built-in sender and receiver.

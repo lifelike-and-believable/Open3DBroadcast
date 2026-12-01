@@ -436,4 +436,28 @@ bool FO3DTransportRegistryPickerTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// ADR 0002 §4 (WP-F9): pickers show a transport's display name; assets keep storing its name.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DTransportRegistryDisplayNameTest, "Open3DBroadcast.Shared.TransportRegistry.DisplayNameFallsBackToName", O3DB_TEST_FLAGS)
+bool FO3DTransportRegistryDisplayNameTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DTransportRegistryTest;
+
+	const FRegistryRef Registry = MakeRegistry();
+	const FName Labelled(TEXT("RegistryTestLabelled"));
+	const FName Plain(TEXT("RegistryTestPlain"));
+	const FName Unregistered(TEXT("RegistryTestUnregistered"));
+
+	FO3DTransportDescriptor LabelledDescriptor = MakeDescriptor(Labelled, true, true);
+	LabelledDescriptor.DisplayName = FText::FromString(TEXT("Labelled (Experimental)"));
+	FO3DTransportRegistration A = Registry->Register(MoveTemp(LabelledDescriptor));
+	FO3DTransportRegistration B = Registry->Register(MakeDescriptor(Plain, true, true));
+
+	TestEqual(TEXT("A display name is shown"), Registry->GetDisplayName(Labelled).ToString(), FString(TEXT("Labelled (Experimental)")));
+	TestTrue(TEXT("The picker still lists the name"), Registry->GetNames(EO3DTransportRole::Sender).Contains(Labelled));
+	TestEqual(TEXT("Without a display name, the name is shown"), Registry->GetDisplayName(Plain).ToString(), Plain.ToString());
+	// A saved choice whose transport is not registered stays readable.
+	TestEqual(TEXT("An unregistered name is shown as is"), Registry->GetDisplayName(Unregistered).ToString(), Unregistered.ToString());
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
