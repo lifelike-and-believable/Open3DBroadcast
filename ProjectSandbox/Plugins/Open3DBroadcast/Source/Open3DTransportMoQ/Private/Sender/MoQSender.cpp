@@ -853,12 +853,15 @@ bool FO3DMoQSender::PublishItem(const FO3DSendItem& Item)
 	const FMoQResult Wrapped = Publisher->Publish(Item.Bytes.GetData(), Item.Bytes.Num(), DeliveryMode);
 	if (!Wrapped.IsOk())
 	{
-		// Not a payload moq-ffi rejects (InvalidArgument), and the session is up: the relay
-		// refused or ended this track's namespace, or the publisher is otherwise dead. Tick drops
-		// it and announces again; the worker only leaves the reason and a flag (the reason first,
-		// under the lock Tick takes to read it).
+		// Not a payload moq-ffi rejects (InvalidArgument), not a session that has ended
+		// (NotConnected: the publisher died with it, and the session's end, which may not have
+		// reached the game thread yet, brings the reconnect; moq_ffi.h, moq_publish_data), and the
+		// session is up: the relay refused or ended this track's namespace, or the publisher is
+		// otherwise dead. Tick drops it and announces again; the worker only leaves the reason and
+		// a flag (the reason first, under the lock Tick takes to read it).
 		FPublisherRecovery& Recovery = PublisherRecovery[static_cast<int32>(Track)];
-		if (Wrapped.Code != EMoQErrorCode::InvalidArgument && CachedState.Load() == MOQ_STATE_CONNECTED && !Recovery.bRefused.load())
+		if (Wrapped.Code != EMoQErrorCode::InvalidArgument && Wrapped.Code != EMoQErrorCode::NotConnected
+			&& CachedState.Load() == MOQ_STATE_CONNECTED && !Recovery.bRefused.load())
 		{
 			FScopeLock Lock(&RefusalMutex);
 			RefusalReasons[static_cast<int32>(Track)] = RedactConnectSecrets(Wrapped.Message, Options.ConnectUrl, Options.RelayToken);

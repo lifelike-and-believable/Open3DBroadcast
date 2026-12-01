@@ -231,4 +231,48 @@ bool FMoQPublisherDatagramSizeTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// A publish on a session that has just ended fails with MOQ_ERROR_NOT_CONNECTED (moq_ffi.h,
+// moq_publish_data) before the end reaches the game thread. That is the session's end, which the
+// reconnect handles, not a namespace the relay refused: the sender must not drop the publisher,
+// announce again or blame the relay token for it.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoQPublisherSessionEndNotRefusalTest, "Open3DBroadcast.Transport.MoQ.Publisher.SessionEndIsNotARefusal", O3DB_TEST_FLAGS)
+bool FMoQPublisherSessionEndNotRefusalTest::RunTest(const FString& Parameters)
+{
+	using namespace MoQPublisherTest;
+	AddExpectedError(TEXT("moq_publish_data failed"), EAutomationExpectedMessageFlags::Contains, 0);
+	AddExpectedError(TEXT("MoQ session state"), EAutomationExpectedMessageFlags::Contains, 1);
+	MoQTesting::InitializeDispatcher();
+
+	FO3DLogCapture Capture;
+	const TSharedRef<FMoQFakeFfi, ESPMode::ThreadSafe> Fake = FMoQFakeFfi::Create();
+	MoQFakeTest::FManualClock Clock;
+	{
+		const TSharedRef<IOpen3DSender> Sender = MoQTesting::CreateSenderForTest(Fake->MakeApi(), Clock.AsFunction(), /*JitterSeed=*/24);
+		TestTrue(TEXT("Initialize"), Sender->Initialize(MakeConfig()).IsOk());
+		TestTrue(TEXT("Start"), Sender->Start().IsOk());
+		MoQFakeTest::Pump();
+		TestEqual(TEXT("Mocap and control publishers"), Fake->GetPublishersCreated(), 2);
+
+		// A session that had been up for a while ends; the game thread has not heard yet.
+		Clock.Advance(16.0);
+		TestTrue(TEXT("The session ended on a library thread"), MoQFakeTest::EndSessionOnAnotherThread(Fake, 1, MOQ_STATE_FAILED, TEXT("connection lost")));
+		TestTrue(TEXT("A frame published on the dead session failed"), SendAndWait(*Sender, 64, EOutcome::Refused));
+		Sender->Tick(0.0f);
+		Clock.Advance(1.0);
+		Sender->Tick(0.0f);
+
+		TestEqual(TEXT("No publisher was dropped as refused"), Fake->GetPublishersDestroyed(), 0);
+		TestEqual(TEXT("Nothing was announced again"), CountAnnounces(Fake, 1, MocapNamespace), 1);
+		TestFalse(TEXT("The relay token is not blamed"), Capture.AnyLineContains(TEXT("refused publishing")));
+
+		MoQFakeTest::Pump(); // the session's end reaches the game thread
+		TestTrue(TEXT("The sender reconnects instead"), Sender->GetConnectionState() == EO3DConnectionState::Reconnecting);
+		TestEqual(TEXT("The dead session's publishers were released with it"), Fake->GetPublishersDestroyed(), 2);
+
+		Sender->Stop();
+	}
+	MoQFakeTest::Pump();
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS && O3D_WITH_TRANSPORT_MOQ
