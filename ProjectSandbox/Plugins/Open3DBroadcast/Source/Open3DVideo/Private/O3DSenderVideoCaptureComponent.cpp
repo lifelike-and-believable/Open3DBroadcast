@@ -13,7 +13,6 @@
 #include "O3DSenderComponent.h"
 #include "O3DVideoEncodingSink.h"
 #include "O3DVideoLogs.h"
-#include "PooledRenderTarget.h"
 #include "RHIGPUReadback.h"
 #include "RenderGraphBuilder.h"
 #include "RenderGraphUtils.h"
