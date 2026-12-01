@@ -406,7 +406,10 @@ Recorded while the ADR is still Proposed; they narrow it, they do not accept it.
 - **W1 answered: H.264 is cleared.** The maintainer, relaying counsel, 2026-12-01: "counsel has cleared usage, so long as
   no H.264 code ships with plugin". So H.264 is allowed, but only through the OS and vendor encoders and decoders
   driven by the host. libwebrtc stays built with `rtc_use_h264=false`. The codec scan, which is required on
-  `livekit_ffi.dll` and on the Fab package, is the guard that keeps any H.264 codec code out of what ships.
+  `livekit_ffi.dll` and on the Fab package, is the guard that keeps any H.264 codec code out of what ships. The WebRTC default codec now matches the MoQ default
+  (ADR 0016): H.264 through Path B when a hardware encoder is present, with AV1 on NVENC and VP8, VP9 and AV1 in software
+  still selectable. This replaces "H.264 off" in the codec table above. H.264 also gives Safari viewers a codec they
+  can decode.
 - **Shared video seams.** The video-over-MoQ work (ADR 0016) owns and lands the shared seams first: the `Open3DVideo`
   module, the sinks, a CPU BGRA readback off the game thread, and a receiver sink that takes I420 planes as well as a
   texture. WR-5 and WR-6 build the WebRTC sink and receiver on top of them.
