@@ -42,7 +42,12 @@ Each track is `<type>/<session>/<track>`:
 mocap/session1/character1     frames
 audio/session1/character1     audio
 control/session1/character1   control events and values
+video/session1/character1     video (reserved, implemented in WP-V2)
 ```
+
+The video track carries one object per access unit, a video payload with no envelope
+(`docs/adr/0016-video-over-moq.md` and `docs/wire-format.md` section 2 in the Open3DBroadcast
+repository).
 
 ## Using the transport from C++
 

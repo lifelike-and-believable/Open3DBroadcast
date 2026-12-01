@@ -54,9 +54,10 @@ A mocap frame is an 8-byte header followed by a FlatBuffer (`src/o3ds.fbs`, root
   with "sender requires protocol N; update this receiver". Every rejection has a reason
   (`O3DS::Wire::FrameCheck`).
 
-## 2. Unified envelope (audio, control)
+## 2. Unified envelope (audio, control, video)
 
-Audio and control travel in an envelope; mocap travels as a raw frame (section 1).
+Audio and control travel in an envelope; mocap travels as a raw frame (section 1). Video has a
+reserved kind and codecs that no transport sends yet (below).
 
 **Envelope v2**, 24 bytes:
 
@@ -64,8 +65,8 @@ Audio and control travel in an envelope; mocap travels as a raw frame (section 1
 |---|---|
 | 0-3 | magic `'O','3','D','U'` (a byte string) |
 | 4 | envelope version, 2 |
-| 5 | kind: 0 Mocap, 1 Audio, 2 Control |
-| 6 | codec: 0 O3DS, 1 Opus, 2 PCM16, 3 O3DControl |
+| 5 | kind: 0 Mocap, 1 Audio, 2 Control, 3 Video (reserved) |
+| 6 | codec: 0 O3DS, 1 Opus, 2 PCM16, 3 O3DControl, 4 H.264, 5 AV1, 6 VP8, 7 VP9 (4-7 reserved, for video) |
 | 7 | flags, 0 |
 | 8-15 | `timestamp_us` (u64), sender clock (section 6) |
 | 16-19 | payload size (u32) |
@@ -104,6 +105,50 @@ every field little-endian (`Open3DShared/Private/O3DAudioSerialization.cpp`):
 
 A reader rejects a payload whose sizes overrun the buffer, whose names are longer than 256
 bytes, or whose channel count or sample rate is outside these values.
+
+- **Video** ([ADR 0016](adr/0016-video-over-moq.md)): envelope kind 3 with codec 4 H.264, 5 AV1,
+  6 VP8 or 7 VP9 is reserved for envelope transports (UDP, NNG, TCP). No transport sends it yet;
+  readers ignore the kind (ADR 0011), and the receive demux counts it as an unknown kind. When a
+  transport carries video in an envelope, the envelope holds one video payload whole, its codec
+  byte equals the payload's, and its `seq` and `timestamp_us` come from the payload. MoQ carries
+  the video payload with no envelope, one object per access unit on `video/<session>/<track>`.
+  WebRTC carries video as a WebRTC track (ADR 0017), not in this format. Reserved in protocol 2
+  (section 8); `O3DS_VERSION_TAG` unchanged.
+
+**Video payload**, version 1, 60-byte header, every field little-endian, one payload per
+access unit. Serialized by `O3DVideoSerialization` in `Open3DShared` (WP-V2, not yet written);
+the layout is modelled on audio payload version 2:
+
+| Bytes | Field |
+|---|---|
+| 0 | version: 1 |
+| 1 | flags: bit 0 keyframe; bit 1 config included (only with bit 0); bit 2 timecode present; bits 3-7 are 0 |
+| 2 | codec, as the envelope's codec byte: 4 H.264, 5 AV1, 6 VP8, 7 VP9 |
+| 3 | reserved, 0 |
+| 4-7 | frame seq (u32): per stream, +1 per access unit, wraps |
+| 8-15 | timestamp in seconds (f64), sender clock at capture, finite |
+| 16-17 | width (u16), display pixels, 1 to 8192 |
+| 18-19 | height (u16), display pixels, 1 to 8192 |
+| 20-35 | timecode: frame (i32), subframe (f32), rate numerator (i32), rate denominator (i32), as `SubjectList.scene_time`; all 0 when bit 2 is clear |
+| 36-51 | source GUID, four u32 |
+| 52-53 | stream label size L (u16), at most 256 |
+| 54-55 | subject name size S (u16), at most 256 |
+| 56-59 | access unit bytes N (u32), 1 to 8,388,608 (8 MiB) |
+| 60 | L bytes of UTF-8 stream label, S bytes of UTF-8 subject name, then N bytes of the access unit |
+
+- **Keyframe**: a decoder can start here. **Config included**: the codec configuration is in
+  this access unit (H.264 SPS and PPS; the AV1 sequence header OBU). Writers set both on every
+  H.264 and AV1 keyframe, and keyframe alone on VP8 and VP9 keyframes.
+- **Bitstreams**: H.264 is Annex B with start codes, SPS and PPS repeated on every keyframe; AV1
+  is one temporal unit of low-overhead OBUs, with the sequence header on every keyframe; VP8 and
+  VP9 are frames as encoded. There is no init segment: a receiver starts at a keyframe.
+- **Timecode** is valid as `O3DS::IsValidSceneTime` defines it (positive rate, finite subframe
+  in [0, 1)). Writers set bit 2 only for a valid one; readers treat an invalid one as absent and
+  still use the frame.
+- A reader rejects a payload whose sizes overrun the buffer, whose version, flags, codec or
+  reserved byte is not one of these values, whose width, height, name or access unit sizes are
+  outside these limits, or whose timestamp is not finite. A writer refuses what a reader would
+  reject. With the 60-byte header and the names, a payload stays under moq-ffi's 16 MiB limit.
 
 ## 3. UDP datagram
 
@@ -174,6 +219,9 @@ wire. A topology hash that ever goes on the wire must use this definition and bu
 - **Until a protocol version is first released, wire changes join it** instead of adding
   another: protocol 2 is the release that ships ADR 0005 (ADR 0009 item 2), so
   `SubjectUpdate.ref_seq` is part of protocol 2. The table applies once a version has shipped.
+  The video envelope kind and codecs and the video payload version 1 (section 2, ADR 0016)
+  joined protocol 2 the same way; after a release they would be the row "appended field or enum
+  value that old readers may safely ignore" (minor).
 - The schema is append-only: never reorder, remove or retype a field. Regenerate
   `src/o3ds_generated.h` with the pinned `flatc` (`flatc --cpp -o src src/o3ds.fbs`) and sync
   the plugin's core mirror (`python Build/Scripts/sync_o3ds_core.py`); CI checks both.

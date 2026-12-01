@@ -12,6 +12,25 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
 
 ### Schema/Protocol
 
+- **Video reserved on the wire** (WP-V1, [ADR 0016](docs/adr/0016-video-over-moq.md)). Envelope
+  kind 3 Video and envelope codecs 4 H.264, 5 AV1, 6 VP8 and 7 VP9 are reserved
+  (`O3DS::Wire::EnvelopeKind::Video`, `EnvelopeCodec::H264`/`AV1`/`VP8`/`VP9` in
+  `src/o3ds/wire_format.h`), and the video payload version 1 (60-byte little-endian header:
+  version, flags keyframe/config included/timecode present, codec, frame seq, sender-clock
+  timestamp, width, height, optional ADR 0013 timecode, source GUID, stream label, subject name,
+  then one access unit of at most 8 MiB) is defined in
+  [docs/wire-format.md](docs/wire-format.md) section 2. MoQ will carry it on
+  `video/<session>/<track>` with no envelope (WP-V2); no transport sends video yet.
+  - Version: part of protocol 2 (unreleased; section 8); `O3DS_PROTOCOL_VERSION` stays 2 and
+    `O3DS_VERSION_TAG` stays 1.1.0.
+  - `min_reader_version`: not affected; no mocap frame changes.
+  - Compatibility, old reader and new writer: a reader without video ignores envelope kind 3
+    (ADR 0011; the receive demux counts it as an unknown kind) and does not subscribe to the
+    `video/` track. New reader and old writer: an old writer sends no video; nothing changes.
+  - Migration: none. Sync the core mirror (`python3 Build/Scripts/sync_o3ds_core.py`), done in
+    this change.
+  - Tests: `core.wire_format_tests` `Envelope_VideoKindAndCodecsHaveTheirReservedValues`.
+
 - **`SubjectList.scene_time`** (RCV-8, ADR 0013 PR 1): an optional `SceneTime` struct (frame,
   sub-frame, rate numerator and denominator, as UE's `FQualifiedFrameTime`) carries the sender's
   engine timecode. Appended; part of protocol 2 (unreleased); `min_reader_version` unchanged.
