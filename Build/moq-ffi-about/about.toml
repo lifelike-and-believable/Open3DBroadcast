@@ -1,0 +1,24 @@
+# cargo-about configuration for the moq_ffi.dll licence texts
+# (ProjectSandbox/Plugins/Open3DBroadcast/Source/Open3DTransportMoQ/ThirdParty/moq-ffi/CRATE_LICENSES.md;
+# the command is in that folder's README.md, "Licence notices").
+# Normal dependencies for the Windows target only: no dev- or build-dependencies. cargo-about
+# still lists the proc-macro crates among them, which run at build time and are not linked;
+# listing them too is harmless.
+# For a crate that offers a choice (A OR B), the first licence below that it offers is the one
+# reproduced. No licence outside this list is accepted, so a new one fails the generation.
+accepted = [
+    "Apache-2.0",
+    "MIT",
+    "ISC",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Zlib",
+    "Unicode-3.0",
+    "OpenSSL",
+    "BSL-1.0",
+    "Unlicense",
+]
+targets = ["x86_64-pc-windows-msvc"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+ignore-transitive-dependencies = false

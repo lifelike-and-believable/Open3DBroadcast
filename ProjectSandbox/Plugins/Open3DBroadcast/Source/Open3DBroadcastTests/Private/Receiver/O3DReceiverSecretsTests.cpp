@@ -14,8 +14,6 @@
 
 #include "Misc/AutomationTest.h"
 
-#include "Misc/OutputDevice.h"
-#include "Misc/ScopeLock.h"
 #include "UObject/Class.h"
 #include "UObject/Package.h"
 #include "UObject/UnrealType.h"
@@ -25,6 +23,7 @@
 #include "O3DReceiverSourceSettings.h"
 #include "O3DReceiverTransportCustomization.h"
 #include "O3DSecretStore.h"
+#include "O3DTestHarness.h"
 #include "O3DTestFakes.h"
 #include "Transport/O3DTransportRegistry.h"
 
@@ -82,50 +81,6 @@ namespace O3DReceiverSecretsTestUtil
 		}
 	};
 
-	/** Captures every log line while alive, so a test can assert a value was never logged. */
-	class FSecretsTestLogCapture final : public FOutputDevice
-	{
-	public:
-		FSecretsTestLogCapture()
-		{
-			GLog->AddOutputDevice(this);
-		}
-
-		virtual ~FSecretsTestLogCapture() override
-		{
-			GLog->RemoveOutputDevice(this);
-		}
-
-		virtual void Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity, const FName& Category) override
-		{
-			FScopeLock Lock(&Mutex);
-			Lines.Add(FString(V));
-		}
-
-		virtual bool CanBeUsedOnAnyThread() const override
-		{
-			return true;
-		}
-
-		bool AnyLineContains(const FString& Needle)
-		{
-			GLog->Flush();
-			FScopeLock Lock(&Mutex);
-			for (const FString& Line : Lines)
-			{
-				if (Line.Contains(Needle, ESearchCase::CaseSensitive))
-				{
-					return true;
-				}
-			}
-			return false;
-		}
-
-	private:
-		FCriticalSection Mutex;
-		TArray<FString> Lines;
-	};
-
 	static FO3DReceiverSourceConfig MakeSettings(const FString& Token)
 	{
 		FO3DReceiverSourceConfig Settings;
@@ -176,7 +131,7 @@ bool FO3DReceiverSecretsPersistenceTest::RunTest(const FString& Parameters)
 	FO3DReceiverSourceConfig Persisted = Settings;
 	AddExpectedError(TEXT("Moved credential option"), EAutomationExpectedMessageFlags::Contains, 1);
 	{
-		FSecretsTestLogCapture Capture;
+		FO3DLogCapture Capture;
 		TestEqual(TEXT("One key moved"), O3DReceiver::MigrateLegacySecretOptions(Persisted, TEXT("the receiver source settings")), 1);
 		TestFalse(TEXT("The Warning does not contain the value"), Capture.AnyLineContains(Token));
 	}
@@ -216,7 +171,7 @@ bool FO3DReceiverSecretsMigrationTest::RunTest(const FString& Parameters)
 	TSharedPtr<ILiveLinkSource> CreatedSource;
 	AddExpectedError(TEXT("Moved credential option"), EAutomationExpectedMessageFlags::Contains, 1);
 	{
-		FSecretsTestLogCapture Capture;
+		FO3DLogCapture Capture;
 		CreatedSource = Factory->CreateSource(LegacyConnectionString);
 		TestFalse(TEXT("The Warning does not contain the value"), Capture.AnyLineContains(LegacyToken));
 		TestTrue(TEXT("The Warning names the source"), Capture.AnyLineContains(TEXT("LiveLink connection string")));

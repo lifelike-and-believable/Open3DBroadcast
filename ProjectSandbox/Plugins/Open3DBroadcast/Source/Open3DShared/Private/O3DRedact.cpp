@@ -123,6 +123,14 @@ namespace O3DRedact
 			Authority = FString(Marker()) + TEXT("@") + Authority.Mid(AtIdx + 1);
 		}
 
-		return Work.Left(AuthorityStart) + Authority + Work.Mid(AuthorityEnd) + QuerySuffix + FragmentSuffix;
+		// A path can be a credential: Cloudflare's MoQ relays take the relay connection token as
+		// the whole path. Only a URL with a scheme loses it; a stream id or namespace keeps its own.
+		FString Path = Work.Mid(AuthorityEnd);
+		if (SchemeSepIdx != INDEX_NONE && Path.Len() > 1)
+		{
+			Path = FString(TEXT("/")) + Marker();
+		}
+
+		return Work.Left(AuthorityStart) + Authority + Path + QuerySuffix + FragmentSuffix;
 	}
 }

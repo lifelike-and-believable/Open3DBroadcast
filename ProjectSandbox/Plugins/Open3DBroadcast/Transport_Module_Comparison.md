@@ -322,7 +322,7 @@ While idle for `tcp.keepalive` ms the sender writes a keepalive frame whose payl
 **Location**: `Source/Open3DTransportMoQ/`
 
 **Architecture**:
-- Media over QUIC, draft-ietf-moq-transport-07, backed by the moq-ffi library (`moq_ffi.dll`). The relay must speak draft-07
+- Media over QUIC, draft-ietf-moq-transport-18, backed by the moq-ffi library (`moq_ffi.dll`). The relay must speak draft-18, for example Cloudflare's hosted relay
 - Data travels over QUIC to a **relay**; both ends connect out to it
 - Publish/subscribe, addressed by **track namespace + track name**
 - A sender publishes three tracks under one track name: mocap in its namespace (`mocap/<session>`), audio in `audio/<session>` and control in `control/<session>`
@@ -334,7 +334,8 @@ While idle for `tcp.keepalive` ms the sender writes a keepalive frame whose payl
 - **Reconnect**: the transport's own jittered backoff (0.5 s to 10 s) and connect timeout (`connect_timeout`, 15 s by default)
 
 **Configuration**:
-- `relay_url` (**Relay URL**) - The relay, for example `https://relay.example.com:443` (required)
+- `relay_url` (**Relay URL**) - The relay, for example `https://draft-18.cloudflare.mediaoverquic.com` (required)
+- `relay_token` (**Relay Token**) - Secret: the relay connection token, appended to the relay URL as its path when connecting; the plugin does not write it to its logs, UI or saved settings (environment variable `O3DB_MOQ_RELAY_TOKEN`)
 - `track_namespace` (**Track Namespace (optional)**) - Namespace of the mocap track. Default: `mocap/default` on both ends
 - `track_name` (**Track Name (optional)**) - Default: `primary` on both ends
 - `delivery_mode` (**Delivery Mode**) - Sender: `stream` (default) or `datagram`
@@ -354,8 +355,8 @@ The defaults differ between the ends, so set the namespace and the track name on
 - No signalling service to run; the relay is the meeting point
 - Same audio pipeline and codec options as the LAN transports
 - Rated unreliable in both delivery modes, so residual coding is not used over it
-- Needs a reachable draft-07 relay; the plugin does not include one
-- Runtime dependency on `moq_ffi.dll`; if the DLL or one of its functions is missing, the transport is not registered
+- Needs a reachable draft-18 relay; the plugin does not include one
+- Runtime dependency on `moq_ffi.dll`; if the DLL or one of its functions is missing, or it is not the IETF Draft 18 build, the transport is not registered
 
 **Use Cases**:
 - Streaming between networks through a relay you run or have access to
@@ -623,7 +624,7 @@ Sender->StartCapture();
 - **TCP**: Reliable, ordered
 - **UDP**: **Unreliable**, lowest latency, best effort
 - **WebRTC**: Reliable and ordered by default; unreliable with `webrtc.prefer_lossy`
-- **MoQ**: Rated unreliable in both delivery modes. **Stream** delivers every frame in order; **Datagram** drops late frames instead of waiting
+- **MoQ**: Rated unreliable in both delivery modes. **Stream** retransmits; the frames a track publishes within 20 ms share one QUIC stream and arrive in order, frames further apart can arrive swapped; the receiver reorders mocap by sequence number. **Datagram** drops late frames instead of waiting and refuses frames over 1127 bytes. A payload over 16 MiB is dropped by the receiving side
 
 ### Platform Coverage
 - Every transport: Win64 only, editor and game targets
@@ -639,7 +640,7 @@ Sender->StartCapture();
 | **Low-latency LAN** | UDP | No waiting for lost datagrams; loss is acceptable |
 | **One-to-many LAN** | NNG (Pub/Sub) or UDP (multicast) | One stream to several receivers |
 | **Across networks** | WebRTC (add-on) | NAT traversal through a LiveKit server |
-| **Across networks without a LiveKit server** | MoQ (Experimental) | Outbound QUIC to a draft-07 relay; no signalling service to run |
+| **Across networks without a LiveKit server** | MoQ (Experimental) | Outbound QUIC to a draft-18 relay; no signalling service to run |
 | **Development and debugging** | Loopback or TCP | Loopback in one process, TCP between two |
 | **Firewalled networks** | WebRTC or MoQ | Outbound connections only |
 | **Residual coding** | Loopback, TCP, NNG Pair or Push/Pull, WebRTC (reliable) | Residual coding needs reliable, ordered delivery |

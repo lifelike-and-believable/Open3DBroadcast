@@ -56,12 +56,33 @@ struct FMoQConnectionContext
  * the token is unregistered and the attempt id is no longer current, so its late callbacks do
  * nothing.
  */
+enum class EMoQAttemptPhase : uint8
+{
+    /** moq_connect has not reported CONNECTED, FAILED or DISCONNECTED yet. */
+    Connecting,
+    /** CONNECTED was reported; the session is up. */
+    Connected,
+    /** FAILED or DISCONNECTED was reported; nothing more is reported for this attempt. */
+    Ended,
+};
+
 struct FMoQConnectAttempt
 {
     uint64 AttemptId = 0;
     TWeakPtr<FMoQConnectionContext, ESPMode::ThreadSafe> Connection;
-    /** Set once CONNECTED or FAILED has been reported for this attempt. */
-    std::atomic<bool> bTerminalReported{false};
+    /**
+     * An attempt reports CONNECTED at most once and exactly one end, FAILED or DISCONNECTED, from
+     * either earlier phase: moq-ffi reports a session that ends on its own after CONNECTED on a
+     * library thread (moq_ffi.h, moq_connect), and that end must reach the owner.
+     */
+    std::atomic<EMoQAttemptPhase> Phase{EMoQAttemptPhase::Connecting};
+    /**
+     * For the session-end reason, which is read and redacted on the library thread that reports
+     * the end. Set before the attempt's token is registered and not changed afterwards.
+     */
+    TSharedPtr<const FMoQFfiApi, ESPMode::ThreadSafe> Api;
+    FString ConnectUrl;
+    FString RelayToken;
 };
 
 class FMoQSessionWrapper : public TSharedFromThis<FMoQSessionWrapper, ESPMode::ThreadSafe>
@@ -76,7 +97,12 @@ public:
     FMoQSessionWrapper(const FMoQSessionWrapper&) = delete;
     FMoQSessionWrapper& operator=(const FMoQSessionWrapper&) = delete;
 
-    FMoQResult Initialize(const FString& InRelayUrl);
+    /**
+     * Game thread. InRelayUrl is the relay as configured, and the only URL this wrapper logs.
+     * InRelayToken, when not empty, is appended as the path of the URL moq_connect receives
+     * (MoQHelpers::BuildConnectUrl) and is never logged. InvalidArgument when they cannot be joined.
+     */
+    FMoQResult Initialize(const FString& InRelayUrl, const FString& InRelayToken);
 
     /**
      * Game thread. Starts a new connect attempt on a fresh MoqClient and returns at once; the
@@ -96,7 +122,10 @@ public:
 
     bool IsConnected() const;
 
-    /** Last connect error recorded for this session (empty if none). Any thread. */
+    /**
+     * Why the current attempt failed to connect, or why its session ended ("Session ended: ..."
+     * from moq-ffi, redacted); empty if neither happened or moq-ffi gave no reason. Any thread.
+     */
     FString GetLastConnectError() const;
 
     const FMoQFfiApi& GetApi() const { return *Api; }
@@ -107,6 +136,15 @@ public:
     FMoQResult AnnounceNamespace(const FString& Namespace);
 
     FMoQResult CreatePublisher(const FMoQPublisherConfig& Config, TSharedPtr<FMoQPublisherHandle>& OutPublisher);
+
+    /**
+     * Game thread. The relay refused or ended Namespace (a publish on it failed), so the next
+     * CreatePublisher for it announces it again instead of trusting the announce cache.
+     * moq_announce_namespace does not wait for the relay; the refusal shows only at
+     * moq_create_publisher_ex or moq_publish_data, and a refused namespace may be announced
+     * again (moq_ffi.h, moq_announce_namespace).
+     */
+    void MarkNamespaceRefused(const FString& Namespace);
 
     FMoQResult Subscribe(const FMoQSubscriptionConfig& Config, TSharedPtr<FMoQSubscriberHandle>& OutSubscriber);
     void Unsubscribe(const TSharedPtr<FMoQSubscriberHandle>& SubscriberHandle);
@@ -127,11 +165,12 @@ private:
     static void HandleConnectionStateThunk(void* UserData, MoqConnectionState State);
     /**
      * Records State for Attempt if it is still current and queues the game-thread handling.
-     * Returns false if the attempt is stale or no wrapper is bound.
+     * EndReason, when not empty, becomes the session's last connect error. Returns false if the
+     * attempt is stale, already ended, or no wrapper is bound.
      */
-    static bool ReportAttemptState(FMoQConnectAttempt& Attempt, MoqConnectionState State);
+    static bool ReportAttemptState(FMoQConnectAttempt& Attempt, MoqConnectionState State, const FString& EndReason);
     /** Body of the background connect task. */
-    static void RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQClientRef& InClient, FMoQConnectAttempt& Attempt, void* Token, const FString& Url);
+    static void RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQClientRef& InClient, FMoQConnectAttempt& Attempt, void* Token, const FString& Url, const FString& InRelayToken);
     /** Game thread: applies a state change of attempt AttemptId (0 = no attempt) and broadcasts it. */
     void HandleConnectionStateOnGameThread(uint64 AttemptId, MoqConnectionState State);
     /** Test entry point: records State for the current attempt and dispatches it. */
@@ -142,6 +181,13 @@ private:
     static void InvokeSubscriberThunkForTest(const TFunction<void(const TArray64<uint8>&)>& Callback, const TArray64<uint8>& Payload);
 #endif
 
+    /**
+     * FfiText with the connect URL and the relay token redacted. Every moq-ffi message this
+     * wrapper logs, stores or returns goes through it: moq_last_error() is thread-local and
+     * outlives later successful calls, so text that quoted the connect URL can resurface in an
+     * unrelated failure. Game thread, like the members it reads (set in Initialize).
+     */
+    FString RedactSecrets(const FString& FfiText) const;
     bool ValidateInitialized(FString& OutReason) const;
     FMoQClientRef GetClient() const;
     /** Makes the current attempt stale and unregisters its token. Game thread. */
@@ -155,6 +201,10 @@ private:
 
     FMoQFfiApiRef Api;
     FString RelayUrl;
+    /** Secret; never logged. */
+    FString RelayToken;
+    /** RelayUrl with RelayToken appended; what moq_connect receives. Never logged. */
+    FString ConnectUrl;
     FThreadSafeBool bInitialized = false;
 
     /** Current client; swapped on the game thread, read (snapshot) from any thread. */
@@ -169,6 +219,8 @@ private:
 
     /** Namespaces announced on AnnouncedClient; a different client starts from an empty set (TRF-8). */
     TSet<FString> AnnouncedNamespaces;
+    /** Announced namespaces to announce again on their next use (MarkNamespaceRefused). Same lock. */
+    TSet<FString> ReannounceNamespaces;
     const FMoQSessionHandle* AnnouncedClient = nullptr;
     mutable FCriticalSection NamespaceMutex;
 

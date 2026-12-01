@@ -43,4 +43,29 @@ bool FMoQOptionSchemaSidesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// The relay connection token is a declared secret on both sides (ADR 0004), so it never lands in
+// the options map, an asset, an ini file or a preset.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoQOptionSchemaRelayTokenTest, "Open3DBroadcast.Transport.MoQ.Options.RelayTokenIsSecret", O3DB_TEST_FLAGS)
+bool FMoQOptionSchemaRelayTokenTest::RunTest(const FString& Parameters)
+{
+	const FO3DTransportDescriptorPtr Descriptor = FO3DTransportRegistry::Get().Find(TEXT("MoQ"));
+	if (!TestTrue(TEXT("MoQ is registered"), Descriptor.IsValid()))
+	{
+		return false;
+	}
+
+	for (const EO3DTransportRole Role : { EO3DTransportRole::Sender, EO3DTransportRole::Receiver })
+	{
+		const TCHAR* const Side = Role == EO3DTransportRole::Sender ? TEXT("Sender") : TEXT("Receiver");
+		TArray<FString> SecretKeys;
+		TMap<FString, FString> SecretEnvVars;
+		TestTrue(*FString::Printf(TEXT("%s: secret declaration found"), Side),
+			FO3DTransportRegistry::Get().GetSecretDeclaration(TEXT("MoQ"), Role, SecretKeys, SecretEnvVars));
+		TestTrue(*FString::Printf(TEXT("%s: relay_token is secret"), Side), SecretKeys.Contains(TEXT("relay_token")));
+		TestEqual(*FString::Printf(TEXT("%s: its environment variable"), Side), SecretEnvVars.FindRef(TEXT("relay_token")), FString(TEXT("O3DB_MOQ_RELAY_TOKEN")));
+		TestFalse(*FString::Printf(TEXT("%s: relay_url is not secret"), Side), SecretKeys.Contains(TEXT("relay_url")));
+	}
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS && O3D_WITH_TRANSPORT_MOQ

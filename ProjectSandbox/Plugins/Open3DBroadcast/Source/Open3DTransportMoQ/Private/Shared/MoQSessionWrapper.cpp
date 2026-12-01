@@ -7,6 +7,7 @@
 
 #include "Misc/ScopeLock.h"
 #include "Shared/MoQAsyncDispatcher.h"
+#include "Shared/MoQHelpers.h"
 #include "Templates/SharedPointer.h"
 #include "Containers/StringConv.h"
 #include "HAL/UnrealMemory.h"
@@ -22,8 +23,9 @@ namespace
         return Copy;
     }
 
-    // WP-S5 (TRF-12): moq-ffi does not document that callbacks stop after moq_disconnect or
-    // *_destroy returns, so user_data is an opaque token resolved here, never an address.
+    // WP-S5 (TRF-12): user_data is an opaque token resolved here, never an address. The Draft 18
+    // moq_ffi.h does say that no callback runs after moq_disconnect or *_destroy has returned;
+    // the token stays, so that nothing here depends on it.
     // WP-S8: one token per connect attempt, so an abandoned attempt's callbacks resolve to nothing.
     TO3DFfiContextRegistry<FMoQConnectAttempt>& GetAttemptRegistry()
     {
@@ -31,9 +33,9 @@ namespace
         return Registry;
     }
 
-    bool IsTerminalConnectState(MoqConnectionState State)
+    bool IsEndState(MoqConnectionState State)
     {
-        return State == MOQ_STATE_CONNECTED || State == MOQ_STATE_FAILED;
+        return State == MOQ_STATE_FAILED || State == MOQ_STATE_DISCONNECTED;
     }
 }
 
@@ -63,7 +65,7 @@ FMoQSessionWrapper::~FMoQSessionWrapper()
     Disconnect();
 }
 
-FMoQResult FMoQSessionWrapper::Initialize(const FString& InRelayUrl)
+FMoQResult FMoQSessionWrapper::Initialize(const FString& InRelayUrl, const FString& InRelayToken)
 {
     FString Normalized = NormalizeValue(InRelayUrl);
     if (Normalized.IsEmpty())
@@ -71,7 +73,17 @@ FMoQResult FMoQSessionWrapper::Initialize(const FString& InRelayUrl)
         return FMoQResult::FromCode(EMoQErrorCode::InvalidArgument, TEXT("Relay URL cannot be empty"));
     }
 
+    FString Token = NormalizeValue(InRelayToken);
+    FString JoinedUrl;
+    FString JoinError;
+    if (!MoQHelpers::BuildConnectUrl(Normalized, Token, JoinedUrl, JoinError))
+    {
+        return FMoQResult::FromCode(EMoQErrorCode::InvalidArgument, MoveTemp(JoinError));
+    }
+
     RelayUrl = MoveTemp(Normalized);
+    RelayToken = MoveTemp(Token);
+    ConnectUrl = MoveTemp(JoinedUrl);
     ClearAnnouncedNamespaces();
     bInitialized = true;
 
@@ -83,6 +95,11 @@ FMoQResult FMoQSessionWrapper::Initialize(const FString& InRelayUrl)
 
     // No FFI call here: the client is created per connect attempt (WP-S8).
     return FMoQResult::Ok();
+}
+
+FString FMoQSessionWrapper::RedactSecrets(const FString& FfiText) const
+{
+    return MoQHelpers::RedactConnectSecrets(FfiText, ConnectUrl, RelayToken);
 }
 
 bool FMoQSessionWrapper::ValidateInitialized(FString& OutReason) const
@@ -137,7 +154,7 @@ void FMoQSessionWrapper::ReleaseClient(bool bDisconnect)
         if (RawResult.code != MOQ_OK)
         {
             const FMoQResult Result = FMoQResult::FromResult(RawResult, *Api);
-            O3D_LOG(LogMoQBridge, Warning, "moq_disconnect failed: %ls", *Result.Message);
+            O3D_LOG(LogMoQBridge, Warning, "moq_disconnect failed: %ls", *RedactSecrets(Result.Message));
         }
         else
         {
@@ -179,6 +196,9 @@ FMoQResult FMoQSessionWrapper::Connect()
     TSharedRef<FMoQConnectAttempt, ESPMode::ThreadSafe> Attempt = MakeShared<FMoQConnectAttempt, ESPMode::ThreadSafe>();
     Attempt->AttemptId = AttemptId;
     Attempt->Connection = ConnectionContext;
+    Attempt->Api = Api;
+    Attempt->ConnectUrl = ConnectUrl;
+    Attempt->RelayToken = RelayToken;
     void* const Token = GetAttemptRegistry().Register(Attempt);
     ActiveAttempt = Attempt;
     ActiveAttemptToken = Token;
@@ -203,10 +223,11 @@ FMoQResult FMoQSessionWrapper::Connect()
     // so it never runs on the game thread. No lock is held across it.
     FMoQFfiApiRef ApiRef = Api;
     TSharedPtr<FMoQConnectAttempt, ESPMode::ThreadSafe> AttemptPtr = Attempt;
-    FString Url = RelayUrl;
-    Api->LaunchBlocking([ApiRef, NewClient, AttemptPtr, Token, Url]() mutable
+    FString Url = ConnectUrl;
+    FString RelayTokenCopy = RelayToken;
+    Api->LaunchBlocking([ApiRef, NewClient, AttemptPtr, Token, Url, RelayTokenCopy]() mutable
     {
-        RunConnectAttempt(*ApiRef, NewClient, *AttemptPtr, Token, Url);
+        RunConnectAttempt(*ApiRef, NewClient, *AttemptPtr, Token, Url, RelayTokenCopy);
 
         // Hand the client reference back so moq_client_destroy runs on the game thread when this
         // was the last reference. If the dispatcher is shut down the lambda (and the reference) is
@@ -221,7 +242,7 @@ FMoQResult FMoQSessionWrapper::Connect()
     return FMoQResult::FromCode(EMoQErrorCode::Ok, TEXT("Connection initiated (async)"));
 }
 
-void FMoQSessionWrapper::RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQClientRef& InClient, FMoQConnectAttempt& Attempt, void* Token, const FString& Url)
+void FMoQSessionWrapper::RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQClientRef& InClient, FMoQConnectAttempt& Attempt, void* Token, const FString& Url, const FString& InRelayToken)
 {
     // TRF-39: no try/catch here. A Rust panic is not a C++ exception; moq-ffi wraps every export
     // in catch_unwind and reports panics through the MoqResult instead.
@@ -244,6 +265,9 @@ void FMoQSessionWrapper::RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQCl
         {
             Detail = FString::Printf(TEXT("%s (%s)"), *Wrapped.Message, *LastError);
         }
+        // moq-ffi can quote the URL it was given ("Invalid URL scheme: <url>"), and the URL
+        // carries the relay token. Detail is logged and kept as the last connect error.
+        Detail = MoQHelpers::RedactConnectSecrets(Detail, Url, InRelayToken);
         O3D_LOG(LogMoQBridge, Warning, "moq_connect failed (attempt %llu%ls): %ls", Attempt.AttemptId, bStale ? TEXT(", abandoned") : TEXT(""), *Detail);
 
         if (!bStale)
@@ -253,10 +277,10 @@ void FMoQSessionWrapper::RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQCl
                 Connection->LastConnectError = Detail;
             }
             // TRF-11: moq-ffi does not report FAILED on every error path (for example a bad URL
-            // scheme), so publish a terminal state here if the callback did not.
-            if (!Attempt.bTerminalReported.load())
+            // scheme), so publish the end here if the callback reported nothing.
+            if (Attempt.Phase.load() == EMoQAttemptPhase::Connecting)
             {
-                ReportAttemptState(Attempt, MOQ_STATE_FAILED);
+                ReportAttemptState(Attempt, MOQ_STATE_FAILED, FString());
             }
         }
         return;
@@ -274,10 +298,10 @@ void FMoQSessionWrapper::RunConnectAttempt(const FMoQFfiApi& InApi, const FMoQCl
         return;
     }
 
-    if (!Attempt.bTerminalReported.load())
+    if (Attempt.Phase.load() == EMoQAttemptPhase::Connecting)
     {
         // OK without a CONNECTED callback: report it so the owner is not left waiting.
-        ReportAttemptState(Attempt, MOQ_STATE_CONNECTED);
+        ReportAttemptState(Attempt, MOQ_STATE_CONNECTED, FString());
     }
     O3D_LOG(LogMoQBridge, Log, "moq_connect succeeded (attempt %llu)", Attempt.AttemptId);
 }
@@ -321,7 +345,18 @@ void FMoQSessionWrapper::ClearAnnouncedNamespaces()
 {
     FScopeLock Lock(&NamespaceMutex);
     AnnouncedNamespaces.Reset();
+    ReannounceNamespaces.Reset();
     AnnouncedClient = nullptr;
+}
+
+void FMoQSessionWrapper::MarkNamespaceRefused(const FString& Namespace)
+{
+    const FString Normalized = NormalizeValue(Namespace);
+    FScopeLock Lock(&NamespaceMutex);
+    if (AnnouncedNamespaces.Contains(Normalized))
+    {
+        ReannounceNamespaces.Add(Normalized);
+    }
 }
 
 void FMoQSessionWrapper::ClearSubscriberBindings()
@@ -353,6 +388,7 @@ FMoQResult FMoQSessionWrapper::AnnounceOnClient(const FMoQClientRef& ClientRef, 
         return FMoQResult::FromCode(EMoQErrorCode::NotConnected, TEXT("No MoQ client (not connected)"));
     }
 
+    bool bReannounce = false;
     {
         // TRF-8: the cache belongs to one client. After a reconnect (new client) every namespace
         // is announced again, once.
@@ -360,11 +396,16 @@ FMoQResult FMoQSessionWrapper::AnnounceOnClient(const FMoQClientRef& ClientRef, 
         if (AnnouncedClient != ClientRef.Get())
         {
             AnnouncedNamespaces.Reset();
+            ReannounceNamespaces.Reset();
             AnnouncedClient = ClientRef.Get();
         }
         if (AnnouncedNamespaces.Contains(Normalized))
         {
-            return FMoQResult::Ok();
+            if (!ReannounceNamespaces.Contains(Normalized))
+            {
+                return FMoQResult::Ok();
+            }
+            bReannounce = true;
         }
     }
 
@@ -374,12 +415,22 @@ FMoQResult FMoQSessionWrapper::AnnounceOnClient(const FMoQClientRef& ClientRef, 
         : MoqResult{MOQ_ERROR_INTERNAL, nullptr};
 
     FMoQResult Wrapped = FMoQResult::FromResult(RawResult, *Api);
+    Wrapped.Message = RedactSecrets(Wrapped.Message);
+    if (!Wrapped.IsOk() && bReannounce && Wrapped.Message.Contains(TEXT("already announced")))
+    {
+        // The relay had not refused or ended the namespace after all, so moq-ffi still serves it
+        // and there is nothing to announce. moq-ffi has no result code of its own for this
+        // (backend_moq.rs, moq_announce_namespace: MoqErrorInternal, "Namespace already
+        // announced"), hence the text.
+        Wrapped = FMoQResult::Ok();
+    }
     if (Wrapped.IsOk())
     {
         FScopeLock Lock(&NamespaceMutex);
         if (AnnouncedClient == ClientRef.Get())
         {
             AnnouncedNamespaces.Add(Normalized);
+            ReannounceNamespaces.Remove(Normalized);
         }
     }
     else
@@ -422,7 +473,10 @@ FMoQResult FMoQSessionWrapper::CreatePublisher(const FMoQPublisherConfig& Config
     if (Publisher == nullptr)
     {
         // Null return is the failure signal; moq_last_error() on this thread explains it.
-        const FString LastError = MoQFfi::CopyLastErrorOnThisThread(*Api);
+        const FString LastError = RedactSecrets(MoQFfi::CopyLastErrorOnThisThread(*Api));
+        // The usual cause is a namespace the relay refused or ended, which moq-ffi serves again
+        // only after a new announce; the next attempt must not be answered from the cache.
+        MarkNamespaceRefused(NamespaceValue);
         return FMoQResult::FromCode(EMoQErrorCode::Internal, LastError.IsEmpty()
             ? FString::Printf(TEXT("Failed to create publisher for %s/%s"), *NamespaceValue, *TrackValue)
             : FString::Printf(TEXT("Failed to create publisher for %s/%s (%s)"), *NamespaceValue, *TrackValue, *LastError));
@@ -474,7 +528,7 @@ FMoQResult FMoQSessionWrapper::Subscribe(const FMoQSubscriptionConfig& Config, T
         GetSubscriberRegistryFor<FSubscriberBinding>().Unregister(BindingToken);
 
         // Null return is the failure signal; moq_last_error() on this thread explains it.
-        const FString ExtraMessage = MoQFfi::CopyLastErrorOnThisThread(*Api);
+        const FString ExtraMessage = RedactSecrets(MoQFfi::CopyLastErrorOnThisThread(*Api));
         if (!ExtraMessage.IsEmpty())
         {
             return FMoQResult::FromCode(EMoQErrorCode::Internal, FString::Printf(TEXT("Failed to subscribe to %s/%s (%s)"), *NamespaceValue, *TrackValue, *ExtraMessage));
@@ -521,11 +575,20 @@ void FMoQSessionWrapper::HandleConnectionStateThunk(void* UserData, MoqConnectio
     // the wrapper here: only the attempt and its connection context.
     if (const TSharedPtr<FMoQConnectAttempt, ESPMode::ThreadSafe> Attempt = GetAttemptRegistry().Resolve(UserData))
     {
-        ReportAttemptState(*Attempt, State);
+        FString EndReason;
+        if (IsEndState(State) && Attempt->Phase.load() == EMoQAttemptPhase::Connected && Attempt->Api.IsValid())
+        {
+            // A session that ended on its own after CONNECTED. moq_ffi.h (moq_connect): inside this
+            // callback, and only here, moq_last_error() on this library thread says why, and that
+            // is the only way to tell a refused relay token from a network loss. Redacted with the
+            // attempt's own copies: the wrapper's members belong to the game thread.
+            EndReason = MoQHelpers::RedactConnectSecrets(MoQFfi::CopyLastErrorOnThisThread(*Attempt->Api), Attempt->ConnectUrl, Attempt->RelayToken);
+        }
+        ReportAttemptState(*Attempt, State, EndReason);
     }
 }
 
-bool FMoQSessionWrapper::ReportAttemptState(FMoQConnectAttempt& Attempt, MoqConnectionState State)
+bool FMoQSessionWrapper::ReportAttemptState(FMoQConnectAttempt& Attempt, MoqConnectionState State, const FString& EndReason)
 {
     const TSharedPtr<FMoQConnectionContext, ESPMode::ThreadSafe> Connection = Attempt.Connection.Pin();
     if (!Connection.IsValid())
@@ -533,9 +596,25 @@ bool FMoQSessionWrapper::ReportAttemptState(FMoQConnectAttempt& Attempt, MoqConn
         return false;
     }
 
-    if (IsTerminalConnectState(State) && Attempt.bTerminalReported.exchange(true))
+    if (IsEndState(State))
     {
-        // CONNECTED or FAILED was already reported for this attempt.
+        if (Attempt.Phase.exchange(EMoQAttemptPhase::Ended) == EMoQAttemptPhase::Ended)
+        {
+            // FAILED or DISCONNECTED was already reported for this attempt.
+            return false;
+        }
+    }
+    else if (State == MOQ_STATE_CONNECTED)
+    {
+        EMoQAttemptPhase Expected = EMoQAttemptPhase::Connecting;
+        if (!Attempt.Phase.compare_exchange_strong(Expected, EMoQAttemptPhase::Connected))
+        {
+            // CONNECTED twice, or after the attempt ended.
+            return false;
+        }
+    }
+    else if (Attempt.Phase.load() != EMoQAttemptPhase::Connecting)
+    {
         return false;
     }
 
@@ -546,16 +625,21 @@ bool FMoQSessionWrapper::ReportAttemptState(FMoQConnectAttempt& Attempt, MoqConn
             return false;
         }
         Connection->CurrentState = State;
+        if (!EndReason.IsEmpty())
+        {
+            Connection->LastConnectError = EndReason;
+        }
     }
 
     O3D_LOG(LogMoQBridge, Log, "Connection state changed: %ls (attempt %llu)", *LexToString(State), Attempt.AttemptId);
 
-    if (State == MOQ_STATE_DISCONNECTED || State == MOQ_STATE_FAILED)
+    if (IsEndState(State))
     {
-        // TRF-39: moq_last_error() is thread-local and this callback may run on a different
-        // thread from the call that failed, so it is not consulted here. RunConnectAttempt
-        // records connect errors on the failing thread (see GetLastConnectError()).
-        O3D_LOG(LogMoQBridge, Warning, "MoQ session state %ls (attempt %llu)", *LexToString(State), Attempt.AttemptId);
+        // TRF-39: moq_last_error() is thread-local, so the reason is whatever the reporting
+        // thread could read: the thunk for a session that ended on its own, RunConnectAttempt for
+        // a connect that failed (see GetLastConnectError()).
+        O3D_LOG(LogMoQBridge, Warning, "MoQ session state %ls (attempt %llu)%ls%ls", *LexToString(State), Attempt.AttemptId,
+            EndReason.IsEmpty() ? TEXT("") : TEXT(": "), *EndReason);
     }
 
     TWeakPtr<FMoQSessionWrapper, ESPMode::ThreadSafe> WrapperWeak = Connection->Wrapper;

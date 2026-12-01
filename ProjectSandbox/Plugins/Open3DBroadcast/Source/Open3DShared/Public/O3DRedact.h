@@ -30,14 +30,18 @@ namespace O3DRedact
 	OPEN3DSHARED_API FString Value(const FString& Key, const FString& Value);
 
 	/**
-	 * Returns Url with its scheme, host, port and path kept, and with user-info, every query
+	 * Returns Url with its scheme, host and port kept, and with user-info, the path, every query
 	 * value and the fragment replaced by "<redacted>". Query parameter names are kept so a log
-	 * still shows which parameters were set. A string without a query, fragment or user-info
-	 * is returned unchanged.
+	 * still shows which parameters were set. The path is replaced as a whole ("/<redacted>")
+	 * because it can be a credential (Cloudflare's MoQ relays take the relay connection token as
+	 * the path); an empty path or a bare "/" is kept. A string without "://" (a stream id, a
+	 * namespace) keeps its path. A string without a path, query, fragment or user-info is
+	 * returned unchanged.
 	 *
 	 * Examples:
-	 *   "wss://relay.example.com:443/moq?jwt=abc&x=1" -> "wss://relay.example.com:443/moq?jwt=<redacted>&x=<redacted>"
-	 *   "https://user:pw@host/token#frag"            -> "https://<redacted>@host/token#<redacted>"
+	 *   "wss://relay.example.com:443/moq?jwt=abc&x=1" -> "wss://relay.example.com:443/<redacted>?jwt=<redacted>&x=<redacted>"
+	 *   "https://user:pw@host/token#frag"            -> "https://<redacted>@host/<redacted>#<redacted>"
+	 *   "mocap/session1/actor"                        -> "mocap/session1/actor"
 	 */
 	OPEN3DSHARED_API FString Url(const FString& Url);
 }

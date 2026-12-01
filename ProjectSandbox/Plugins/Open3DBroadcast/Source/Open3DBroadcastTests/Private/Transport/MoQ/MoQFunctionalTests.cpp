@@ -181,7 +181,10 @@ bool FMoQSenderReconnectReannounceTest::RunTest(const FString& Parameters)
 		}
 		TestEqual(TEXT("No extra announces while connected"), Fake->GetAnnounceLog().Num(), 3);
 
-		// Unexpected drop reported by moq-ffi.
+		// Unexpected drop reported by moq-ffi, on a session that had been up for a while: a
+		// session that ends right after connecting counts as a failed connect and waits longer
+		// (SessionEnd.EarlyEndKeepsBackingOff).
+		Clock.Advance(16.0);
 		TestTrue(TEXT("Fake fired DISCONNECTED"), Fake->FireConnectionState(1, MOQ_STATE_DISCONNECTED));
 		MoQFakeTest::Pump();
 		TestEqual(TEXT("All three publishers released on disconnect"), Fake->GetPublishersDestroyed(), 3);
@@ -380,10 +383,13 @@ bool FMoQLastErrorHandlingTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("moq_last_error read for the null subscriber"), Fake->GetLastErrorCalls(), 2);
 	TestTrue(TEXT("...on the calling thread"), Fake->GetLastErrorCallerThreads().Last() == ThisThread);
 
-	// An unexpected state callback must not consult moq_last_error: another thread owns it.
+	// A session that ends on its own after CONNECTED: moq-ffi sets the reason as the last error
+	// of the thread that runs the callback, so it is read there, once (moq_ffi.h, moq_connect).
+	// Before the Draft 18 build no reason was available and the callback read nothing.
 	TestTrue(TEXT("Fake fired DISCONNECTED"), Fake->FireConnectionState(2, MOQ_STATE_DISCONNECTED));
 	MoQFakeTest::Pump();
-	TestEqual(TEXT("State callback read no thread-local error"), Fake->GetLastErrorCalls(), 2);
+	TestEqual(TEXT("The session-end callback read the reason once"), Fake->GetLastErrorCalls(), 3);
+	TestTrue(TEXT("...on the thread that ran the callback"), Fake->GetLastErrorCallerThreads().Last() == ThisThread);
 	TestFalse(TEXT("Session reads disconnected"), Session.IsConnected());
 
 	Session.Disconnect();
@@ -675,6 +681,8 @@ bool FMoQReceiverSessionLossDropsQueuedTest::RunTest(const FString& Parameters)
 		}
 		MoQFakeTest::Pump(); // data callbacks -> receive queue
 		const int64 DroppedBefore = Receiver.GetStats().DroppedFrames;
+		// A session that had been up for a while (see Sender.ReconnectReannounces).
+		Clock.Advance(16.0);
 		TestTrue(TEXT("Fake fired DISCONNECTED"), Fake->FireConnectionState(1, MOQ_STATE_DISCONNECTED));
 		MoQFakeTest::Pump();
 

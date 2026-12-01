@@ -45,6 +45,14 @@ FString FMoQFfiSupport::GetVersion(const FO3DFfiLibrary& Library)
 	return FString();
 }
 
+bool FMoQFfiSupport::IsSupportedVersion(const FString& Version)
+{
+	// moq-ffi exports no structured ABI version; until it does, the draft marker in the version
+	// string is the only build check available ("moq_ffi 0.1.0 (IETF Draft 18)"). Builds for
+	// another draft cannot talk to a Draft 18 relay.
+	return Version.Contains(TEXT("(IETF Draft 18)"), ESearchCase::CaseSensitive);
+}
+
 bool FMoQFfiSupport::ValidateLibrary(const FO3DFfiLibrary& Library, FString& OutError)
 {
 	if (!Library.IsLoaded())
@@ -77,13 +85,11 @@ bool FMoQFfiSupport::ValidateLibrary(const FO3DFfiLibrary& Library, FString& Out
 	}
 
 	// TRF-29: moq_version is a required export (checked above), so an empty version here means
-	// the library returned null, which is a mismatch too. moq-ffi exports no structured ABI
-	// version; until it does, the Draft 07 marker in the version string is the only build check
-	// available (the shipped DLL reports "moq_ffi 0.1.0 (IETF Draft 07)").
+	// the library returned null, which is a mismatch too.
 	const FString Version = GetVersion(Library);
-	if (Version.IsEmpty() || !Version.Contains(TEXT("Draft 07")))
+	if (!IsSupportedVersion(Version))
 	{
-		OutError = FString::Printf(TEXT("MoQ FFI build mismatch (reported '%s'). Rebuild moq-ffi with --features with_moq_draft07."), *Version);
+		OutError = FString::Printf(TEXT("MoQ FFI build mismatch (reported '%s'); this module needs the IETF Draft 18 build. Rebuild moq-ffi with --features with_moq_draft18."), *Version);
 		return false;
 	}
 

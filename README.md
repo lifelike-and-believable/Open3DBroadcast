@@ -17,7 +17,7 @@ Open3DBroadcast streams skeletal animation and animation curves (morph targets) 
 | Engine | Unreal Engine 5.7 and 5.8 | Unreal Engine 5.7 and 5.8 |
 | Platform | Win64 (Editor, Game and Client targets) | Win64 |
 | Status | Beta; the MoQ transport is Experimental | Beta |
-| Transports | Loopback, Sockets (TCP/UDP), NNG, MoQ (draft-ietf-moq-transport-07) | WebRTC through LiveKit |
+| Transports | Loopback, Sockets (TCP/UDP), NNG, MoQ (draft-ietf-moq-transport-18) | WebRTC through LiveKit |
 | Docs | [README](ProjectSandbox/Plugins/Open3DBroadcast/README.md), [User Guide](ProjectSandbox/Plugins/Open3DBroadcast/USER_GUIDE.md), [Transport comparison](ProjectSandbox/Plugins/Open3DBroadcast/Transport_Module_Comparison.md) | [README](ProjectSandbox/Plugins/Open3DBroadcastWebRTC/README.md), [User Guide](ProjectSandbox/Plugins/Open3DBroadcastWebRTC/USER_GUIDE.md) |
 
 The add-on depends on Open3DBroadcast and is installed next to it (ADR 0002).

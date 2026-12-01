@@ -12,6 +12,9 @@
 
 #include "HAL/CriticalSection.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/OutputDevice.h"
+#include "Misc/OutputDeviceRedirector.h"
+#include "Misc/ScopeLock.h"
 #include "Transport/O3DSerializedFrameConsumer.h"
 #include "Templates/Function.h"
 
@@ -64,6 +67,50 @@ namespace O3DTests
 	 */
 	OPEN3DBROADCASTTESTS_API bool SendSubjectList(IOpen3DSender& Sender, const O3DS::SubjectList& List);
 }
+
+/** Captures every log line while alive, so a test can assert a value was never logged. */
+class FO3DLogCapture final : public FOutputDevice
+{
+public:
+	FO3DLogCapture()
+	{
+		GLog->AddOutputDevice(this);
+	}
+
+	virtual ~FO3DLogCapture() override
+	{
+		GLog->RemoveOutputDevice(this);
+	}
+
+	virtual void Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity, const FName& Category) override
+	{
+		FScopeLock Lock(&Mutex);
+		Lines.Add(FString(V));
+	}
+
+	virtual bool CanBeUsedOnAnyThread() const override
+	{
+		return true;
+	}
+
+	bool AnyLineContains(const FString& Needle)
+	{
+		GLog->Flush();
+		FScopeLock Lock(&Mutex);
+		for (const FString& Line : Lines)
+		{
+			if (Line.Contains(Needle, ESearchCase::CaseSensitive))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+private:
+	FCriticalSection Mutex;
+	TArray<FString> Lines;
+};
 
 /** Serialized-frame consumer that records every frame. Thread-safe. */
 class OPEN3DBROADCASTTESTS_API FO3DRecordingFrameConsumer : public ISerializedFrameConsumer

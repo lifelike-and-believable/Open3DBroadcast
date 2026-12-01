@@ -24,6 +24,16 @@ namespace MoQHelpers
 	static constexpr TCHAR kKeyRelayUrl[] = TEXT("relay_url");
 	static constexpr TCHAR kKeyRelayUrlAlt[] = TEXT("moq.relay");
 	
+	/**
+	 * Secret option key for the relay connection token (ADR 0004). Its schema entry is Secret, so
+	 * the value lives in FO3DSecretStore and reaches the transport only in
+	 * FO3DTransportConfig::Secrets. No alternative key: an undeclared one would be an ordinary,
+	 * saved option.
+	 */
+	static constexpr TCHAR kKeyRelayToken[] = TEXT("relay_token");
+	/** Environment variable for the relay token; a non-default credential profile first tries "<NAME>__<PROFILE>". */
+	static constexpr TCHAR kRelayTokenEnvVar[] = TEXT("O3DB_MOQ_RELAY_TOKEN");
+
 	/** Configuration key for track namespace */
 	static constexpr TCHAR kKeyTrackNamespace[] = TEXT("track_namespace");
 	static constexpr TCHAR kKeyTrackNamespaceAlt[] = TEXT("moq.namespace");
@@ -82,6 +92,15 @@ namespace MoQHelpers
 	constexpr double kMinConnectTimeoutSeconds = 1.0;
 	constexpr double kMaxConnectTimeoutSeconds = 120.0;
 
+	/**
+	 * A session that ends sooner than this after it connected counts as a failed connect: the
+	 * reconnect backoff keeps growing instead of starting over. A relay that refuses the relay
+	 * token accepts the connection and ends the session a fraction of a second later, which
+	 * would otherwise be retried twice a second for ever. As long as the longest backoff, so a
+	 * session has to outlast one full wait before the backoff forgets the failures before it.
+	 */
+	constexpr double kMinStableSessionSeconds = kMaxReconnectDelaySeconds;
+
 	/** Interval between error log messages to avoid spam */
 	constexpr double kErrorLogIntervalSeconds = 5.0;
 	
@@ -112,6 +131,16 @@ namespace MoQHelpers
 	
 	/** Maximum length for track names */
 	constexpr int32 kMaxTrackNameLength = 128;
+
+	/** moq-ffi refuses a namespace with more fields ('/'-separated parts) than this (moq_ffi.h, moq_announce_namespace). */
+	constexpr int32 kMaxNamespaceFields = 32;
+
+	/** moq-ffi refuses a connect URL path longer than this many bytes (moq_ffi.h, moq_connect). */
+	constexpr int32 kMaxConnectPathBytes = 1024;
+
+	// moq-ffi also refuses a namespace plus track name over 4096 bytes. The limits above keep
+	// every name under it: a TCHAR is at most 3 bytes of UTF-8.
+	static_assert((kMaxNamespaceLength + kMaxTrackNameLength) * 3 <= 4096, "A namespace and track name must fit moq-ffi's 4096-byte limit");
 	
 	// ─────────────────────────────────────────────────────────────────────────
 	// Helper Functions
@@ -123,7 +152,8 @@ namespace MoQHelpers
 	/**
 	 * Sanitize a string for use as a track namespace or name component.
 	 * Removes non-alphanumeric characters except underscore and dash.
-	 * Optionally allows forward slashes for namespace paths.
+	 * Optionally allows forward slashes for namespace paths; empty fields (a leading or trailing
+	 * '/', "a//b") are then removed, because moq-ffi refuses a namespace that has one.
 	 * 
 	 * @param Value Input string
 	 * @param bAllowSlash Whether to allow '/' characters
@@ -178,6 +208,43 @@ namespace MoQHelpers
 	FString ResolveRelayUrl(const FO3DTransportConfig& Config);
 	
 	/**
+	 * False, with OutError naming the option, when Namespace has more than kMaxNamespaceFields
+	 * fields. TrackLabel ("mocap", "audio", "control") says which track's namespace it is: the
+	 * audio and control namespaces can have one field more than the one the user set.
+	 */
+	bool ValidateNamespaceFields(const FString& Namespace, const TCHAR* TrackLabel, FString& OutError);
+
+	/** The trimmed relay_token secret from Config.Secrets, or empty when it is not set. */
+	FString ResolveRelayToken(const FO3DTransportConfig& Config);
+
+	/**
+	 * The URL moq_connect receives: RelayUrl, with Token appended as its path when Token is set
+	 * (Cloudflare's draft-18 relays read the relay connection token from the URL path). With a
+	 * token, RelayUrl must be the relay address only (scheme, host, port, at most a trailing '/')
+	 * and Token one path segment. Either way the resulting path must be one moq_connect accepts
+	 * (moq_ffi.h): at most kMaxConnectPathBytes bytes, no empty segment, no '%', and only
+	 * characters a URL path carries unescaped (printable ASCII without '/', backslash, '?', '#',
+	 * '%', '"', '<', '>', '^', '`', '{', '}' inside a segment). Otherwise returns false and sets
+	 * OutError, which names the option and never the token or the URL.
+	 */
+	bool BuildConnectUrl(const FString& RelayUrl, const FString& Token, FString& OutUrl, FString& OutError);
+
+	/**
+	 * Text with ConnectUrl replaced by its O3DRedact::Url form, and Token and ConnectUrl's path
+	 * replaced by "<redacted>", for moq-ffi messages that may echo the URL moq_connect received.
+	 */
+	FString RedactConnectSecrets(const FString& Text, const FString& ConnectUrl, const FString& Token);
+
+	/**
+	 * What a sender or receiver reports when its session ends: "The MoQ session failed" or
+	 * "... disconnected", followed by Reason (moq-ffi's redacted "Session ended: ...") when there
+	 * is one. With bEndedEarly (sooner than kMinStableSessionSeconds after connecting, after
+	 * UptimeSeconds) it says that the relay ended the session right after connecting and names
+	 * the usual cause, the Relay Token, without claiming it is the cause.
+	 */
+	FString DescribeSessionLoss(MoqConnectionState State, const FString& Reason, bool bEndedEarly, double UptimeSeconds);
+
+	/**
 	 * Resolve the delivery mode from config.
 	 * Checks delivery_mode > moq.delivery, defaults to stream mode.
 	 * 
@@ -188,8 +255,11 @@ namespace MoQHelpers
 
 	/**
 	 * Capabilities of the MoQ transport (ADR 0007 item 4). Delivery is Unreliable in both delivery
-	 * modes until ordering across groups in stream mode is verified (ADR 0005 Q5). The same for
-	 * every config today. Any thread.
+	 * modes. ADR 0005 Q5 asked whether stream mode keeps objects in order across groups: it does
+	 * not. moq-ffi v0.2.1 makes the payloads published within 20 ms one group on one QUIC stream,
+	 * in order; groups are separate streams, which are not ordered against each other (objects
+	 * 20 ms apart arrived swapped through Cloudflare's relay on 2026-12-01, with one stream per
+	 * object). The same for every config today. Any thread.
 	 */
 	FO3DTransportCapabilities GetCapabilities(const FO3DTransportConfig& Config);
 	

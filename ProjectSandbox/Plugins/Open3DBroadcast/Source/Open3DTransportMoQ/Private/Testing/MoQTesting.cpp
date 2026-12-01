@@ -10,6 +10,7 @@
 #include "Receiver/MoQReceiver.h"
 #include "Sender/MoQSender.h"
 #include "Shared/MoQAsyncDispatcher.h"
+#include "Shared/MoQFfiSupport.h"
 #include "Shared/MoQHandles.h"
 #include "Shared/MoQHelpers.h"
 #include "Shared/MoQSessionWrapper.h"
@@ -97,9 +98,9 @@ FMoQTestSession::~FMoQTestSession()
 	Impl->Session.Reset();
 }
 
-FMoQTestResult FMoQTestSession::Initialize(const FString& RelayUrl)
+FMoQTestResult FMoQTestSession::Initialize(const FString& RelayUrl, const FString& RelayToken)
 {
-	return Flatten(Impl->Session->Initialize(RelayUrl));
+	return Flatten(Impl->Session->Initialize(RelayUrl, RelayToken));
 }
 
 FMoQTestResult FMoQTestSession::Connect()
@@ -288,6 +289,11 @@ namespace MoQTesting
 	FMoQTestResult MakeResultFromRawCode(MoqResultCode RawCode, const FString& Message)
 	{
 		return Flatten(FMoQResult::FromCode(ToMoQErrorCode(RawCode), Message, RawCode));
+	}
+
+	bool IsSupportedFfiVersion(const FString& Version)
+	{
+		return FMoQFfiSupport::IsSupportedVersion(Version);
 	}
 }
 
