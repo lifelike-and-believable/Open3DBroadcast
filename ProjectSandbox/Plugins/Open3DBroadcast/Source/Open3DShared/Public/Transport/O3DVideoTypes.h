@@ -87,7 +87,7 @@ struct FO3DVideoFrame
 
 /**
  * One encoded access unit and what the video payload carries with it (ADR 0016 item 3). An
- * encoder (FO3DVideoEncoder) fills the codec, flags, size, capture time and Data; the caller adds
+ * encoder (IO3DVideoEncoder) fills the codec, flags, size, capture time and Data; the caller adds
  * the stream label, subject and timecode. A receiver that parsed a payload fills every field.
  */
 struct FO3DVideoAccessUnit

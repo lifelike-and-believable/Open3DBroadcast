@@ -30,7 +30,7 @@ Paths are relative to `Public/`.
 | Receive path | `Transport/O3DUnifiedReceiveDemux.h` | `FO3DUnifiedReceiveDemux`: splits received messages into mocap, audio and control, and counts what it drops |
 | Envelope | `O3DUnifiedMessage.h` | `FUnifiedHeader`, `ParseUnifiedMessage`, `CreateUnifiedMessage`, `WriteControlEnvelope`, `TryGetControlPayload` |
 | Audio | `O3DAudioFrameCodec.h`, `O3DAudioSerialization.h`, `O3DAudioOpus.h`, `O3DAudioResampler.h`, `O3DSinkAudioEncoder.h`, `O3DAudioBus.h` | `FFrameEncoder`, `FFrameDecoder`, `FMultiStreamFrameDecoder`, the audio payload (de)serializers, the libOpus wrappers, `FO3DAudioResampler`, `FO3DSinkAudioEncoder`, `FO3DAudioBus` |
-| Video | `O3DVideoSerialization.h` | The video payload (de)serializers, `EVideoParseError`, `FParseRejectCounts` (ADR 0016 item 3) |
+| Video | `O3DVideoSerialization.h`, `O3DVideoEncoder.h`, `O3DVideoDecoder.h` | The video payload (de)serializers, `EVideoParseError`, `FParseRejectCounts` (ADR 0016 item 3); the codec interfaces `IO3DVideoEncoder`, `IO3DVideoEncoderFactory`, `IO3DVideoDecoder`, `IO3DVideoDecoderFactory` (ADR 0016 item 8), implemented by Open3DVideo and registered on `FO3DRuntimeContext` |
 | Control | `O3DControlTypes.h`, `O3DControlBus.h`, `O3DControlConvert.h` | `FO3DControlValue`, `FO3DControlBus`, the engine-to-core conversions |
 | Credentials | `O3DSecretStore.h`, `O3DCredentialLibrary.h`, `O3DRedact.h` | `FO3DSecretStore` (session, then environment, then user settings), `UO3DCredentialLibrary` (write-only Blueprint nodes), `O3DRedact` for logs |
 | Runtime services and metrics | `O3DRuntimeContext.h`, `O3DRuntimeSubsystem.h`, `O3DPerformanceMetrics.h` | `FO3DRuntimeContext`, `UO3DRuntimeSubsystem`, the sender and receiver counters, `o3d.DumpMetrics` |
@@ -63,11 +63,13 @@ ones with `check(IsInGameThread())` where the row says so.
 | `FO3DQueuedSenderAudioSink` | `SubmitPcm`: any thread; no lock is held across a socket or FFI call. |
 | `FO3DQueuedSenderVideoSink` | `SubmitAccessUnit`: any thread; its own lock guards the per-label state only and is never held across the enqueue. |
 | `O3DVideo` (de)serializers | Pure functions, any thread. `FParseRejectCounts`: not thread-safe, one per receiving thread. |
+| `IO3DVideoEncoder`, `IO3DVideoDecoder` | One worker per stream (its encode or decode thread), never the game or render thread. `IO3DVideoEncoder::SetRates` and `RequestKeyframe`: any thread, never block. |
+| `IO3DVideoEncoderFactory`, `IO3DVideoDecoderFactory` | Any thread, concurrently; they open no codec session (`Initialize` does). |
 | `FO3DUnifiedReceiveDemux` | Not thread-safe: used only on the thread that calls the receiver's `Poll`, including its setters. |
 | `FFrameEncoder`, `FFrameDecoder`, `FMultiStreamFrameDecoder`, `FO3DAudioOpusEncoder`, `FO3DAudioOpusDecoder`, `FO3DAudioResampler`, `FO3DReconnectPolicy` | Not thread-safe; stateful. One instance per stream (or producer thread), used by one thread. |
 | `FO3DSinkAudioEncoder`, `FO3DAudioSubjectSlot` | Thread-safe; each takes only its own lock. |
 | `FO3DAudioBus`, `FO3DControlBus` | Game thread only (checked). |
-| `FO3DRuntimeContext` | Any thread; its metrics are thread-safe, its buses game thread only. `UO3DRuntimeSubsystem`: game thread (checked). |
+| `FO3DRuntimeContext` | Any thread; its metrics and video factory accessors are thread-safe, its buses game thread only. `UO3DRuntimeSubsystem`: game thread (checked). |
 | Metrics (`FO3DPerformanceMetrics`, the counter handles, the metrics registry) | Thread-safe; counter updates take no lock. |
 | `FO3DSecretStore` | Thread-safe. The user-settings store is consulted only on the game thread. |
 | `FO3DFfiLibrary` | `Load`, `Unload`: game thread. `GetNumLiveInstances`: any thread. |

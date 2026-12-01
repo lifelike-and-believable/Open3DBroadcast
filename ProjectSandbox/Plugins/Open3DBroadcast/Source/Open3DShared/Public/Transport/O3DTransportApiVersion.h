@@ -114,6 +114,9 @@
 // are new. FO3DSendQueue gained the Video item kind (EO3DSendItemKind::Video, FO3DSendItem::bKeyframe
 // and MakeVideo) with Video limits and stats; FO3DQueuedSenderVideoSink and O3DVideoSerialization
 // are new.
+// IO3DVideoEncoder, IO3DVideoEncoderFactory, IO3DVideoDecoder and IO3DVideoDecoderFactory are new
+// in Open3DShared, and FO3DRuntimeContext gained the video factory setters and getters (and changed
+// layout), so a transport reaches the host's codecs without depending on Open3DVideo.
 
 namespace O3DTransport
 {

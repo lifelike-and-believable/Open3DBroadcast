@@ -3,13 +3,18 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Templates/SharedPointer.h"
+#include "Templates/UniquePtr.h"
 #include "Transport/O3DVideoTypes.h"
 
 /*
- * The backend-neutral video encoder (ADR 0016 item 7, ADR 0017 item 7). One interface for MoQ,
- * which drives it with fixed settings (CBR, a keyframe every second, a keyframe after a queue
- * drop), and for WebRTC's host encoder path, where libwebrtc drives it through SetRates and
- * RequestKeyframe. The backends (NVENC, AMF, the Media Foundation MFT, LibVpx) come in WP-V3.
+ * The backend-neutral video encoder (ADR 0016 items 7 and 8, ADR 0017 item 7). One interface for
+ * MoQ, which drives it with fixed settings (CBR, a keyframe every second, a keyframe after a
+ * queue drop), and for WebRTC's host encoder path, where libwebrtc drives it through SetRates and
+ * RequestKeyframe. It lives in Open3DShared, not Open3DVideo, because transports reach it and
+ * cannot depend on Open3DVideo: they get encoders from the IO3DVideoEncoderFactory registered on
+ * their FO3DRuntimeContext. The backends (NVENC, AMF, the Media Foundation MFT, LibVpx) and the
+ * factory that registers them come in WP-V3.
  *
  * H.264 is encoded only by the OS and driver hardware encoders (NVENC, AMF, the Media
  * Foundation MFT): no H.264 code ships with the plugin (ADR 0016 item 6, counsel's condition).
@@ -63,10 +68,10 @@ struct FO3DVideoEncoderConfig
  * any thread (the send queue's producer, libwebrtc's threads), never block, and take effect at
  * the next Encode.
  */
-class FO3DVideoEncoder
+class IO3DVideoEncoder
 {
 public:
-	virtual ~FO3DVideoEncoder() = default;
+	virtual ~IO3DVideoEncoder() = default;
 
 	/** The backend this instance uses. Any thread. */
 	virtual EO3DVideoEncoderBackend GetBackend() const = 0;
@@ -88,3 +93,36 @@ public:
 	/** The next encoded frame is a keyframe. */
 	virtual void RequestKeyframe() = 0;
 };
+
+/** The encoder backends this machine has for one codec. */
+struct FO3DVideoEncoderCapability
+{
+	EO3DVideoCodec Codec = EO3DVideoCodec::H264;
+	/** In the order Create picks them. Never empty: a codec with no backend is not listed. */
+	TArray<EO3DVideoEncoderBackend> Backends;
+};
+
+/**
+ * Creates encoders for the backends this machine has (ADR 0016 item 8). Registered on an
+ * FO3DRuntimeContext (SetVideoEncoderFactory) by Open3DVideo; a transport that finds none there
+ * has no host encoder and falls back (MoQ sends no video, WebRTC uses libwebrtc's own encoders).
+ *
+ * Threading: any thread, concurrently. Neither function opens an encoder session; Initialize does.
+ */
+class IO3DVideoEncoderFactory
+{
+public:
+	virtual ~IO3DVideoEncoderFactory() = default;
+
+	/** One entry per codec this machine can encode; empty when it can encode none. */
+	virtual TArray<FO3DVideoEncoderCapability> GetCapabilities() const = 0;
+
+	/**
+	 * An encoder of the first backend for Codec that supports Config (size, frame rate), not yet
+	 * initialized: the caller calls Initialize(Config) on its encode worker. nullptr when no
+	 * backend can, or when Config.Codec is not Codec.
+	 */
+	virtual TUniquePtr<IO3DVideoEncoder> Create(EO3DVideoCodec Codec, const FO3DVideoEncoderConfig& Config) const = 0;
+};
+
+using FO3DVideoEncoderFactoryPtr = TSharedPtr<IO3DVideoEncoderFactory, ESPMode::ThreadSafe>;

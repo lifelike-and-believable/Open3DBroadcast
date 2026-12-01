@@ -92,7 +92,7 @@ public:
      * unit the video payload cannot carry (O3DVideo::SerializeVideoPayload), and
      * DroppedBackpressure when the video queue is full, or when a drop on this stream left it
      * waiting for a keyframe: the caller then asks its encoder for one
-     * (FO3DVideoEncoder::RequestKeyframe; ADR 0016 item 9).
+     * (IO3DVideoEncoder::RequestKeyframe; ADR 0016 item 9).
      */
     virtual EO3DSendResult SubmitAccessUnit(FO3DVideoAccessUnit&& AccessUnit) = 0;
 };

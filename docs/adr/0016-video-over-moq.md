@@ -128,7 +128,8 @@ later PRs need a fixed wire contract.
 
 2. **Module.** A runtime module `Open3DVideo` in the main plugin holds capture, encode, decode and display. It depends
    on the engine's Electra and AVCodecs plugins (engine plugins, so Fab's rule against user-made plugin dependencies
-   does not apply); no other module of the plugin depends on it, so a project that leaves video off loads neither.
+   does not apply); no other module of the plugin depends on it. How `Open3DVideo` depends on Electra and AVCodecs is
+   an open question (Q10, maintainer).
    The byte layout of the video payload (item 3) is plain serialization, needed by the MoQ transport without Electra
    or AVCodecs, so it lives in `Open3DShared` as `O3DVideoSerialization`, beside `O3DAudioSerialization`.
 
@@ -204,7 +205,7 @@ later PRs need a fixed wire contract.
    codec or size changes. A decoder that cannot be created for a codec is reported once through the runtime context,
    and that stream is dropped.
 
-7. **Encoder: `FO3DVideoEncoder`, backend-neutral** (ADR 0017 item 7). It takes a codec, resolution, frame rate,
+7. **Encoder: `IO3DVideoEncoder`, backend-neutral** (ADR 0017 item 7). It takes a codec, resolution, frame rate,
    rate control and keyframe interval, encodes BGRA frames, and exposes `SetRates(bitrate, fps)` and
    `RequestKeyframe()` so a caller outside it can drive it (ADR 0017 *Consequences*). The backend is one of
    **NVENC | AMF | MediaFoundation | LibVpx**, picked per codec and GPU:
@@ -212,7 +213,7 @@ later PRs need a fixed wire contract.
      For H.264 the backend is picked per GPU: NVENC on NVIDIA, AMF on AMD, the MFT otherwise.
    - **MediaFoundation**: the Windows Media Foundation H.264 encoder MFT, an operating-system component that reaches
      Intel Quick Sync and other vendors' hardware MFTs. AVCodecs has no Media Foundation video encoder (WMFCodecs is
-     audio only), so this backend is our own small wrapper behind `FO3DVideoEncoder`. **Unverified:** nothing has
+     audio only), so this backend is our own small wrapper behind `IO3DVideoEncoder`. **Unverified:** nothing has
      been built or measured with it.
    - H.264 on MoQ and WebRTC uses only these OS and driver encoders (maintainer, 2026-12-01; counsel's condition,
      Q1). The plugin ships no H.264 code, and no codec library of its own: NVENC and AMF are in the GPU driver, the
@@ -228,13 +229,21 @@ later PRs need a fixed wire contract.
    |---|---|---|
    | Capture | `UO3DSenderVideoCaptureComponent` | Render-thread copy into a `PF_B8G8R8A8` shared render target, then **either** a GPU texture with a fence **or** a CPU BGRA readback; the fence wait and the readback map run on a worker, never the game thread |
    | Sender seam | `IO3DSenderVideoSink::SubmitFrame(label, frame, capture time)` | `frame` is the texture and fence, or the CPU BGRA buffer (the readback path, for WebRTC Path A) |
-   | Encoder | `FO3DVideoEncoder` | Item 7 |
+   | Encoder | `IO3DVideoEncoder`, `IO3DVideoEncoderFactory` | Item 7. The factory creates an encoder for a codec and config and reports which backends this machine has per codec |
+   | Decoder | `IO3DVideoDecoder`, `IO3DVideoDecoderFactory` | `Decode` appends the frames ready now and `PollFrames` those ready later (Electra delivers asynchronously); one worker per stream, never the game or render thread. The factory creates a decoder for a codec and lists the codecs it supports |
    | Receiver seam | `IO3DReceiverVideoSink` | Delivers an NV12 GPU texture (Electra) or I420 planes (WebRTC, LibVpx) |
    | Display | `UO3DRemoteVideoComponent` | A texture for a material |
    | Capabilities | `bVideoSend`, `bVideoReceive` in `FO3DTransportCapabilities` | Folded into `O3D_TRANSPORT_API_VERSION` 5, which no release has carried |
 
    On MoQ the sink is `Open3DVideo`'s encoding sink: it encodes and hands each access unit to the transport, so
    `Open3DTransportMoQ` does not depend on Electra or AVCodecs.
+
+   The codec interfaces and factories live in `Open3DShared`, not `Open3DVideo`, because transports cannot depend on
+   `Open3DVideo` and the WebRTC transport (ADR 0017 Path B) needs our encoders, and our Media Foundation decoder to
+   receive H.264. `Open3DVideo` registers its factories on the runtime context (ADR 0012) with
+   `FO3DRuntimeContext::SetVideoEncoderFactory` and `SetVideoDecoderFactory`; a transport asks its context with
+   `GetVideoEncoderFactory` and `GetVideoDecoderFactory`. None registered (nullptr) means the transport falls back:
+   MoQ sends no video and delivers received access units only; WebRTC uses libwebrtc's own codecs.
 
 9. **Sender threading** (ADR 0008).
    - The capture component copies on the render thread after the media texture's BGRA conversion, enqueued from the
@@ -283,8 +292,8 @@ later PRs need a fixed wire contract.
 |---|---|---|
 | WP-V1 | This ADR; envelope kind 3 and codecs 4 to 7 in `src/o3ds/wire_format.h` with a core test; the video payload in `docs/wire-format.md`; the MoQ track name reserved in the transport README; CHANGELOG. | nothing |
 | WP-V2 | Shared seams and MoQ plumbing. Headers first, for the WebRTC thread: `IO3DSenderVideoSink`, `IO3DReceiverVideoSink`, the capability flags, `EO3DSendItemKind::Video`. Then `O3DVideoSerialization` in `Open3DShared` with UE tests (`Open3DBroadcast.Shared.VideoSerialization.*`), the `video/` publisher and subscriber in `Open3DTransportMoQ`, the conformance profile's video case. | maintainer sign-off |
-| WP-V3 | Sender: `Open3DVideo` module, `UO3DSenderVideoCaptureComponent`, `FO3DVideoEncoder` (NVENC, AMF, MediaFoundation, LibVpx), the encoding sink. | WP-V2 |
-| WP-V4 | Receiver: per-stream worker, reorder and keyframe gate, Electra decode with the 5.7/5.8 shim, `UO3DRemoteVideoComponent`, runtime-context metrics. | WP-V2 |
+| WP-V3 | Sender: `Open3DVideo` module, `UO3DSenderVideoCaptureComponent`, the `IO3DVideoEncoder` backends (NVENC, AMF, MediaFoundation, LibVpx) and their `IO3DVideoEncoderFactory`, the encoding sink. | WP-V2 |
+| WP-V4 | Receiver: per-stream worker, reorder and keyframe gate, the `IO3DVideoDecoder` backends (Electra decode with the 5.7/5.8 shim, LibVpx) and their `IO3DVideoDecoderFactory`, `UO3DRemoteVideoComponent`, runtime-context metrics. | WP-V2 |
 | WP-V5 | A sample map and the user docs. | WP-V3, WP-V4 |
 | WP-V6 | Desk verification (below). | all |
 
@@ -312,6 +321,7 @@ later PRs need a fixed wire contract.
 | Q7 | Desk checks: glass to glass; a second GPU vendor, with H.264 through AMF and the Media Foundation MFT; AV1 and VP8/VP9 on MoQ (encode and Electra or LibVpx decode); the real O3DS sender with video on; a real network. | Maintainer at the desk | Not verified |
 | Q8 | Has the relay publish token exposed during the spike been rotated? | Maintainer | Not confirmed |
 | Q9 | If another component (VMCLiveLink, Open3DPuppet) will consume video, write the contract in `live-virtual-performance` first. | Maintainer | No other consumer in 1.0 |
+| Q10 | Enable Electra and AVCodecs from the plugin's .uplugin (loaded in every project; AVCodecs is Experimental) or ship video as a second plugin in the package? | Maintainer | Enable from the .uplugin |
 
 **needs-verification:**
 

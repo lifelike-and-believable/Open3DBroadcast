@@ -12,11 +12,10 @@ public class Open3DVideo : ModuleRules
 
         O3DBuildFlags.Apply(Target, this);
 
-        // Video capture, encode, decode and display (ADR 0016 item 2). Public: O3DVideoEncoder.h
-        // uses the video types in Open3DShared. No Electra or AVCodecs yet: listing those engine
-        // plugins in the .uplugin would load them for every project, video on or off, which
-        // ADR 0016 item 2 rules out; WP-V3 decides how they are brought in.
-        PublicDependencyModuleNames.AddRange(new string[]
+        // Video capture, encode, decode and display (ADR 0016 item 2). Open3DShared holds the codec
+        // interfaces and the FO3DRuntimeContext that the WP-V3/V4 backends register on. No Electra
+        // or AVCodecs yet: how this module depends on them is open (ADR 0016 Q10).
+        PrivateDependencyModuleNames.AddRange(new string[]
         {
             "Core",
             "Open3DShared"

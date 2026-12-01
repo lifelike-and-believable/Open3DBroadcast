@@ -238,10 +238,24 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
   `O3DS::EUnifiedKind::Video` and `EUnifiedCodec::H264`/`AV1`/`VP8`/`VP9` mirror the core's
   reserved values (static_asserts in `O3DUnifiedMessage.cpp`). `Open3DShared` depends publicly
   on `RHI`. The WebRTC add-on builds against these unchanged.
-- **New runtime module `Open3DVideo`** with the backend-neutral encoder interface
-  `FO3DVideoEncoder` (`Initialize`, `Encode`, `SetRates`, `RequestKeyframe`; backends NVENC,
-  AMF, MediaFoundation, LibVpx in WP-V3). It does not depend on Electra or AVCodecs yet: listing
-  those engine plugins in the `.uplugin` would load them in every project, video on or off.
+- **New runtime module `Open3DVideo`**, empty for now: WP-V3 and WP-V4 add the encoder and
+  decoder backends and register them on the runtime context. It does not depend on Electra or
+  AVCodecs yet; how it will is open (ADR 0016 Q10).
+- **Video codec interfaces in `Open3DShared`** (ADR 0016 item 8), so transports reach the host's
+  codecs without depending on `Open3DVideo` (the WebRTC add-on's host encoder path and its H.264
+  receive through the Media Foundation decoder, ADR 0017). `O3DVideoEncoder.h`:
+  `IO3DVideoEncoder` (`GetBackend`, `Initialize`, `Encode`, `SetRates`, `RequestKeyframe`; the
+  interface that was `FO3DVideoEncoder` in `Open3DVideo`, renamed with no alias),
+  `FO3DVideoEncoderConfig`, `EO3DVideoEncoderBackend` (NVENC, AMF, MediaFoundation, LibVpx),
+  `IO3DVideoEncoderFactory` (`GetCapabilities`, a list of `FO3DVideoEncoderCapability`: codec and
+  its backends; `Create(codec, config)`). `O3DVideoDecoder.h`: `IO3DVideoDecoder` (`Initialize`,
+  `Decode` appending the frames ready now, `PollFrames` for output that is ready later, as
+  Electra's decoders deliver it; one worker per stream, never the game or render thread) and
+  `IO3DVideoDecoderFactory` (`GetSupportedCodecs`, `Create(codec)`). `FO3DRuntimeContext` holds
+  one factory of each (`SetVideoEncoderFactory`/`GetVideoEncoderFactory`, and the decoder pair;
+  thread-safe, empty until set); a transport that gets none falls back. Nothing registers one yet.
+  Test: `Open3DBroadcast.Shared.RuntimeContext.VideoCodecFactories`; test floors raised by 1
+  (plugin 539, plugin-with-webrtc 598).
 - **Video payload codec** `O3DVideoSerialization` in `Open3DShared` (ADR 0016 item 3,
   `docs/wire-format.md` section 2): `SerializeVideoPayload` and `DeserializeVideoPayload` write
   and read the 60-byte version 1 header. Every limit is checked before a field is used (version,
