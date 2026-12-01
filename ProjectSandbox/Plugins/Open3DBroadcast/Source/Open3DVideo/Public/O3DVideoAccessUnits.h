@@ -32,6 +32,22 @@ namespace O3DVideo
 	 */
 	OPEN3DVIDEO_API uint32 KeyframeIntervalFrames(double IntervalSec, double FrameRate);
 
+	/**
+	 * The first SPS and the first PPS (NAL unit types 7 and 8) of an Annex B access unit, each
+	 * without its start code and without the zero bytes before the next start code. False, and
+	 * both outputs empty, unless both are there.
+	 */
+	OPEN3DVIDEO_API bool ExtractH264ParameterSets(TConstArrayView<uint8> Data, TArray<uint8>& OutSps, TArray<uint8>& OutPps);
+
+	/**
+	 * The RFC 6381 codec string of an H.264 stream, "avc1." and three bytes of the SPS in hex:
+	 * profile_idc, the constraint flags and level_idc (ISO/IEC 14496-15 annex E, e.g.
+	 * "avc1.640028"). Electra's Media Foundation decoder needs the profile in it (ADR 0016, "What
+	 * the spike showed"). Sps is one SPS NAL unit with its header byte, as ExtractH264ParameterSets
+	 * gives it; empty when it is not one.
+	 */
+	OPEN3DVIDEO_API FString H264CodecString(TConstArrayView<uint8> Sps);
+
 	/** "H.264", "AV1", "VP8" or "VP9", for logs. */
 	OPEN3DVIDEO_API const TCHAR* CodecName(EO3DVideoCodec Codec);
 }

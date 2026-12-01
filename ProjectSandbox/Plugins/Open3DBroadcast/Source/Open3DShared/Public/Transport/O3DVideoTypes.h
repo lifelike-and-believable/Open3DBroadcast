@@ -126,6 +126,17 @@ enum class EO3DDecodedVideoFormat : uint8
 	I420,
 };
 
+/**
+ * The form a caller wants a decoder's frames in (IO3DVideoDecoderFactory::Create). GpuNv12: an
+ * Nv12Texture frame, for display on this GPU. CpuI420: an I420 frame in CPU memory, cropped to
+ * the display size, which libwebrtc takes and the display component converts itself.
+ */
+enum class EO3DVideoDecodeOutput : uint8
+{
+	GpuNv12,
+	CpuI420,
+};
+
 /** One decoded frame, for IO3DReceiverVideoSink::SubmitDecodedFrame. The sink takes ownership. */
 struct FO3DDecodedVideoFrame
 {

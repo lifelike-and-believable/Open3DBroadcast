@@ -119,6 +119,8 @@
 // layout), so a transport reaches the host's codecs without depending on Open3DVideo.
 // WP-V3 is part of 5 as well: IO3DSenderVideoSink gained GetFrameStorage (default GpuTexture), so
 // a sink that encodes from CPU memory (WebRTC Path A) asks the capture for read-back BGRA frames.
+// WP-V4 is part of 5 as well: IO3DVideoDecoderFactory::Create gained an EO3DVideoDecodeOutput
+// parameter (default GpuNv12, so callers compile unchanged; implementations must add it).
 
 namespace O3DTransport
 {
