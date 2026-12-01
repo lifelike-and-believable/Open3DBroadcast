@@ -1020,9 +1020,10 @@ namespace O3DConformanceSuite
 
 	FString DescribeCapabilities(const FO3DTransportCapabilities& Caps)
 	{
-		return FString::Printf(TEXT("[send=%d receive=%d audioSend=%d audioReceive=%d control=%d bidirectional=%d peerJoin=%d delivery=%s maxPayload=%d]"),
+		return FString::Printf(TEXT("[send=%d receive=%d audioSend=%d audioReceive=%d control=%d bidirectional=%d peerJoin=%d videoSend=%d videoReceive=%d delivery=%s maxPayload=%d]"),
 			Caps.bSend ? 1 : 0, Caps.bReceive ? 1 : 0, Caps.bAudioSend ? 1 : 0, Caps.bAudioReceive ? 1 : 0, Caps.bControl ? 1 : 0,
-			Caps.bBidirectional ? 1 : 0, Caps.bPeerJoinSignal ? 1 : 0, LexToString(Caps.Delivery), Caps.MaxPayloadBytes);
+			Caps.bBidirectional ? 1 : 0, Caps.bPeerJoinSignal ? 1 : 0, Caps.bVideoSend ? 1 : 0, Caps.bVideoReceive ? 1 : 0,
+			LexToString(Caps.Delivery), Caps.MaxPayloadBytes);
 	}
 
 	void ExpectCapabilities(FAutomationTestBase& Test, const TCHAR* Who, const FO3DTransportCapabilities& Actual, const FO3DTransportCapabilities& Expected)

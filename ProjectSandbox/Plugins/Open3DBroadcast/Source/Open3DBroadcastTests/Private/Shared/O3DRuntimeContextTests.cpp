@@ -2,7 +2,8 @@
 
 //
 // ADR 0012 (SHR-38): FO3DRuntimeContext. Two contexts never see each other's audio, control or
-// metrics, and the static accessors reach the default context.
+// metrics, and the static accessors reach the default context. ADR 0016 item 8: a context holds
+// the video codec factories set on it, and none until then.
 
 #include "O3DTestHarness.h"
 
@@ -10,6 +11,8 @@
 
 #include "Misc/AutomationTest.h"
 #include "O3DRuntimeContext.h"
+#include "O3DVideoDecoder.h"
+#include "O3DVideoEncoder.h"
 
 namespace O3DRuntimeContextTests
 {
@@ -24,6 +27,21 @@ namespace O3DRuntimeContextTests
 		C.Meta.Version = 1;
 		return C;
 	}
+
+	/** Creates nothing: the test only checks which factory instance a context hands back. */
+	class FNullEncoderFactory : public IO3DVideoEncoderFactory
+	{
+	public:
+		virtual TArray<FO3DVideoEncoderCapability> GetCapabilities() const override { return {}; }
+		virtual TUniquePtr<IO3DVideoEncoder> Create(const FO3DVideoEncoderConfig&) const override { return nullptr; }
+	};
+
+	class FNullDecoderFactory : public IO3DVideoDecoderFactory
+	{
+	public:
+		virtual TArray<EO3DVideoCodec> GetSupportedCodecs() const override { return {}; }
+		virtual TUniquePtr<IO3DVideoDecoder> Create(EO3DVideoCodec) const override { return nullptr; }
+	};
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DRuntimeContextIsolationTest, "Open3DBroadcast.Shared.RuntimeContext.ContextsAreIsolated", O3DB_TEST_FLAGS)
@@ -98,6 +116,31 @@ bool FO3DRuntimeContextDefaultTest::RunTest(const FString& Parameters)
 	const FO3DRuntimeContextRef Fresh = MakeShared<FO3DRuntimeContext, ESPMode::ThreadSafe>(TEXT("O3DTest.Fresh"));
 	TestEqual(TEXT("Fresh context starts at zero"), Fresh->GetMetrics().GetReceiverMetrics().FramesReceived.load(), (uint64)0);
 	TestEqual(TEXT("Fresh context has no transports"), Fresh->GetMetrics().GetTransportMetricsSnapshot().Num(), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DRuntimeContextVideoFactoriesTest, "Open3DBroadcast.Shared.RuntimeContext.VideoCodecFactories", O3DB_TEST_FLAGS)
+bool FO3DRuntimeContextVideoFactoriesTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DRuntimeContextTests;
+	const FO3DRuntimeContextRef A = MakeShared<FO3DRuntimeContext, ESPMode::ThreadSafe>(TEXT("O3DTest.VideoA"));
+	const FO3DRuntimeContextRef B = MakeShared<FO3DRuntimeContext, ESPMode::ThreadSafe>(TEXT("O3DTest.VideoB"));
+	TestFalse(TEXT("A context starts with no encoder factory"), A->GetVideoEncoderFactory().IsValid());
+	TestFalse(TEXT("A context starts with no decoder factory"), A->GetVideoDecoderFactory().IsValid());
+
+	const FO3DVideoEncoderFactoryPtr Encoders = MakeShared<FNullEncoderFactory, ESPMode::ThreadSafe>();
+	const FO3DVideoDecoderFactoryPtr Decoders = MakeShared<FNullDecoderFactory, ESPMode::ThreadSafe>();
+	A->SetVideoEncoderFactory(Encoders);
+	A->SetVideoDecoderFactory(Decoders);
+	TestTrue(TEXT("The encoder factory set is returned"), A->GetVideoEncoderFactory().Get() == Encoders.Get());
+	TestTrue(TEXT("The decoder factory set is returned"), A->GetVideoDecoderFactory().Get() == Decoders.Get());
+	TestFalse(TEXT("Another context has no encoder factory"), B->GetVideoEncoderFactory().IsValid());
+	TestFalse(TEXT("Another context has no decoder factory"), B->GetVideoDecoderFactory().IsValid());
+
+	A->SetVideoEncoderFactory(nullptr);
+	A->SetVideoDecoderFactory(nullptr);
+	TestFalse(TEXT("Setting nullptr removes the encoder factory"), A->GetVideoEncoderFactory().IsValid());
+	TestFalse(TEXT("Setting nullptr removes the decoder factory"), A->GetVideoDecoderFactory().IsValid());
 	return true;
 }
 

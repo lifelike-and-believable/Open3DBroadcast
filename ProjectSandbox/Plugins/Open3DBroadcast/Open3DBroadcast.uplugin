@@ -83,6 +83,13 @@
 			"TargetDenyList": [ "Server", "Program" ]
 		},
 		{
+			"Name": "Open3DVideo",
+			"Type": "Runtime",
+			"LoadingPhase": "Default",
+			"PlatformAllowList": [ "Win64" ],
+			"TargetDenyList": [ "Server", "Program" ]
+		},
+		{
 			"Name": "Open3DBroadcastEditor",
 			"Type": "Editor",
 			"LoadingPhase": "PostEngineInit",

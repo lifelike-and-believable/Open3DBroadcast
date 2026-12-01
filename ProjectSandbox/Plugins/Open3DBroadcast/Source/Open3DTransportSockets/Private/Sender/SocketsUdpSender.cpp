@@ -451,6 +451,8 @@ uint32 FO3DSocketsUdpSender::RunWorkerIteration()
 			SendErrors.fetch_add(1);
 		}
 		break;
+	case EO3DSendItemKind::Video:
+		break; // UDP carries no video yet (ADR 0016 item 4): nothing enqueues it.
 	}
 	return 0;
 }

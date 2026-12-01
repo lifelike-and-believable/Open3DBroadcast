@@ -18,6 +18,8 @@ namespace MoQHelpers
 		Caps.bAudioSend = true;
 		Caps.bAudioReceive = true;
 		Caps.bControl = true;
+		Caps.bVideoSend = true;
+		Caps.bVideoReceive = true;
 		Caps.Delivery = EO3DDeliveryGuarantee::Unreliable;
 		return Caps;
 	}
@@ -149,6 +151,18 @@ namespace MoQHelpers
 		}
 		// A custom namespace the prefix swap leaves unchanged: control must not ride the mocap track.
 		return SanitizeComponent(FString::Printf(TEXT("%s/%s"), kControlNamespacePrefix, *Mocap), true);
+	}
+
+	FString BuildDefaultVideoNamespace(const FO3DTransportConfig& Config)
+	{
+		const FString Namespace = BuildNamespaceWithPrefix(Config, kVideoNamespacePrefix);
+		const FString Mocap = BuildDefaultMocapNamespace(Config);
+		if (Namespace != Mocap)
+		{
+			return Namespace;
+		}
+		// A custom namespace the prefix swap leaves unchanged: video must not ride the mocap track.
+		return SanitizeComponent(FString::Printf(TEXT("%s/%s"), kVideoNamespacePrefix, *Mocap), true);
 	}
 
 	FString BuildDefaultTrackName(const FO3DTransportConfig& Config)

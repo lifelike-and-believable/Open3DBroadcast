@@ -20,6 +20,7 @@ THIRD_PARTY_INCLUDES_END
 #include "Transport/O3DSenderInterface.h"
 #include "Transport/O3DTransportTypes.h"
 #include "O3DUnifiedMessage.h"
+#include "O3DVideoSerialization.h"
 #include "Templates/Function.h"
 #include "Templates/SharedPointer.h"
 #include "Templates/UniquePtr.h"
@@ -127,6 +128,9 @@ namespace MoQTesting
 	 * Sender must come from CreateSenderForTest().
 	 */
 	OPEN3DTRANSPORTMOQ_API void SenderSetWorkerPaused(IOpen3DSender& Sender, bool bPaused);
+
+	/** Video payloads the receiver rejected for Reason since Initialize. Receiver must come from CreateReceiverForTest(). */
+	OPEN3DTRANSPORTMOQ_API int64 ReceiverGetVideoRejectCount(const IOpen3DReceiver& Receiver, O3DVideo::EVideoParseError Reason);
 
 	/** FMoQFfiSupport::IsSupportedVersion: whether a moq_version() string names the build this module binds. */
 	OPEN3DTRANSPORTMOQ_API bool IsSupportedFfiVersion(const FString& Version);

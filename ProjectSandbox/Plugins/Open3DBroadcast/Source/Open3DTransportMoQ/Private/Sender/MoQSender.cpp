@@ -38,7 +38,13 @@ namespace O3DMoQSenderPrivate
 
 	const TCHAR* TrackLabel(EO3DSendItemKind Kind)
 	{
-		return Kind == EO3DSendItemKind::Control ? TEXT("control") : (Kind == EO3DSendItemKind::Audio ? TEXT("audio") : TEXT("mocap"));
+		switch (Kind)
+		{
+		case EO3DSendItemKind::Control: return TEXT("control");
+		case EO3DSendItemKind::Audio: return TEXT("audio");
+		case EO3DSendItemKind::Video: return TEXT("video");
+		default: return TEXT("mocap");
+		}
 	}
 
 	/** True for at most one caller per Interval (any thread). */
@@ -82,7 +88,13 @@ FO3DMoQSender::~FO3DMoQSender()
 
 FO3DMoQSender::ETrack FO3DMoQSender::TrackOf(EO3DSendItemKind Kind)
 {
-	return Kind == EO3DSendItemKind::Audio ? ETrack::Audio : (Kind == EO3DSendItemKind::Control ? ETrack::Control : ETrack::Mocap);
+	switch (Kind)
+	{
+	case EO3DSendItemKind::Audio: return ETrack::Audio;
+	case EO3DSendItemKind::Control: return ETrack::Control;
+	case EO3DSendItemKind::Video: return ETrack::Video;
+	default: return ETrack::Mocap;
+	}
 }
 
 bool FO3DMoQSender::ParseOptions(const FO3DTransportConfig& Config, FString& OutError)
@@ -104,6 +116,7 @@ bool FO3DMoQSender::ParseOptions(const FO3DTransportConfig& Config, FString& Out
 	Options.MocapNamespace = BuildDefaultMocapNamespace(Config);
 	Options.AudioNamespace = BuildDefaultAudioNamespace(Config);
 	Options.ControlNamespace = BuildDefaultControlNamespace(Config);
+	Options.VideoNamespace = BuildDefaultVideoNamespace(Config);
 	Options.TrackName = BuildDefaultTrackName(Config);
 
 	if (Options.MocapNamespace.IsEmpty() || Options.TrackName.IsEmpty())
@@ -114,7 +127,8 @@ bool FO3DMoQSender::ParseOptions(const FO3DTransportConfig& Config, FString& Out
 
 	if (!ValidateNamespaceFields(Options.MocapNamespace, TEXT("mocap"), OutError)
 		|| !ValidateNamespaceFields(Options.AudioNamespace, TEXT("audio"), OutError)
-		|| !ValidateNamespaceFields(Options.ControlNamespace, TEXT("control"), OutError))
+		|| !ValidateNamespaceFields(Options.ControlNamespace, TEXT("control"), OutError)
+		|| !ValidateNamespaceFields(Options.VideoNamespace, TEXT("video"), OutError))
 	{
 		return false;
 	}
@@ -123,13 +137,15 @@ bool FO3DMoQSender::ParseOptions(const FO3DTransportConfig& Config, FString& Out
 	Options.MaxQueueBytes = ResolveQueueBytes(Config);
 	Options.ConnectTimeoutSeconds = ResolveConnectTimeoutSeconds(Config);
 
-	O3D_LOG(LogO3DMoQSender, Log, "MoQ sender configured: Relay=%ls MocapTrack=%ls/%ls AudioTrack=%ls/%ls ControlTrack=%ls/%ls Mode=%ls Queue=%llu bytes ConnectTimeout=%.1fs",
+	O3D_LOG(LogO3DMoQSender, Log, "MoQ sender configured: Relay=%ls MocapTrack=%ls/%ls AudioTrack=%ls/%ls ControlTrack=%ls/%ls VideoTrack=%ls/%ls Mode=%ls Queue=%llu bytes ConnectTimeout=%.1fs",
 		*O3DRedact::Url(Options.RelayUrl),
 		*Options.MocapNamespace,
 		*Options.TrackName,
 		*Options.AudioNamespace,
 		*Options.TrackName,
 		*Options.ControlNamespace,
+		*Options.TrackName,
+		*Options.VideoNamespace,
 		*Options.TrackName,
 		Options.DeliveryMode == MOQ_DELIVERY_STREAM ? TEXT("stream") : TEXT("datagram"),
 		Options.MaxQueueBytes,
@@ -178,16 +194,18 @@ FO3DTransportResult FO3DMoQSender::Initialize(const FO3DTransportConfig& Config)
 	{
 		return FO3DTransportResult::Error(EO3DTransportError::InvalidConfig, TEXT("MoQ sender: the sender metrics handle belongs to another runtime context."));
 	}
-	AudioSourceGuid = FGuid::NewGuid();
+	SourceGuid = FGuid::NewGuid();
 	bAudioRequested = false;
 
-	// queue_bytes is the byte limit of frames; audio and control have budgets of their own, so a
-	// full frame budget never refuses them (ADR 0007 item 7, ADR 0011). RefuseNewest: the queue
-	// never discards what it accepted (see the class comment).
+	// queue_bytes is the byte limit of frames; audio, control and video have budgets of their own,
+	// so a full frame budget never refuses them, and video never refuses the others (ADR 0007
+	// item 7, ADR 0011, ADR 0016 item 9). RefuseNewest: the queue never discards what it accepted
+	// (see the class comment).
 	FO3DSendQueueLimits Limits;
 	Limits.Mocap.MaxBytes = static_cast<int64>(Options.MaxQueueBytes);
 	Limits.MocapOverflow = EO3DMocapOverflow::RefuseNewest;
 	Limits.Audio.MaxBytes = AudioQueueBytes;
+	Limits.Video.MaxBytes = VideoQueueBytes;
 	Queue->SetLimits(Limits);
 	// Not running, so no worker consumes the queue. Leftovers of a previous session are not counted.
 	Queue->Empty();
@@ -273,9 +291,7 @@ void FO3DMoQSender::Stop()
 
 	Worker.Stop();
 	DrainQueue();
-	DestroyPublisher();
-	DestroyAudioPublisher();
-	DestroyControlPublisher();
+	DestroyAllPublishers();
 
 	if (Session.IsValid())
 	{
@@ -350,9 +366,7 @@ void FO3DMoQSender::HandleConnectTimeout(double Now)
 	bConnectInFlight = false;
 	CachedState = MOQ_STATE_FAILED;
 	ConsecutiveFailures++;
-	DestroyPublisher();
-	DestroyAudioPublisher();
-	DestroyControlPublisher();
+	DestroyAllPublishers();
 	ScheduleReconnect(Now);
 	ReportSessionLost(TEXT("The MoQ connect attempt timed out."));
 }
@@ -370,11 +384,12 @@ void FO3DMoQSender::HandleConnectionStateChanged(MoqConnectionState NewState)
 		SessionConnectedTimeSeconds = NowSeconds();
 		O3D_LOG(LogO3DMoQSender, Log, "Connected to MoQ relay %ls", *O3DRedact::Url(Options.RelayUrl));
 		ResetPublisherRecovery();
-		// The audio publisher is created only once CreateAudioSink was called. Control is
-		// announced on every connect, not on the first cue: a receiver can only subscribe to an
-		// announced track, and an event sent before it subscribes is lost. A publisher that
-		// cannot be created now is retried from Tick with backoff.
-		for (const ETrack Track : { ETrack::Mocap, ETrack::Audio, ETrack::Control })
+		// The audio publisher is created only once CreateAudioSink was called. Control and video
+		// are announced on every connect, not on the first cue or frame: a receiver can only
+		// subscribe to an announced track, and an event sent before it subscribes is lost (ADR
+		// 0011, ADR 0016 item 5). A publisher that cannot be created now is retried from Tick
+		// with backoff.
+		for (const ETrack Track : { ETrack::Mocap, ETrack::Audio, ETrack::Control, ETrack::Video })
 		{
 			if (IsTrackWanted(Track) && !EnsureTrackPublisher(Track))
 			{
@@ -412,9 +427,7 @@ void FO3DMoQSender::HandleConnectionStateChanged(MoqConnectionState NewState)
 		// The session drops its announce cache with the connection (TRF-8), so the publishers
 		// created on reconnect announce their namespaces again.
 		ResetPublisherRecovery();
-		DestroyPublisher();
-		DestroyAudioPublisher();
-		DestroyControlPublisher();
+		DestroyAllPublishers();
 		ScheduleReconnect(Now);
 		ReportSessionLost(LossText);
 		break;
@@ -541,13 +554,13 @@ void FO3DMoQSender::SchedulePublisherRetry(ETrack Track, double Now)
 {
 	FPublisherRecovery& Recovery = PublisherRecovery[static_cast<int32>(Track)];
 	++Recovery.ConsecutiveFailures;
-	// The track index salts the seed so the three tracks do not retry in step.
+	// The track index salts the seed so the tracks do not retry in step.
 	Recovery.NextAttemptTimeSeconds = Now + ComputeBackoffDelaySeconds(Recovery.ConsecutiveFailures, JitterSeed ^ (static_cast<uint64>(Track) + 1ull));
 }
 
 void FO3DMoQSender::RecoverPublishers(double Now)
 {
-	for (const ETrack Track : { ETrack::Mocap, ETrack::Audio, ETrack::Control })
+	for (const ETrack Track : { ETrack::Mocap, ETrack::Audio, ETrack::Control, ETrack::Video })
 	{
 		const int32 Index = static_cast<int32>(Track);
 		FPublisherRecovery& Recovery = PublisherRecovery[Index];
@@ -592,28 +605,43 @@ bool FO3DMoQSender::IsTrackWanted(ETrack Track) const
 
 const FString& FO3DMoQSender::NamespaceOf(ETrack Track) const
 {
-	return Track == ETrack::Audio ? Options.AudioNamespace : (Track == ETrack::Control ? Options.ControlNamespace : Options.MocapNamespace);
+	switch (Track)
+	{
+	case ETrack::Audio: return Options.AudioNamespace;
+	case ETrack::Control: return Options.ControlNamespace;
+	case ETrack::Video: return Options.VideoNamespace;
+	default: return Options.MocapNamespace;
+	}
 }
 
 bool FO3DMoQSender::EnsureTrackPublisher(ETrack Track)
 {
-	return Track == ETrack::Audio ? EnsureAudioPublisher() : (Track == ETrack::Control ? EnsureControlPublisher() : EnsurePublisher());
+	switch (Track)
+	{
+	case ETrack::Audio: return EnsureAudioPublisher();
+	case ETrack::Control: return EnsureControlPublisher();
+	case ETrack::Video: return EnsureVideoPublisher();
+	default: return EnsurePublisher();
+	}
 }
 
 void FO3DMoQSender::DestroyTrackPublisher(ETrack Track)
 {
-	if (Track == ETrack::Audio)
+	switch (Track)
 	{
-		DestroyAudioPublisher();
+	case ETrack::Audio: DestroyAudioPublisher(); break;
+	case ETrack::Control: DestroyControlPublisher(); break;
+	case ETrack::Video: DestroyVideoPublisher(); break;
+	default: DestroyPublisher(); break;
 	}
-	else if (Track == ETrack::Control)
-	{
-		DestroyControlPublisher();
-	}
-	else
-	{
-		DestroyPublisher();
-	}
+}
+
+void FO3DMoQSender::DestroyAllPublishers()
+{
+	DestroyPublisher();
+	DestroyAudioPublisher();
+	DestroyControlPublisher();
+	DestroyVideoPublisher();
 }
 
 FO3DTransportStats FO3DMoQSender::GetStats() const
@@ -656,6 +684,8 @@ TSharedPtr<FMoQPublisherHandle, ESPMode::ThreadSafe> FO3DMoQSender::GetPublisher
 		return AudioPublisherHandle;
 	case ETrack::Control:
 		return ControlPublisherHandle;
+	case ETrack::Video:
+		return VideoPublisherHandle;
 	default:
 		return MocapPublisherHandle;
 	}
@@ -777,6 +807,45 @@ bool FO3DMoQSender::EnsureControlPublisher()
 	return true;
 }
 
+bool FO3DMoQSender::EnsureVideoPublisher()
+{
+	if (!Session.IsValid())
+	{
+		return false;
+	}
+
+	if (GetPublisher(ETrack::Video).IsValid())
+	{
+		return true;
+	}
+
+	FMoQPublisherConfig Config;
+	Config.Namespace = Options.VideoNamespace;
+	Config.TrackName = Options.TrackName;
+	// Stream mode whatever the mocap delivery mode: an access unit is larger than a datagram (ADR 0016 item 5).
+	Config.DeliveryMode = MOQ_DELIVERY_STREAM;
+
+	TSharedPtr<FMoQPublisherHandle, ESPMode::ThreadSafe> NewPublisher;
+	const FMoQResult Result = Session->CreatePublisher(Config, NewPublisher);
+	if (!Result.IsOk())
+	{
+		const double Now = FPlatformTime::Seconds();
+		if ((Now - LastErrorLogTimeSeconds) >= kErrorLogIntervalSeconds)
+		{
+			LastErrorLogTimeSeconds = Now;
+			O3D_LOG(LogO3DMoQSender, Warning, "Failed to create MoQ video publisher: %ls", *Result.Message);
+		}
+		return false;
+	}
+
+	{
+		FScopeLock Lock(&PublisherMutex);
+		VideoPublisherHandle = NewPublisher;
+	}
+	O3D_LOG(LogO3DMoQSender, Log, "MoQ video track announced: %ls/%ls", *Options.VideoNamespace, *Options.TrackName);
+	return true;
+}
+
 void FO3DMoQSender::DestroyPublisher()
 {
 	TSharedPtr<FMoQPublisherHandle, ESPMode::ThreadSafe> Old;
@@ -808,6 +877,17 @@ void FO3DMoQSender::DestroyControlPublisher()
 		FScopeLock Lock(&PublisherMutex);
 		Old = MoveTemp(ControlPublisherHandle);
 		ControlPublisherHandle.Reset();
+	}
+	Old.Reset();
+}
+
+void FO3DMoQSender::DestroyVideoPublisher()
+{
+	TSharedPtr<FMoQPublisherHandle, ESPMode::ThreadSafe> Old;
+	{
+		FScopeLock Lock(&PublisherMutex);
+		Old = MoveTemp(VideoPublisherHandle);
+		VideoPublisherHandle.Reset();
 	}
 	Old.Reset();
 }
@@ -847,7 +927,7 @@ bool FO3DMoQSender::PublishItem(const FO3DSendItem& Item)
 		return false;
 	}
 
-	// Audio and control use stream mode for reliability; mocap uses the configured mode.
+	// Audio, control and video use stream mode; mocap uses the configured mode.
 	const bool bControl = Track == ETrack::Control;
 	const MoqDeliveryMode DeliveryMode = Track == ETrack::Mocap ? Options.DeliveryMode : MOQ_DELIVERY_STREAM;
 
@@ -894,7 +974,7 @@ bool FO3DMoQSender::PublishItem(const FO3DSendItem& Item)
 	}
 
 	PublisherRecovery[static_cast<int32>(Track)].bPublished.store(true);
-	if (Track == ETrack::Audio)
+	if (Track == ETrack::Audio || Track == ETrack::Video)
 	{
 		BytesSent.fetch_add(Item.Bytes.Num());
 		return true;
@@ -996,7 +1076,7 @@ TSharedPtr<IO3DSenderAudioSink, ESPMode::ThreadSafe> FO3DMoQSender::CreateAudioS
 	EncoderSettings.Config = EffectiveConfig;
 	EncoderSettings.DefaultStreamLabel = SubjectFallback;
 	EncoderSettings.DefaultSubject = SubjectFallback;
-	EncoderSettings.SourceGuid = AudioSourceGuid;
+	EncoderSettings.SourceGuid = SourceGuid;
 
 	O3D_LOG(LogO3DMoQSender, Log, "MoQ audio sink created (codec=%ls, channels=%d, rate=%d)",
 		O3DAudio::SelectCodec(EffectiveConfig) == O3DS::EUnifiedCodec::Opus ? TEXT("Opus") : TEXT("PCM16"),
@@ -1005,6 +1085,13 @@ TSharedPtr<IO3DSenderAudioSink, ESPMode::ThreadSafe> FO3DMoQSender::CreateAudioS
 
 	// The shared sink (ADR 0007 item 7): gate, per-sink encoders, bare audio payloads on the queue.
 	return MakeShared<FO3DQueuedSenderAudioSink, ESPMode::ThreadSafe>(PublishState, EffectiveConfig, MoveTemp(EncoderSettings));
+}
+
+TSharedPtr<IO3DSenderEncodedVideoSink, ESPMode::ThreadSafe> FO3DMoQSender::CreateEncodedVideoSink()
+{
+	// The video publisher exists on every connect (ADR 0016 item 5); the sink only serializes and
+	// queues what Open3DVideo encoded. Sinks handed out before Initialize never accept (epoch 0).
+	return MakeShared<FO3DQueuedSenderVideoSink, ESPMode::ThreadSafe>(PublishState, SourceGuid);
 }
 
 FString FO3DMoQSender::ResolveAudioSubjectFallback() const
