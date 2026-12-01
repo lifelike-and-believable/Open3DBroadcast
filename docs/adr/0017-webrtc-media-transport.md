@@ -354,7 +354,7 @@ WR-0 and WR-2 depend on no open question. WR-3 can start once the maintainer acc
 
 | # | Question | Who | Assumed until answered |
 |---|---|---|---|
-| W1 | Can a plugin drive H.264 through NVENC, AMF or Media Foundation with no codec bytes shipped? (The same as ADR 0016's Q1.) | Counsel, through the maintainer | No: H.264 off |
+| W1 (answered 2026-12-01: cleared if no H.264 code ships) | Can a plugin drive H.264 through NVENC, AMF or Media Foundation with no codec bytes shipped? (The same as ADR 0016's Q1.) | Counsel, through the maintainer | No: H.264 off |
 | W2 | Are AV1, VP8 and VP9 acceptable given third-party patent-pool claims against them (for example Sisvel)? Add beside L1 to L5. | Counsel | Yes |
 | W3 | Is it acceptable that only RTX 40 and newer get hardware video, and every other machine software VP8 until H.264 is cleared? | Maintainer | Yes, documented |
 | W4 | Vendor and patch webrtc-sys in the fork, or wait for LiveKit upstream? Move to a newer SDK (webrtc-sys 0.3.39, m144) first? | Maintainer | Vendor and patch on the current pin; move later |
@@ -403,6 +403,10 @@ Recorded while the ADR is still Proposed; they narrow it, they do not accept it.
 - **Path B moves into 1.0** (the maintainer, 2026-12-01, choosing "Bring the host encoder into 1.0"). This replaces
   the earlier "software codecs only in 1.0" call and answers W4: vendor and patch webrtc-sys on the current pin. Path B
   in 1.0 includes a host decoder hook, because receiving H.264 needs one.
+- **W1 answered: H.264 is cleared.** The maintainer, relaying counsel, 2026-12-01: "counsel has cleared usage, so long as
+  no H.264 code ships with plugin". So H.264 is allowed, but only through the OS and vendor encoders and decoders
+  driven by the host. libwebrtc stays built with `rtc_use_h264=false`. The codec scan, which is required on
+  `livekit_ffi.dll` and on the Fab package, is the guard that keeps any H.264 codec code out of what ships.
 - **Shared video seams.** The video-over-MoQ work (ADR 0016) owns and lands the shared seams first: the `Open3DVideo`
   module, the sinks, a CPU BGRA readback off the game thread, and a receiver sink that takes I420 planes as well as a
   texture. WR-5 and WR-6 build the WebRTC sink and receiver on top of them.
