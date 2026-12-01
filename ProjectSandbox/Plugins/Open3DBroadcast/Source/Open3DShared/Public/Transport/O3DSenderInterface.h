@@ -72,6 +72,13 @@ public:
      * already running on another thread may still return after it.
      */
     virtual void OnCaptureStopped() {}
+
+    /**
+     * The form of FO3DVideoFrame this sink takes: GpuTexture (a texture and its fence), or CpuBgra
+     * for a sink whose encoder reads CPU memory (WebRTC Path A, ADR 0017), so the capture reads
+     * the frame back for it. Any thread; the same for the sink's whole life.
+     */
+    virtual EO3DVideoFrameStorage GetFrameStorage() const { return EO3DVideoFrameStorage::GpuTexture; }
 };
 
 /**
