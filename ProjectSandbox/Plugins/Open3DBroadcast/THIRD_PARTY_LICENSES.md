@@ -61,11 +61,16 @@ no CRC++ code ships.
 
 ## 3. Prebuilt binaries vendored in the plugin
 
-| Component | Version | License | Text | Consumed by |
-| --- | --- | --- | --- | --- |
-| Opus | see note | BSD-3-Clause + royalty-free patent grants | [`Source/ThirdParty/opus/COPYING`](Source/ThirdParty/opus/COPYING) | `Open3DShared` |
-| NNG (nanomsg-next-gen) | 1.3.2 | MIT | [`Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt`](Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt) | `Open3DTransportNNG` |
-| moq-ffi | `v0.2.1`, commit `2922b81` (IETF draft-18) | MIT | [`Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE`](Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE) | `Open3DTransportMoQ` |
+| Component | Version | License | Text | Consumed by | Shipped binaries |
+| --- | --- | --- | --- | --- | --- |
+| Opus | see note | BSD-3-Clause + royalty-free patent grants | [`Source/ThirdParty/opus/COPYING`](Source/ThirdParty/opus/COPYING) | `Open3DShared` | `Source/ThirdParty/opus/lib/Win64/opus.lib` |
+| NNG (nanomsg-next-gen) | 1.3.2 | MIT | [`Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt`](Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt) | `Open3DTransportNNG` | `Source/Open3DTransportNNG/ThirdParty/nng/lib/Win64/nng.lib` |
+| moq-ffi | `v0.2.1`, commit `2922b81` (IETF draft-18) | MIT | [`Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE`](Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE) | `Open3DTransportMoQ` | `Source/Open3DTransportMoQ/ThirdParty/moq-ffi/bin/Win64/Release/moq_ffi.dll`, `Source/Open3DTransportMoQ/ThirdParty/moq-ffi/lib/Win64/Release/moq_ffi.dll.lib` |
+
+The "Shipped binaries" column is machine-checked: `Build/Scripts/fab-package.py` fails the Fab zip
+when a prebuilt binary (`.dll`, `.lib`, `.so`, `.dylib`, `.a`) in the package is not listed in a
+table row here as a backticked path relative to the plugin root, or when a row names one the
+package does not contain. Mentions in prose do not count.
 
 ### Opus
 
@@ -105,7 +110,7 @@ The heavy obligation here is **AWS-LC**, the crypto backend behind
 apply and are not electable away. The upstream license text is vendored as
 [`AWS-LC-LICENSE.txt`](Source/Open3DTransportMoQ/ThirdParty/moq-ffi/AWS-LC-LICENSE.txt).
 
-Two items need attention before submission, both detailed in the notices file:
+Two items, both detailed in the notices file (the first still needs counsel):
 
 1. **The OpenSSL and original SSLeay advertising clauses.** Both require an
    acknowledgement string in advertising or documentation that mentions the
@@ -115,8 +120,10 @@ Two items need attention before submission, both detailed in the notices file:
    theoretical one.
 2. **mlkem-native is linked but not covered by the vendored LICENSE**, and
    `cargo about` does not find it either (its sources carry only per-file
-   headers). Confirmed present in the shipped DLL; needs its own attribution entry
-   (`Apache-2.0 OR ISC OR MIT`, © The mlkem-native project authors).
+   headers). Confirmed present in the shipped DLL. It is offered under
+   `Apache-2.0 OR ISC OR MIT` (© The mlkem-native project authors); the plugin
+   takes MIT, like the rest of its own dependencies, and ships the text as
+   [`MLKEM-NATIVE-LICENSE.txt`](Source/Open3DTransportMoQ/ThirdParty/moq-ffi/MLKEM-NATIVE-LICENSE.txt).
 
 Unlike `livekit_ffi.dll` in the WebRTC add-on, this binary was scanned and
 contains **no** ffmpeg or OpenH264.

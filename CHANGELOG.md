@@ -615,6 +615,20 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
   - **O3DS protocol unchanged:** protocol 2 and `O3DS_VERSION_TAG` 1.1.0 stay; only the MoQ carrier changes, so no Schema/Protocol entry.
   - **Migration:** move every sender and receiver to a draft-18 relay at the same time (for Cloudflare: create a relay under Media > Realtime > MoQ Relay, set **Relay URL** to `https://draft-18.cloudflare.mediaoverquic.com` and put the publish-and-subscribe token in **Relay Token** on senders, either token on receivers). A self-hosted relay must be upgraded to draft-18.
   - Tests: `Open3DBroadcast.Transport.MoQ.FfiVersion.*` (3), `.RelayToken.*` (5), `.SessionEnd.*` (6), `.Publisher.*` (4), `.Options.RelayTokenIsSecret` and four more `.Options.*`, `Open3DBroadcast.Shared.Secrets.RedactUrlPath`; `Open3DBroadcast.Shared.Secrets.RedactUrl` updated for the path change. The network tests (`Open3DBroadcast.Network.MoQ.*`) read an optional `O3D_MOQ_RELAY_TOKEN`, which the nightly passes from a repository secret of the same name. Not verified: a live run of the plugin against Cloudflare's draft-18 relay (moq-ffi's own live suite passes against it: 18 of 18 in the v0.2.1 release run, on Linux and Windows).
+- **mlkem-native gets its licence entry** (FAB-11, MoQ gate G3 in ADR 0002): `moq_ffi.dll` links
+  mlkem-native through AWS-LC, whose vendored LICENSE does not cover it. The plugin takes the MIT
+  option of its `Apache-2.0 OR ISC OR MIT` terms and ships the text as
+  `Source/Open3DTransportMoQ/ThirdParty/moq-ffi/MLKEM-NATIVE-LICENSE.txt`. G3's other open part,
+  where the OpenSSL/SSLeay acknowledgement appears, is still for counsel.
+
+- **The Fab zip carries `CHANGELOG.md` and checks its licence index** (WP-F8 for the changelog, ADR 0009
+  item 5; WP-F5 for the licence index, ADR 0002 section 5): `fab-package.py` copies the repository's `CHANGELOG.md` into the plugin
+  root and `Config/FilterPlugin.ini` lists it. The script now also fails when a prebuilt binary
+  in the package has no entry in the plugin's `THIRD_PARTY_LICENSES.md`, or an entry names one
+  that is not shipped; entries are backticked plugin-relative paths in the new "Shipped
+  binaries" column of its section 3 table. Not done: assembling that file from per-module
+  fragments. `fab-package.py --self-test` covers both checks and runs in the Fab zip workflow.
+
 - Logging moves off `UE_LOG` and `UE_CLOG`, which UE 6.0 deprecates for `UE_LOGF` and `UE_CLOGF` (the plugins' UE 6 builds failed on 388 and 498 of these warnings under `-FailOnWarnings`). `UE_LOGF` takes a UTF-8 format string and exists from UE 5.8 only, so the 505 calls in both plugins (all modules, editor and tests included) now use `O3D_LOG` and `O3D_CLOG` from `Open3DShared/Public/O3DEngineCompat.h`: `UE_LOGF`/`UE_CLOGF` from UE 5.8, `UE_LOG`/`UE_CLOG` with `TEXT(Format)` on 5.7. Formats are plain `"..."` literals that name each string's width (`%ls` for `TCHAR*`, `%hs` for `char*`), which both engines read the same way. Log lines, verbosities and categories are unchanged, and so is the text they render, so no test expectation changes. `Build/Scripts/migrate-ue-log.py` did the conversion; run it again after a merge that brings in `UE_LOG` calls (`--check` reports them). The three `FString(Length, Ptr)` constructions UE 6.0 deprecates (`O3DAudioSerialization.cpp` and two in the WebRTC add-on) now use `FString::ConstructFromPtrSize`, which UE 5.7 already has. Not verified here: the UE 5.7 and 5.8 builds (CI builds both) and UE 6.0, which needs the spike workflow.
 
 - Workflow leftovers: `linux.yml` and `windows.yml` lose the `tag` input of their manual trigger, which nothing read (a manual run builds the ref it is started on, as before). The generated-header checks in `core-tests.yml` compare line endings too: the comment said the committed headers had CRLF, but `.gitattributes` stores them with LF, so `--strip-trailing-cr` hid nothing.
