@@ -1,7 +1,9 @@
 # UE 5.9 and 6.0 compile spike
 
-Date: 2026-11-30. Status: **5.9 done (run 46523305034, commit 3080af2); 6.0 stopped at the
-engine probe in that run and is to be run again with the probe redesigned below.** Template: the 5.8 spike
+Date: 2026-11-30, updated 2026-12-01. Status: **5.9 done (run 46523305034, commit 3080af2); 6.0
+done in run 46581742111 (commit 92c7280), after the probe stopped the first attempt (46523305034)
+and two runs (46566416697, 46569714610) found the `UE_LOG` and constructor deprecations.**
+Template: the 5.8 spike
 ([engine-version-5.8-spike.md](engine-version-5.8-spike.md), WP-V1 of
 [engine-version-5.8-plan.md](engine-version-5.8-plan.md)); current decision:
 [ADR 0014](../adr/0014-supported-engine-versions.md) (UE 5.7 and 5.8).
@@ -103,32 +105,41 @@ downloaded logs.
 
 ## Results
 
-5.9: run 46523305034 on commit 3080af2 (2026-11-30), job about 8 minutes. 6.0: the same run
-stopped at the engine probe (see below); its column is filled from the next run.
+5.9: run 46523305034 on commit 3080af2 (2026-11-30), job about 8 minutes. 6.0: run 46581742111 on
+commit 92c7280 (2026-12-01), job 5 min 8 s, leg result "failure" only because the committed-Target.cs
+gate and the strict BuildPlugin gate refused, both as expected (see "6.0, runs 2 to 4"). The first
+6.0 attempt, 46523305034, stopped at the engine probe.
 
 | Step | 5.9 | 6.0 |
 |---|---|---|
 | Engine version, changelist / git HEAD | 5.9.0, CL 60738873, branch `++UE5+Release-5.9`, installed | 6.0.0, CL 0, branch `UE6`, source; git HEAD `d629e9b` (2026-11-24) |
-| Toolchain | Visual Studio 2026 (18 Community), MSVC 14.50.35738 (folder `14.50.35717`), Windows SDK 10.0.26100.0 | same compiler folder (`14.50.35717`) in the probe |
-| 0 Setup-UE / engine probe | installed, OK | probe refused: bookkeeping only (see below) |
-| 1 ProjectSandboxEditor, Target.cs as committed | built, 0 errors, 0 warnings | |
-| 2 ProjectSandboxEditor, `UE_6_0_OR_LATER` arm | n/a | |
-| 3 BuildPlugin `-FailOnWarnings`: errors / warnings (C4996) | OK, 0 / 0 | |
-| 4 Tests alone: ran / floor 495 / failed | 495 / 495 / 0 | |
-| 5 Add-on `-StrictIncludes -FailOnWarnings`: errors / warnings | OK, 0 / 0 | |
-| 6 Tests with add-on: ran / floor 554 / failed | 554 / 554 / 0 | |
-| 7 BuildPlugin `-StrictIncludes -FailOnWarnings`: errors / warnings | OK, 0 / 0 | |
-| Build environment / settings / include order messages | two `[Upgrade]` notices only: set `BuildSettingsVersion.V8` and `EngineIncludeOrderVersion.Unreal5_9` | |
+| Toolchain | Visual Studio 2026 (18 Community), MSVC 14.50.35738 (folder `14.50.35717`), Windows SDK 10.0.26100.0 | same as 5.9: MSVC 14.50.35738 (folder `14.50.35717`), Windows SDK 10.0.26100.0, ISPC 1.24.0 (46581742111) |
+| 0 Setup-UE / engine probe | installed, OK | OK. The probe (not a gate) lists 1 file a build would rewrite, `UnrealEditor.target`; the link gate: 0 outdated links (46581742111) |
+| 1 ProjectSandboxEditor, Target.cs as committed | built, 0 errors, 0 warnings | refused by UBT before compiling: V7 differs from the engine's shared build environment; skipped (gate failed, 46581742111) |
+| 2 ProjectSandboxEditor, `UE_6_0_OR_LATER` arm | n/a | gate OK (24 outdated link actions, all plugin or project, 0 under Engine); built, 67 actions, 0 errors, 0 warnings (46581742111) |
+| 3 BuildPlugin `-FailOnWarnings`: errors / warnings (C4996) | OK, 0 / 0 | OK, 0 / 0 in 46581742111 (59 actions, 53 s). Before the fixes: 0 / 389 in 46566416697, 0 / 1 in 46569714610 |
+| 4 Tests alone: ran / floor 495 / failed | 495 / 495 / 0 | 495 / 495 / 0 (all three runs) |
+| 5 Add-on `-FailOnWarnings`, no `-StrictIncludes`, `-GateEngineBuild`: errors / warnings | OK, 0 / 0 | OK, 0 / 0 in 46581742111 (gate: 22 outdated links, 0 under Engine; 13 s). Before the fixes: 0 / 501 in 46566416697, 0 / 3 in 46569714610 |
+| 6 Tests with add-on: ran / floor 554 / failed | 554 / 554 / 0 | 554 / 554 / 0 (all three runs) |
+| 7 BuildPlugin `-StrictIncludes -FailOnWarnings`: errors / warnings | OK, 0 / 0 | not run: the strict gate refused (`FailedDueToEngineChange`, 5,326 engine files: `.dll` 2,661, `.exe` 2, `.pdb` 2,663; same in all three runs) |
+| Build environment / settings / include order messages | two `[Upgrade]` notices only: set `BuildSettingsVersion.V8` and `EngineIncludeOrderVersion.Unreal5_9` | committed Target.cs: CS0618 `Unreal5_8` obsolete (both Target.cs), `[Upgrade]` for V9 (`IncludeTestsFolder`, `StructMemberAlignment`, `CppStandard` C++23, `SuggestOverrideWarningLevel`), `Unreal6_0` and `Cpp23`, then the build environment refusal. `UE_6_0_OR_LATER` arm: none |
 
 Deprecations (C4996) per engine:
 
 | Symbol | 5.9 count | 6.0 count | Files |
 |---|---|---|---|
 | (none) | 0 | | |
+| `UE::Logging::Private::DeprecatedLog` ("Use UE_LOGF in place of UE_LOG. Change %s to %ls, %hs to %s, %S to %s.") | 0 | 388 in BuildPlugin and 498 in the add-on host build (46566416697); 0 from 46569714610 on, after #473's `O3D_LOG` migration | 53 plugin and add-on source files, first `Open3DTransportLoopbackModule.cpp(103,3)` |
+| `FString::FString` (constructor deprecated, use `FString::ConstructFromPtrSize(Ptr, Size)`) | 0 | 1 in BuildPlugin and 3 in the add-on host build (46566416697, 46569714610); 0 in 46581742111 after 597e886 | `Open3DShared/Private/O3DAudioSerialization.cpp:111`; in the add-on build also `WebRTCTokenManager.cpp:353` and `WebRTCUtils.h:145` |
 
 **5.9 in short:** with the Target.cs files as committed (V7, `Unreal5_8`), everything that passes on
 5.8 passes on this 5.9 preview: no error, no warning, no deprecation in plugin code, all tests.
 Moving 5.9 to its own settings (V8, `Unreal5_9`) is what UBT suggests; nothing forces it.
+
+**6.0 in short:** the plugin and the add-on compile and pass all tests on 6.0 with no error and, after
+#473, no warning, as C++23 under V9. The committed Target.cs cannot build the project editor on 6.0:
+it needs its own `UE_6_0_OR_LATER` arm (V9, `Unreal6_0`). Nothing else in plugin code needed a change
+beyond the `UE_LOG` and `FString` constructor deprecations.
 
 ### 6.0, first run (46523305034)
 
@@ -170,6 +181,46 @@ the runner's `d629e9b`; line numbers are from b8b715b):
   editor offers it; their binaries are not recompiled, as far as the source shows).
 - Which case applies is not known yet: UBT's reasons are logged only at `-VeryVerbose`, which the
   redesigned probe uses, and the summary shows the BuildId before and after the leg.
+
+### 6.0, runs 2 to 4 (46566416697, 46569714610, 46581742111)
+
+All on the UE 6 source build `C:\UE6Source\UE6` (git HEAD `d629e9b`, 2026-11-24, `Build.version`
+6.0.0 CL 0, branch `UE6`). One leg each; job times 6 min 56 s, 4 min 52 s and 5 min 8 s.
+
+- **46566416697 (commit f4f2fd2):** the first full 6.0 run. BuildPlugin and the add-on built with 0
+  errors, but under `-FailOnWarnings` 389 warnings (plugin) and 501 (add-on host): 388 and 498
+  `UE_LOG` deprecations, 1 and 3 `FString(int32, const TCHAR*)` constructor. Tests 495/495 and
+  554/554 (the add-on tests ran although its build step failed on the warnings). The patch and
+  restore steps did not run.
+- **46569714610 (commit 3b70c2b, #473's `O3D_LOG` migration merged in):** only the constructor
+  warning left (1 in the plugin, 3 in the add-on host). Tests 495/495 and 554/554. The patch and
+  restore steps failed on git "dubious ownership" (the runner is SYSTEM, the checkout belongs to
+  NETWORK SERVICE), so the patched build was skipped.
+- **46581742111 (commit 92c7280, `safe.directory` fix f4cffcf and the constructor fix 597e886):**
+  the committed-Target.cs gate refused the target with `OtherCompilationError`; the patched arm
+  passed its gate and built; BuildPlugin and the add-on reported "No compiler warnings"; tests
+  495/495 and 554/554; the strict BuildPlugin gate refused (by design: its flags would relink
+  5,326 engine files), so the strict build was skipped. The step "Leg result" is red for those two
+  refusals only.
+
+Why the committed Target.cs is refused: UBT's shared build environment check says "ProjectSandboxEditor
+modifies the values of properties: `CppCompileWarnings.SuggestOverrideWarningLevel: Off != Warning`,
+`WindowsTargetRules.StructMemberAlignment: 8 != null`. This is not allowed, as ProjectSandboxEditor
+has build products in common with UnrealEditor." The same log has the two CS0618 warnings and the
+`[Upgrade]` notices for V9, `Unreal6_0` and `Cpp23`. With the `UE_6_0_OR_LATER` arm (V9, `Unreal6_0`,
+patched into both Target.cs files by the workflow and restored afterwards) the gate passed with 24
+outdated link actions, all plugin or project modules and none under `Engine`, and the editor built in
+12 s. V9 makes C++23 the default; the logs show no standard flag, so C++23 rests on UBT's `[Upgrade]`
+text, but the build had no error or warning. BuildPlugin used the engine's own `UnrealEditor` and
+`UnrealGame` targets (59 actions for the editor, no engine relink).
+
+Engine bookkeeping: `UnrealEditor.modules` and `.version` kept BuildId
+`86edb23d-d78b-4b48-9619-f6a4c046d28d` through all three runs. Before 46566416697 their write times
+were 2026-11-24T21:48:05; after it they were 2026-11-30T22:13:54 (`.modules`) and 22:14:02
+(`.version`) and stayed so in the next two runs, so the manifests were rewritten during the first run (its probe had listed 2,034
+files), without a change of BuildId. `UnrealEditor.target` kept BuildId
+`249d9261-d040-4990-b698-08f77f611b33` and time 2026-11-24T17:01:40 throughout. From 46569714610 on
+the probe lists only `UnrealEditor.target` as a file a build would rewrite.
 
 ## Facts read from the engine sources
 
@@ -224,23 +275,35 @@ the run confirms or corrects them.
 1. (Answered: 5.9.0, CL 60738873; yes.)
 2. (Answered: no deprecation in plugin code on this 5.9 preview; the `FApp` time functions are not
    reported.)
-3. On 6.0: does UBT refuse the committed Target.cs as expected, and does the V9 / `Unreal6_0` arm
-   build? Does the project compile as C++23 without changes?
-4. On 6.0: errors beyond the `UE_LOG` deprecation (removed APIs, LiveLink, audio, HTTP, Slate), and
-   the full C4996 list.
-5. Do the automation tests reach their floors on both engines, and which fail?
-6. Does the add-on build and pass on both engines (on 5.8 its tests did not run in the spike)?
-7. Why the WriteMetadata action is outdated on the runner (the `-VeryVerbose` reasons), and whether
-   its rewrite changes the engine BuildId. Is the UE 6 source tree's editor binaries up to date
-   (engine gate)? Do
-   UnrealBuildTool and AutomationTool build there from `Build.bat` / `RunUAT.bat`, and does
-   BuildPlugin work against a source engine with the flags `Build-Plugin.ps1` passes (`-Rocket`,
-   `-VS2022`)?
-8. Which toolchain UBT picks on each engine (5.9: 14.50.35738; 6.0 to confirm).
-9. How long each leg takes on the runner, for planning the nightly 6.0 preview leg.
+3. (Answered, 46581742111: UBT refuses the committed Target.cs, on the V7 build environment
+   differences above; the V9 / `Unreal6_0` arm builds. The project compiles under V9's default C++23
+   without changes, with no warning.)
+4. (Answered, 46566416697: no error beyond the deprecations; the whole C4996 list is the two symbols
+   in the table above. Nothing about LiveLink, audio, HTTP or Slate was reported.)
+5. (Answered: yes on both engines, 495/495 and 554/554 with 0 failures; on 6.0 in all three runs.)
+6. (Answered: the add-on builds without warnings and its tests pass on 5.9 and on 6.0, 554/554. On
+   6.0 it is built without `-StrictIncludes`; its strict build is still unchecked there.)
+7. Partly answered. The BuildId does not change (kept through three runs, see above); the editor
+   binaries of the UE 6 tree are up to date (link gate: 0 outdated links); UnrealBuildTool and
+   AutomationTool build there from `Build.bat` and `RunUAT.bat`; BuildPlugin works against the source
+   engine with `-Rocket -VS2022` (AutomationTool took MSBuild from Visual Studio 18 BuildTools). Still
+   open: why the WriteMetadata action is outdated. The `-VeryVerbose` reasons were not logged,
+   because the probe stops before UBT writes them when it refuses.
+8. (Answered: 5.9 and 6.0 both use MSVC 14.50.35738 (folder `14.50.35717`) and Windows SDK 10.0.26100.0
+   on Visual Studio 18 Community.)
+9. (Answered: 6.0 leg 5 min 8 s in 46581742111 (4 min 52 s and 6 min 56 s in the other two); the
+   tests take about 1.5 minutes each, the builds about a minute together.) 5.9 took about 8 minutes.
+10. Still open: the strict BuildPlugin flags (`-NoPCH -NoSharedPCH -DisableUnity`) on 6.0 cannot run on
+    this source tree without relinking about 5,300 engine files, so strict include hygiene is
+    checked on 5.9 only.
 
 ## Not verified
 
-The 5.9 results are from run 46523305034. Nothing has been built on 6.0 yet. The statements about
-6.0 and about UnrealBuildTool come from reading engine sources at b8b715b, not the runner's tree.
-Whether the gates hold on the runner (that no engine binary is linked) is checked by the next run.
+The 5.9 results are from run 46523305034 and the 6.0 results from runs 46566416697, 46569714610
+and 46581742111, all read from the GitHub Actions job logs and the run artifacts' `summary.md`
+files. Not verified: a strict (`-StrictIncludes`) build on 6.0, the add-on's strict build on 6.0,
+C++23 as a compiler flag (the logs show only UBT's `[Upgrade]` text), why WriteMetadata is outdated
+(question 7), and anything at runtime: no editor was started with the 6.0 build, and nothing was
+streamed. The statements under "Facts read from the engine sources" come from engine sources at
+b8b715b, not the runner's tree; the 6.0 runs confirm the Target.cs, `UE_LOG` and gate statements
+there. Whether the floors hold on later 6.0 engine commits is not known.
