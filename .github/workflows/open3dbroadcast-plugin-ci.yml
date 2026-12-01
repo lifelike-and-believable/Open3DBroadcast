@@ -125,6 +125,11 @@ jobs:
         run: python3 Build/Scripts/check-third-party-binaries.py --self-test
       - name: Check binary inventories
         run: python3 Build/Scripts/check-third-party-binaries.py
+      # WR-0 (CI-8, ADR 0002): livekit_ffi.dll in the WebRTC add-on carries no ffmpeg or OpenH264
+      # since livekit_ffi v0.4.0; the Fab package and the main plugin tree are gated in
+      # open3dbroadcast-fab-package.yml.
+      - name: Video codec gate on the WebRTC add-on
+        run: Build/Scripts/check-no-video-codecs.sh --addon
       # WP-R2 (BC-4, BC-5): the release gate's tag, CHANGELOG and .uplugin logic has no other
       # test before a release tag is pushed.
       - name: Self-test the release version script

@@ -12,7 +12,7 @@ The WebRTC (LiveKit) transport for Open3DBroadcast, as a separate, free plugin. 
 
 ## Why a separate plugin
 
-`livekit_ffi.dll` statically links ffmpeg and OpenH264 (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)), so WebRTC is not in the Fab package of Open3DBroadcast. ADR 0002 (`docs/adr/0002-webrtc-and-moq-in-first-fab-release.md`) chose to ship it as this add-on instead of a module added into the Fab-installed plugin: UE loads only the modules a plugin's `.uplugin` lists, and editing a Fab install's descriptor would be undone by every Fab update. WebRTC can return to the main plugin once `livekit_ffi` is rebuilt without the codecs and counsel has signed off (ADR 0002, Decision 1).
+`livekit_ffi.dll` used to link ffmpeg and OpenH264 statically, so WebRTC is not in the Fab package of Open3DBroadcast. Since livekit_ffi v0.4.0 it no longer does (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)). ADR 0002 (`docs/adr/0002-webrtc-and-moq-in-first-fab-release.md`) chose to ship it as this add-on instead of a module added into the Fab-installed plugin: UE loads only the modules a plugin's `.uplugin` lists, and editing a Fab install's descriptor would be undone by every Fab update. ADR 0002 lets WebRTC return to the main plugin once `livekit_ffi` is rebuilt without the codecs (done in v0.4.0) and counsel has signed off (Decision 1).
 
 ## Contents
 

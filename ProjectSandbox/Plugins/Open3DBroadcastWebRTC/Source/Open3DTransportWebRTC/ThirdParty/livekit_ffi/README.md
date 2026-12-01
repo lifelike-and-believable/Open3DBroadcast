@@ -16,70 +16,58 @@ without pulling a WebRTC stack into the Unreal build.
 
 | Item | Value |
 | --- | --- |
-| Repository | https://github.com/lifelike-and-believable/livekit-ffi (crate directory `livekit_ffi/`) — **renamed from `livekit-ffi-ue`**, see below |
-| Release tag | `v0.2.7` (see "Provenance" below) |
-| Commit | `da50d08886ea9a89acfa71da29d415ed26ac6ee7` (2025-11-19) |
+| Repository | https://github.com/lifelike-and-believable/livekit-ffi (crate directory `livekit_ffi/`; formerly `livekit-ffi-ue`) |
+| Release tag | `v0.4.0` (published 2026-10-06) |
+| Commit | `e2f21ef83f4b370ae140d0fd3fdf02428594f975` (2026-10-05) |
+| Release asset | `livekit-ffi-plugin-windows-x64.zip`, SHA256 `1277303D8C6508CF847897818AC857C35094C9512C5288DBA4E33773139B71F5` |
 | Build host | GitHub Actions `windows-latest`, via `.github/workflows/build-ffi.yml` |
-| Build profile | `cargo build --release --features with_livekit`, target `x86_64-pc-windows-msvc`, `lto = true` |
+| Build profile | `cargo build --release --features with_livekit`, target `x86_64-pc-windows-msvc`, `lto = true`, `RUSTFLAGS: -C target-feature=+crt-static` |
 | Toolchain | rustc 1.87.0 (pinned by the workflow) |
-| LiveKit SDK | `livekit` 0.7.24 / `livekit-api` 0.4.9 / `livekit-protocol` 0.5.1 (all `=`-pinned upstream) |
-| WebRTC | `libwebrtc` 0.3.19 via `webrtc-sys` 0.3.16 (statically linked) |
-| Wrapper license | MIT (declared in `Cargo.toml`; see caveat under Licensing) |
+| LiveKit SDK | `livekit` 0.7.24 / `livekit-api` 0.4.9 / `livekit-protocol` 0.5.1 (all `=`-pinned upstream; `Cargo.lock` unchanged from v0.2.7 apart from the crate's own version) |
+| WebRTC | `libwebrtc` 0.3.19 via `webrtc-sys` 0.3.16, statically linked against the H.264-free libwebrtc pinned in the fork's `libwebrtc.lock.json`: release `libwebrtc-m137-noh264-1` (`libwebrtc-win-x64-release-noh264.zip`, SHA256 `25d0d7aeea722fc9688e39e3f391f5bb88740ec4d740dd7d3993a4436317163d`), `m137_release`, built from fork commit `9a7481070fddd1e8baacd07d5c228cec468c56a6` with `rtc_use_h264 = false` |
+| Wrapper license | MIT, `LICENSE` in this folder (copied from the fork's root) |
 
-Every value above was originally **recovered from the shipped binaries**, and has
-since been **confirmed by reading the upstream repository directly** — it is no
-longer a reconstruction.
+The DLL, import library and `.pdb` in this tree are byte-identical to those in the release
+asset, and `include/livekit_ffi.h` is identical apart from line endings (the asset has CRLF,
+`.gitattributes` stores LF). The crate versions are read from the fork's `Cargo.toml` and
+`Cargo.lock` at the tag and match the registry paths embedded in the DLL. The workflow run URL is
+not recorded.
 
-How it was originally recovered:
+`build-ffi.yml` runs `tools/check-no-video-codecs.ps1` on the release DLL as a hard gate, and
+`Build/Scripts/check-no-video-codecs.sh --addon` passes on this DLL (no ffmpeg or OpenH264; see
+`docs/webrtc-codec-removal-plan.md`).
 
-- `livekit_ffi.pdb` embeds the compile-time source root
-  `D:\a\livekit-ffi-ue\livekit-ffi-ue\livekit_ffi\target\release\...`. The
-  `D:\a\<repo>\<repo>` shape is the GitHub Actions Windows checkout convention,
-  which is what identified the repository name and the CI build host.
-- `livekit_ffi.dll` embeds `rustc version 1.87.0` and per-crate registry paths
-  under `C:\Users\runneradmin\.cargo\registry\src\index.crates.io-*`, which is
-  what pins the dependency versions listed in `THIRD_PARTY_NOTICES.md`.
+### What changed from v0.2.7
 
-What the upstream repository confirms, at `abfcd7b`:
+Read from `include/livekit_ffi.h` and `livekit_ffi/src/backend_livekit.rs` at the tag:
 
-- `.github/workflows/build-ffi.yml` runs on `windows-latest`, installs
-  **Rust 1.87.0** for `x86_64-pc-windows-msvc`, and builds with
-  `cargo build --release --features with_livekit` under
-  `RUSTFLAGS: -C target-feature=+crt-static`.
-- `livekit_ffi/Cargo.toml` pins `livekit =0.7.24`, `livekit-api =0.4.9`,
-  `livekit-protocol =0.5.1` — matching the versions read out of the binary.
-
-### Repository rename
-
-The repository is now **`livekit-ffi`**; `livekit-ffi-ue` was its former name and
-still redirects. The PDB records the old name because that is what it was called
-when this DLL was built.
-
-Note that `livekit_ffi/Cargo.toml` still declares the stale URL:
-
-```toml
-repository = "https://github.com/lifelike-and-believable/livekit-ffi-ue"
-```
-
-Worth correcting upstream so the crate metadata matches reality.
-
-### Provenance (resolved 2026-10-05)
-
-The binaries are release `v0.2.7` of `livekit-ffi` (commit `da50d08886ea9a89acfa71da29d415ed26ac6ee7`, 2025-11-19). Downloading `livekit-ffi-plugin-windows-x64.zip` from that release (zip SHA256 `5356852C128E4008028078446EA7CCCE88EE14BA846DE38A0A4EAA16D0FCC1F2`) and comparing: `livekit_ffi.dll`, `livekit_ffi.dll.lib`, `livekit_ffi.h` (modulo line endings) and `livekit_ffi.pdb` are byte-identical to the values below. The newest release is `v0.3.0` (2026-07-25); its DLL differs (SHA256 `3F6B273DEEE3C3B36B95E4B8EAEFD979F9155FB1F1D1078DFEE84CFBAAA83990`), and this tree has not moved to it. The workflow run URL is not recorded.
+- One event loop for `lk_connect*` and `lk_connect*_async`. The extended data callback gets
+  every packet when it is set (FFI request section 13).
+- `lk_set_participant_callback`: remote participants joining and leaving, those already in the
+  room right after the connect, and Left then Joined for each across a full reconnect.
+- Sends no longer hold the client lock, are bounded by `lk_set_send_timeout_ms` (default
+  1000 ms), and return 204 (reconnecting, not sent), 205 (timeout, outcome unknown), 203
+  (failed, outcome unknown) or 206 (called from an FFI callback thread). `ordered` is ignored.
+- `lk_set_lossy_unreliable`: LkLossy data is sent on the reliable channel unless it is on.
+- `lk_disconnect` reports LkConnDisconnected "ClientInitiated" on the calling thread and returns
+  403 from a callback.
+- Not changed: `lk_refresh_token` and `lk_set_role` still return 501, and
+  `lk_set_reconnect_backoff` still does nothing.
 
 Still open:
 
 1. Add `livekit-ffi` as a git submodule (as `ProjectSandbox/External/moq-ffi` already is for the MoQ transport), so the source is pinned alongside the binary rather than only referenced by name.
-2. Copy the upstream `LICENSE` into this directory once it exists (see below).
+2. Vendor the libwebrtc `LICENSE.md` (it is in `libwebrtc-win-x64-release-noh264.zip`) and regenerate `THIRD_PARTY_NOTICES.md` from the crate graph at build time (see "Licensing").
 
 ## Artifact Inventory (Win64)
 
 | Relative Path | Description | SHA256 |
 | --- | --- | --- |
-| `bin/Win64/livekit_ffi.dll` | Runtime DLL loaded by the WebRTC transport | `E102555EA3BF1B27FFE220AF220786E0FF652D7D4656D257394BDB276ED16DFE` |
-| `livekit_ffi.pdb` (not in the tree; release asset, see `Build/README.md`, "Debug symbols") | Debug symbols for crash triage | `257A21CD4300987A043CD5C1A8D9E734C2B949009141BE10E866699E02C952C1` |
-| `lib/Win64/livekit_ffi.dll.lib` | Import library linked at build time | `30A6A5DB6D21E4D39F586AF5F267252367438B8712E49C9BB7D2B194DD041DFD` |
+| `bin/Win64/livekit_ffi.dll` | Runtime DLL loaded by the WebRTC transport (20,588,544 bytes) | `CEC0E51F71B41422AA37303ECEC5D3F3D44933E6189575F33F6988A669BDDAA8` |
+| `livekit_ffi.pdb` (not in the tree; in the v0.4.0 release asset, see `Build/README.md`, "Debug symbols") | Debug symbols for crash triage | `23252D140069E06EC66BD5DF96E4288192F1C71063FE98B60AA52356B849B390` |
+| `lib/Win64/livekit_ffi.dll.lib` | Import library linked at build time (132,746 bytes) | `5DBD09C5EA44CF307BF721FE94D7C1E2BF5B372BC02EF51508E41E07F20F46AC` |
 | `include/livekit_ffi.h` | C API header | (text file, not hashed) |
+| `LICENSE` | The wrapper's MIT license | (text file, not hashed) |
 
 Only Win64 artifacts are shipped. `Open3DTransportWebRTC.Build.cs` throws if the
 `.lib`, header, or DLL is missing, so other platforms currently cannot build this
@@ -95,18 +83,8 @@ summarised in the plugin-level `THIRD_PARTY_LICENSES.md`.
 
 Two things to be aware of:
 
-- **The wrapper's MIT grant has no license text.** Verified against the upstream
-  repository at `abfcd7b`: `livekit_ffi/Cargo.toml` declares `license = "MIT"`,
-  and the repository root contains **no `LICENSE` and no `COPYING` file** — no
-  copyright holder, no year, no notice text. MIT requires the notice to travel
-  with redistributions, and this plugin redistributes the DLL, so the gap is
-  live rather than theoretical.
-
-  **Fix:** add a `LICENSE` to the upstream repository — the sibling `moq-ffi`
-  wording (`Copyright (c) 2025 Lifelike & Believable Animation Design`) is the
-  obvious template, but confirm the holder and year rather than assuming — then
-  copy it here as `LICENSE` and drop this caveat from both this file and the
-  plugin-root `THIRD_PARTY_LICENSES.md`.
+- **The wrapper's MIT license** is `LICENSE` in this folder, copied from the fork's root
+  (added upstream in `3e30fa4`, before v0.4.0).
 - **The DLL is a combined work.** Because `livekit`, `livekit-api`, and
   `livekit-protocol` are Apache-2.0 and are statically linked (with LTO) into
   the shipped DLL, Apache-2.0 §4 attribution and NOTICE obligations attach to
@@ -125,7 +103,9 @@ drift silently when the crate graph changes.
    `cargo build --release --features with_livekit --target x86_64-pc-windows-msvc`.
    The `with_livekit` feature is required — it is what the shipped artifacts were
    built with (see the provenance table above), and omitting it produces a
-   different DLL.
+   different DLL. Build against the H.264-free libwebrtc the fork pins
+   (`libwebrtc.lock.json`, `LK_CUSTOM_WEBRTC`); `build-ffi.yml` does this. Simpler:
+   take the release asset `livekit-ffi-plugin-windows-x64.zip`.
 3. Copy `livekit_ffi.dll`, `livekit_ffi.dll.lib`, and the generated header into
    the `bin/Win64/`, `lib/Win64/`, and `include/` layout used here. Do not commit
    `livekit_ffi.pdb`: record its SHA256 below and attach it to the next release
@@ -133,8 +113,9 @@ drift silently when the crate graph changes.
 4. Update the provenance table (commit, toolchain, SDK versions) **and** the
    SHA256 column above.
 5. Regenerate `THIRD_PARTY_NOTICES.md` from the new build's crate graph.
-6. Run an Unreal build to confirm `Open3DTransportWebRTC.Build.cs` resolves the
-   new files and that the DLL loads at runtime.
+6. Run `Build/Scripts/check-no-video-codecs.sh --addon` (CI gates it) and an Unreal
+   build to confirm `Open3DTransportWebRTC.Build.cs` resolves the new files and that
+   the DLL loads at runtime.
 7. Commit the DLL and import library, this README, and the notices file together.
 
 ## Troubleshooting

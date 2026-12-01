@@ -101,99 +101,50 @@ Unicode license and trademark notice.
 
 ## 2. Native components inside libwebrtc
 
-`webrtc-sys` does not compile libwebrtc from source here — it downloads a
-prebuilt static library. That library is linked into `livekit_ffi.dll`,
-bringing **27 native components** with it.
-
-The exact artifact is pinned in `webrtc-sys-build` 0.3.11 (the build dependency
-of `webrtc-sys` 0.3.16), read from the published crate source:
+Since livekit_ffi v0.3.0, `webrtc-sys` does not download LiveKit's prebuilt libwebrtc: the
+fork's `build-ffi.yml` points `LK_CUSTOM_WEBRTC` at a libwebrtc it builds itself with
+`rtc_use_h264 = false`, pinned in its `libwebrtc.lock.json`:
 
 | Item | Value |
 | --- | --- |
-| Pinned tag | `WEBRTC_TAG = "webrtc-ebd5a9f-2"` |
-| Download URL | `https://github.com/livekit/client-sdk-rust/releases/download/webrtc-ebd5a9f-2/webrtc-<os>-<arch>-<profile>.zip` |
-| Artifact for this DLL | `webrtc-windows-x64-release.zip` |
+| Release | `libwebrtc-m137-noh264-1` of `lifelike-and-believable/livekit-ffi` |
+| Artifact | `libwebrtc-win-x64-release-noh264.zip`, SHA256 `25d0d7aeea722fc9688e39e3f391f5bb88740ec4d740dd7d3993a4436317163d` |
+| Source | `webrtc-sdk/webrtc @ m137_release`, the tree `webrtc-sys` 0.3.16 targets; built from fork commit `9a7481070fddd1e8baacd07d5c228cec468c56a6` |
 
-> **Correction.** An earlier revision of this file recorded the artifact as
-> `webrtc-sdk/webrtc @ m137_release` under release tag `webrtc-7af9351`. That
-> was inferred rather than read from the pin, and it is wrong — the version
-> above is taken directly from `webrtc-sys-build` 0.3.11's source.
-
-The upstream Windows x64 artifact ships a generated `LICENSE.md` enumerating
-them: webrtc, abseil-cpp, boringssl, compiler-rt, crc32c, dav1d, **ffmpeg**,
-fft, fiat, g711, g722, libaom, libc++, libjpeg_turbo, libsrtp, libvpx, libyuv,
-nasm, ooura, **openh264**, opus, perfetto, pffft, protobuf, rnnoise,
-spl_sqrt_floor, zlib. The mix is predominantly BSD-2-Clause, BSD-3-Clause,
-Apache-2.0, Apache-2.0-with-LLVM-exception (libc++, compiler-rt) and Zlib.
+The artifact ships a generated `LICENSE.md` listing **27 native components**: webrtc,
+abseil-cpp, boringssl, compiler-rt, crc32c, dav1d, fft, fiat, g711, g722, libaom, libc++,
+libjpeg_turbo, libsrtp, libvpx, libyuv, nasm, ooura, opus, perfetto, pffft, protobuf,
+protobuf-javascript, rnnoise, sigslot, spl_sqrt_floor, zlib. The mix is predominantly
+BSD-2-Clause, BSD-3-Clause, Apache-2.0, Apache-2.0-with-LLVM-exception (libc++, compiler-rt)
+and Zlib. **ffmpeg and OpenH264 are not among them**, and neither appears in the DLL
+(`Build/Scripts/check-no-video-codecs.sh --addon`, gated in CI; the fork gates its release DLL
+with `tools/check-no-video-codecs.ps1`).
 
 libwebrtc itself is **BSD-3-Clause** and ships a separate `PATENTS` file — an
 Additional IP Rights Grant from Google with a patent-litigation termination
 clause. That grant is *not* part of BSD-3-Clause and must be reproduced
 alongside it.
 
-> **That upstream `LICENSE.md` is the authoritative per-build notice and is not
-> currently vendored into this repository.** It should be taken from the
-> matching artifact (`webrtc-ebd5a9f-2`, above) and committed next to this file
-> before distribution. It is also platform-specific — the Linux/macOS builds use
-> different `gn` args and therefore a different component list, so each shipped
-> platform needs its own copy.
+> **That `LICENSE.md` is the authoritative per-build notice and is not yet vendored into this
+> repository.** It should be taken from the artifact above and committed next to this file
+> before distribution. It is platform-specific; each shipped platform needs its own copy.
 
-### ⚠️ ffmpeg and OpenH264 — unresolved, needs legal review
+### ffmpeg and OpenH264: removed
 
-Presence of both was **verified directly in the DLL that ships in this plugin**,
-not merely inferred from the upstream component list:
-
-| Component | Evidence in `livekit_ffi.dll` |
-| --- | --- |
-| ffmpeg | `libavcodec`, `libavutil`, `avcodec_send_packet`, `avcodec_receive_frame`, `avcodec_open`, `ffmpeg.org`, `"FFmpeg H.264 decoder not found."` |
-| OpenH264 | `OpenH264`, `openh264`, `WelsEnc` |
-
-Why this matters:
-
-- **ffmpeg is copyleft.** The upstream notice file reproduces GPLv2, GPLv3,
-  LGPLv2.1 *and* LGPLv3 in its ffmpeg section, because the generator emits every
-  `COPYING.*` file in the tree — so it does not by itself establish which
-  license is operative. The build is understood to use Chromium's
-  `ffmpeg_branding = "Chrome"` configuration, which excludes GPL-only components
-  and should leave an LGPL-2.1-or-later build. **This has not been confirmed
-  against the actual artifact and must not be assumed.**
-- Because ffmpeg is **statically** linked, LGPL §6 relinking obligations
-  plausibly attach to redistributing the DLL — that is a materially different
-  obligation from the permissive licenses covering everything else here, and it
-  is not discharged by attribution alone.
-- **OpenH264** is BSD-2-Clause (Cisco Systems, 2013) for copyright purposes, but
-  Cisco's royalty-free H.264 patent offer covers *their own prebuilt binary
-  module*, not a statically recompiled OpenH264. H.264 patent licensing (Via LA
-  / Access Advance) is a separate question from copyright attribution and is not
-  resolved by this file.
-
-**This is a release blocker for commercial distribution and cannot be closed by
-documentation.** It needs either counsel sign-off on the LGPL and patent
-posture, or a libwebrtc build with the ffmpeg/H.264 components disabled.
-
-### Neither component is reachable from this plugin
-
-The `livekit_ffi` C ABI exposes **no video path at all** — "video" does not
-appear anywhere in `include/livekit_ffi.h`, and no source file in
-`Open3DTransportWebRTC` references video. This transport carries mocap over the
-data channel plus Opus audio. ffmpeg and OpenH264 arrive purely because the
-prebuilt libwebrtc was built with H.264 enabled.
-
-That does **not** reduce the obligation — LGPL attaches to distributing the
-bytes, not to executing them — but it does mean removing them costs zero
-functionality.
-
-**The chosen fix is to rebuild libwebrtc with H.264 disabled**, keeping the
-WebRTC transport intact. The mechanism, the one known risk, and step-by-step
-acceptance criteria are in
-[`docs/webrtc-codec-removal-plan.md`](../../../../../../../docs/webrtc-codec-removal-plan.md).
-
----
+Up to livekit_ffi v0.2.7, the version this add-on shipped before, the DLL statically linked ffmpeg (`libavcodec`, `libavutil`) and
+OpenH264 (`WelsEnc`), through LiveKit's prebuilt libwebrtc, which was built with
+`rtc_use_h264=true`. Neither was reachable (the C ABI has no video path), but LGPL attaches to
+distributing the bytes. Building libwebrtc with `rtc_use_h264=false` drops both
+(`docs/webrtc-codec-removal-plan.md`; the fork's `docs/WEBRTC_CODEC_REMOVAL.md`), which
+livekit_ffi does since v0.3.0; this add-on took it with v0.4.0. The counsel question in ADR 0002 (L1) was about the old DLL; whether it
+still needs an answer is the maintainer's call.
 
 ## Maintaining this file
 
-Do not hand-edit this after the next DLL rebuild. Add a `cargo about generate`
-(or `cargo deny`) step to the `livekit-ffi-ue` CI workflow, publish its output as
+The crate list in §1 was recovered from the v0.2.7 binary. It still holds for v0.4.0, whose
+`Cargo.lock` differs from v0.2.7's only in the crate's own version, but it is not a build
+product. Add a `cargo about generate`
+(or `cargo deny`) step to the `livekit-ffi` CI workflow, publish its output as
 a release asset alongside the DLL, and copy it in as part of the refresh
 workflow in `README.md`. Vendor the upstream libwebrtc `LICENSE.md` at the same
 time.
