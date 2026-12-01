@@ -41,6 +41,7 @@
 #include "O3DVideoDecoder.h"
 #include "O3DVideoEncoder.h"
 #include "Transport/O3DReceiverInterface.h"
+#include "Transport/O3DSerializedFrameConsumer.h"
 #include "Transport/O3DSenderInterface.h"
 #include "Transport/O3DTransportTypes.h"
 #include "Transport/O3DVideoTypes.h"
@@ -103,6 +104,13 @@ namespace WebRTCVideoTest
 		return Client;
 	}
 
+	/** A receiver refuses to start without a frame consumer (ADR 0007 item 3); these tests only watch video. */
+	class FVidNullConsumer final : public ISerializedFrameConsumer
+	{
+	public:
+		virtual void SubmitFrame(const FString&, TConstArrayView<uint8>, double) override {}
+	};
+
 	FSbtFakeClient* VidStartReceiver(FAutomationTestBase& Test, FSbtFakeLiveKit& Fake, FO3DWebRTCReceiver& Receiver,
 		const TSharedPtr<IO3DReceiverVideoSink, ESPMode::ThreadSafe>& VideoSink, const FO3DTransportConfig& Config)
 	{
@@ -111,6 +119,7 @@ namespace WebRTCVideoTest
 			return nullptr;
 		}
 		FSbtFakeClient* Client = Fake.LastClient();
+		Receiver.SetConsumer(MakeShared<FVidNullConsumer>());
 		if (VideoSink.IsValid())
 		{
 			Receiver.SetVideoSink(VideoSink);
