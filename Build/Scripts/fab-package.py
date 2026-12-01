@@ -113,9 +113,9 @@ FORBIDDEN_NAME_SUBSTRINGS = ["open3dstreamstatic", "flatbuffers.lib"]
 WEBRTC_MODULE = "Open3DTransportWebRTC"
 LIVEKIT_DIR = f"Source/{WEBRTC_MODULE}/ThirdParty/livekit_ffi/"
 LIVEKIT_BINARIES = [LIVEKIT_DIR + "bin/Win64/livekit_ffi.dll", LIVEKIT_DIR + "lib/Win64/livekit_ffi.dll.lib"]
-# The wrapper's MIT licence, the hand-made inventory, libwebrtc's LICENSE.md and PATENTS (from the
-# pinned libwebrtc build) and the Rust crates' licences (cargo about).
-LIVEKIT_NOTICES = ["LICENSE", "THIRD_PARTY_NOTICES.md", "LICENSE-libwebrtc.md", "THIRD_PARTY_LICENSES_RUST.md"]
+# The wrapper's MIT licence, the notice index, libwebrtc's LICENSE.md (from the pinned libwebrtc
+# build) and the Rust crates' licences (cargo about); all four come from the livekit-ffi release zip.
+LIVEKIT_NOTICES = ["LICENSE", "NOTICE.md", "THIRD_PARTY_LICENSES_LIBWEBRTC.md", "THIRD_PARTY_LICENSES_RUST.md"]
 CODEC_SCAN = os.path.join(REPO_ROOT, "Build", "Scripts", "check-no-video-codecs.sh")
 BINARY_SUFFIXES = (".dll", ".so", ".dylib")
 # Prebuilt binaries THIRD_PARTY_LICENSES.md must list: import and static libraries too.

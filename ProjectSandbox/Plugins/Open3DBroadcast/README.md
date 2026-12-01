@@ -104,7 +104,7 @@ Everything the plugin compiles or links is under `Source/`, so `RunUAT BuildPlug
 - **Opus**: `Open3DShared` links Unreal Engine's own `libOpus` module; the plugin ships no Opus code.
 - **nng** (prebuilt Win64 library, in `Source/Open3DTransportNNG/ThirdParty/`): messaging library for the NNG transport.
 - **moq-ffi** (DLL, in `Source/Open3DTransportMoQ/ThirdParty/`).
-- **livekit_ffi** (DLL, in `Source/Open3DTransportWebRTC/ThirdParty/`): the LiveKit client for the WebRTC transport, v0.4.0, built without ffmpeg and OpenH264 (`Build/Scripts/check-no-video-codecs.sh` checks it).
+- **livekit_ffi** (DLL, in `Source/Open3DTransportWebRTC/ThirdParty/`): the LiveKit client for the WebRTC transport, v0.6.0 (ABI 1.1, with video), built without ffmpeg and OpenH264 (`Build/Scripts/check-no-video-codecs.sh` checks it).
 
 The prebuilt libraries (NNG, the MoQ and LiveKit DLLs) exist for **Win64** only, and every module is limited to Win64 (see "Platforms and target types" below). The core itself is plain C++17 source with no platform code.
 

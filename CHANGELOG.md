@@ -378,12 +378,20 @@ Not a wire change: the O3DS protocol is unchanged (WebRTC carries video as a Web
 not in the video payload). The transport API version (5) is unchanged: the WebRTC transport
 implements the video seams of WP-V2 and changes none of them.
 
-- **Needs livekit_ffi ABI 1.1** (livekit_ffi 0.6.0). The module resolves the video entry points
-  from the loaded DLL at runtime and uses them only when `lk_get_abi_version` reports 1.1 or a
-  later minor of 1 and every one is exported. With the livekit_ffi 0.4 that ships today,
-  `bVideoSend` and `bVideoReceive` stay false and mocap, audio and control work as before. The
-  plugin ships the ABI 1.1 header ahead of the DLL
-  (`ThirdParty/livekit_ffi/README.md`, "Header ahead of the DLL").
+- **Needs livekit_ffi ABI 1.1, and the plugin now ships it.** `ThirdParty/livekit_ffi` is
+  livekit_ffi v0.6.0 (release asset, commit ec1ebfe; ABI 1.1; DLL, import library and header
+  from the same release). The module resolves the video entry points from the loaded DLL at
+  runtime and uses them only when `lk_get_abi_version` reports 1.1 or a later minor of 1 and
+  every one is exported; this DLL does, so `bVideoSend` and `bVideoReceive` are true. With an
+  older DLL they stay false and mocap, audio and control work as before. The "Header ahead of
+  the DLL" section of `ThirdParty/livekit_ffi/README.md` is gone: the header and DLL match.
+- **livekit_ffi notices come from the release.** `NOTICE.md`,
+  `THIRD_PARTY_LICENSES_LIBWEBRTC.md` (was `LICENSE-libwebrtc.md`) and
+  `THIRD_PARTY_LICENSES_RUST.md` (generated at build time) replace the interim notices; the
+  hand-recovered `THIRD_PARTY_NOTICES.md` for livekit_ffi is removed. `fab-package.py` now
+  requires `LICENSE`, `NOTICE.md` and those two files. TLS uses the Windows certificate store
+  (rustls native roots), so `webpki-roots` (MPL-2.0) is no longer in the DLL and no MPL-2.0
+  code ships with it. `check-no-video-codecs.sh` passes on the new DLL. Not a wire change.
 - **Sender** (`CreateVideoSink`): `SubmitFrame` never blocks. It queues the frame (four frames,
   DropOldest) for a video worker that publishes one track per stream label, at the frame's
   size, with simulcast off. Host encoder path: when the runtime context's
