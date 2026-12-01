@@ -29,7 +29,7 @@ The live Fab Technical Requirements page (`https://www.fab.com/technical-require
 | 12 | Dependencies on Experimental or Beta engine plugins declared (TR 4.3.1.d); no dependency on another seller's plugin | S | pass | Only LiveLink, which ships with the engine. The WebRTC add-on depends on this plugin, but it is not on Fab |
 | 13 | Third-party software declared, with licences (TR 4.2.5) | S | open | `THIRD_PARTY_LICENSES.md` covers the shipped binaries. MoQ gate G3 is open: the OpenSSL/SSLeay acknowledgement placement is a counsel question (L2), and the ICU/`ring` notices (L3) and crypto export (L4) too (ADR 0002). Opus provenance is open (`Source/ThirdParty/opus/README.md`) |
 | 14 | Required dependencies and external services named in the description | F (Unity section; assumed for Unreal) | open, listing text | The listing must say that MoQ needs a draft-18 relay, and that WebRTC is a separate free add-on |
-| 15 | "Created with AI" / generative-AI field answered correctly | F (May 2025) | open, maintainer | Epic has not said how this applies to code written with AI assistance. Decide, or ask Fab support |
+| 15 | "Created with AI" / generative-AI field answered correctly | F (May 2025) | decided | Maintainer, 2026-12-01: the code was written with AI coding assistance and the product contains no generative-AI content (no generated images, models, audio or text assets). Answer the field accordingly; Epic's May 2025 announcement concerns generated content, and has not ruled on AI-assisted code |
 | 16 | Free English documentation covering use and setup | F | pass, URL to fix | `README.md`, `USER_GUIDE.md` ship in the zip. `DocsURL` points at a `develop` blob, not a versioned page (FAB-13) |
 | 17 | Base functionality stands on its own; paid or licensed extras only if the base meets the bar | F | pass | All transports except WebRTC are in the Fab package; the add-on is free |
 | 18 | Listing media: icon, gallery images, video | S (seller blog, not Epic) | open, maintainer | Commonly cited: 512×512 thumbnail, at least 5 gallery images at 1920×1080, a 60–90 s video. Check the live listing form |
@@ -44,15 +44,19 @@ Agent work in the repository (each its own PR):
 - **CHANGELOG in the Fab zip** (ADR 0009 item 5) and the **licence-index check** in `fab-package.py` (ADR 0002 §5, WP-F5 acceptance).
 - **Bookkeeping:** `Status:` markers for findings fixed by later PRs (FAB-10/SHR-23 partly, FAB-13, UX-5 partly, RCV-8, SHR-38 and others the 2026-12-01 audit listed); HANDOFF §0a for #471 to #474 and §5's stale branch-protection line; draft-07 leftovers in `.gitmodules` (moq-rs `branch`) and `docs/dev/Open3DTransportMoQ/`.
 
-Decisions for the maintainer:
+Decided by the maintainer (2026-12-01):
 
-- **First release version.** The descriptor says `1.0` and the last GitHub release was 0.9.6. The release gate needs a `## [X.Y.Z]` CHANGELOG section naming the protocol, transport API and core versions (`Build/README.md`, "Releases").
+- **First Fab release is 1.0.0.** The descriptor's `1.0` placeholder is replaced by the release gate from the tag `open3dbroadcast-v1.0.0`; before tagging, merge a `## [1.0.0] - <date>` CHANGELOG section naming the protocol, transport API and core versions (`Build/README.md`, "Releases").
+- **URLs** (`CreatedByURL`, `DocsURL`, `SupportURL`, the WebRTC add-on download link) will be pages on the Lifelike & Believable site, which links to the repository. The descriptors and docs change once those pages exist.
+- **A sample map ships** (WP-U5, UX-1). It is authored in the editor at the desk; the plugin then needs `"CanContainContent": true` and a `Content/` folder, and the map may use only engine content and the plugin's own assets (the sandbox maps rely on project and template content).
+- **AI disclosure:** see row 15.
+
+Still open:
+
 - **`LICENSE`.** It is MIT, "Copyright (c) 2020-2024 Alastair Macleod" only, while the rights holder is Lifelike & Believable. Fab sells under its own Standard License; decide what licence text ships in the Fab package and whose notice it carries.
-- **Listing details:** `CreatedByURL` (still `https://open3dstream.com/`), a versioned `DocsURL`, the WebRTC add-on download link (a placeholder in README and USER_GUIDE), the LiveLink source name (UX-5).
+- **The LiveLink source name** (UX-5).
 - **Counsel questions L2–L4** (MoQ gate G3), and the mlkem-native licence to elect (`Apache-2.0 OR ISC OR MIT`).
 - **Opus:** fix the vendored snapshot's provenance, or link the engine's libOpus.
-- **Sample content** (WP-U5, UX-1): ship a sample map, or submit without one (`CanContainContent` is false).
-- **AI disclosure** answer (row 15).
 
 At the desk:
 
