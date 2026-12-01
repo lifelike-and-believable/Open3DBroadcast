@@ -6,7 +6,7 @@ dependency that a user could substitute.
 
 ## How this list was produced
 
-For `v0.2.0` (commit `2b25bd1`), from the moq-ffi sources at that commit, with its
+For `v0.2.1` (commit `2922b81`), from the moq-ffi sources at that commit, with its
 `Cargo.lock`:
 
 - **What is linked.** `cargo tree --locked --features with_moq_draft18 --target
@@ -208,7 +208,7 @@ the upstream attribution material.
 ### What is actually linked into *this* Windows DLL
 
 Rather than assume the bundled-source list maps to the shipped binary, symbols
-were located directly in `bin/Win64/Release/moq_ffi.dll` (`v0.2.0`, scanned
+were located directly in `bin/Win64/Release/moq_ffi.dll` (`v0.2.1`, scanned
 2026-12-01 with `strings`; the counts are matching lines):
 
 | Component | Present? | Evidence |
@@ -252,7 +252,7 @@ Windows builds may additionally consume `builder/prebuilt-nasm/*.obj` — 26
 pre-assembled x86-64 object files in the `aws-lc-sys` 0.34.0 crate (the previous
 version of this file said 30; 26 is the count in the crate), used when no NASM
 is installed on the build machine. They carry the same licensing as the assembly
-they were built from. Whether the `v0.2.0` build used them is not recorded: its
+they were built from. Whether the `v0.2.1` build used them is not recorded: its
 dependencies came from the CI cache (`README.md`, "Provenance verified").
 
 ---

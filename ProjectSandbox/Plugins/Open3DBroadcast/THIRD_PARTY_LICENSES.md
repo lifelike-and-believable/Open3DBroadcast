@@ -65,7 +65,7 @@ no CRC++ code ships.
 | --- | --- | --- | --- | --- |
 | Opus | see note | BSD-3-Clause + royalty-free patent grants | [`Source/ThirdParty/opus/COPYING`](Source/ThirdParty/opus/COPYING) | `Open3DShared` |
 | NNG (nanomsg-next-gen) | 1.3.2 | MIT | [`Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt`](Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt) | `Open3DTransportNNG` |
-| moq-ffi | `v0.2.0`, commit `2b25bd1` (IETF draft-18) | MIT | [`Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE`](Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE) | `Open3DTransportMoQ` |
+| moq-ffi | `v0.2.1`, commit `2922b81` (IETF draft-18) | MIT | [`Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE`](Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE) | `Open3DTransportMoQ` |
 
 ### Opus
 
