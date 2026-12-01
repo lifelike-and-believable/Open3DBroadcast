@@ -108,7 +108,7 @@ namespace O3DAudio
                 return FString();
             }
             FUTF8ToTCHAR Converted(reinterpret_cast<const ANSICHAR*>(Data), NumBytes);
-            return FString(Converted.Length(), Converted.Get());
+            return FString::ConstructFromPtrSize(Converted.Get(), Converted.Length());
         }
 
         /**
