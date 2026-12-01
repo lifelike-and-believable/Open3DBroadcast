@@ -159,6 +159,12 @@ jobs:
         id: patch
         if: ${{ !cancelled() && env.SOURCE_BUILD == 'true' && steps.setup.outcome == 'success' }}
         continue-on-error: true
+        # safe.directory, for this step only (AGENTS.md): the runner's service account does not own
+        # the checkout, so git refuses it ("dubious ownership").
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: '*'
         shell: powershell
         run: |
           $arm = "#if UE_6_0_OR_LATER`$1`n`t`tDefaultBuildSettings = BuildSettingsVersion.V9;`$1`n`t`tIncludeOrderVersion = EngineIncludeOrderVersion.Unreal6_0;`$1`n#elif UE_5_8_OR_LATER`$1"
@@ -197,6 +203,12 @@ jobs:
 
       - name: Restore Target.cs
         if: always() && steps.patch.outcome != 'skipped'
+        # safe.directory, for this step only (AGENTS.md): the runner's service account does not own
+        # the checkout, so git refuses it ("dubious ownership").
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: '*'
         shell: powershell
         run: git checkout -- ProjectSandbox/Source
 
