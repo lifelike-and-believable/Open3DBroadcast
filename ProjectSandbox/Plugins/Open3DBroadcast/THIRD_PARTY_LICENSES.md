@@ -110,7 +110,7 @@ The heavy obligation here is **AWS-LC**, the crypto backend behind
 apply and are not electable away. The upstream license text is vendored as
 [`AWS-LC-LICENSE.txt`](Source/Open3DTransportMoQ/ThirdParty/moq-ffi/AWS-LC-LICENSE.txt).
 
-Two items need attention before submission, both detailed in the notices file:
+Two items, both detailed in the notices file (the first still needs counsel):
 
 1. **The OpenSSL and original SSLeay advertising clauses.** Both require an
    acknowledgement string in advertising or documentation that mentions the
@@ -120,8 +120,10 @@ Two items need attention before submission, both detailed in the notices file:
    theoretical one.
 2. **mlkem-native is linked but not covered by the vendored LICENSE**, and
    `cargo about` does not find it either (its sources carry only per-file
-   headers). Confirmed present in the shipped DLL; needs its own attribution entry
-   (`Apache-2.0 OR ISC OR MIT`, © The mlkem-native project authors).
+   headers). Confirmed present in the shipped DLL. It is offered under
+   `Apache-2.0 OR ISC OR MIT` (© The mlkem-native project authors); the plugin
+   takes MIT, like the rest of its own dependencies, and ships the text as
+   [`MLKEM-NATIVE-LICENSE.txt`](Source/Open3DTransportMoQ/ThirdParty/moq-ffi/MLKEM-NATIVE-LICENSE.txt).
 
 Unlike `livekit_ffi.dll` in the WebRTC add-on, this binary was scanned and
 contains **no** ffmpeg or OpenH264.

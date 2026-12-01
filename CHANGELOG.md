@@ -596,6 +596,12 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
 
 ### Changed
 
+- **mlkem-native gets its licence entry** (FAB-11, MoQ gate G3 in ADR 0002): `moq_ffi.dll` links
+  mlkem-native through AWS-LC, whose vendored LICENSE does not cover it. The plugin takes the MIT
+  option of its `Apache-2.0 OR ISC OR MIT` terms and ships the text as
+  `Source/Open3DTransportMoQ/ThirdParty/moq-ffi/MLKEM-NATIVE-LICENSE.txt`. G3's other open part,
+  where the OpenSSL/SSLeay acknowledgement appears, is still for counsel.
+
 - **The Fab zip carries `CHANGELOG.md` and checks its licence index** (WP-F8 for the changelog, ADR 0009
   item 5; WP-F5 for the licence index, ADR 0002 section 5): `fab-package.py` copies the repository's `CHANGELOG.md` into the plugin
   root and `Config/FilterPlugin.ini` lists it. The script now also fails when a prebuilt binary
