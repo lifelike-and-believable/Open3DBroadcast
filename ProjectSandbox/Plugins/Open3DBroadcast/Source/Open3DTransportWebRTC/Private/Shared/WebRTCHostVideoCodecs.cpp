@@ -106,7 +106,17 @@ namespace
 			// decodes from this access unit (IO3DVideoDecoder::Decode), so a picture that comes out
 			// later still finds its timestamp. A uint32 is exact in a double.
 			FO3DSendItem Item = FO3DSendItem::MakeVideo(TArray<uint8>(Data, static_cast<int32>(Len)), FString(), static_cast<double>(RtpTimestamp), bKeyframe);
-			return Input->Enqueue(MoveTemp(Item)) == EO3DSendResult::Queued ? 0 : -1;
+			if (Input->Enqueue(MoveTemp(Item)) != EO3DSendResult::Queued)
+			{
+				return -1;
+			}
+			// Cleared here, not when the worker decodes it: the queue keeps order, so the delta
+			// frames libwebrtc sends right after this keyframe can be taken before the worker runs.
+			if (bKeyframe)
+			{
+				bNeedKeyframe.store(false);
+			}
+			return 0;
 		}
 
 	private:
@@ -154,14 +164,7 @@ namespace
 				AccessUnit.CaptureTimeSec = Item.CaptureTimeSec;
 				AccessUnit.FrameSeq = static_cast<uint32>(Item.CaptureTimeSec);
 				AccessUnit.Data = MoveTemp(Item.Bytes);
-				if (Decoder->Decode(AccessUnit, Frames))
-				{
-					if (AccessUnit.bKeyframe)
-					{
-						bNeedKeyframe.store(false);
-					}
-				}
-				else
+				if (!Decoder->Decode(AccessUnit, Frames))
 				{
 					bNeedKeyframe.store(true);
 				}
