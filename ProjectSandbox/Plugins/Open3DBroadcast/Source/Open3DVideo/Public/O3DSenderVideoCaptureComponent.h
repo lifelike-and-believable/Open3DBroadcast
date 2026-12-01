@@ -102,7 +102,7 @@ public:
 	EO3DVideoCaptureRateControl RateControl = EO3DVideoCaptureRateControl::CBR;
 
 	/** Target bitrate in kbit/s; applies as Codec does. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Open3DBroadcast|Video|Encoding", meta = (ClampMin = "100", ClampMax = "200000", Units = "Kilobits"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Open3DBroadcast|Video|Encoding", meta = (ClampMin = "100", ClampMax = "200000"))
 	int32 BitrateKbps = 6000;
 
 	/**
