@@ -221,6 +221,28 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
   the generic malformed-packet warning, with the same throttle. The sender's residual and
   quantization tooltips say these streams need protocol-2 receivers.
 
+### Video seams (WP-V2, [ADR 0016](docs/adr/0016-video-over-moq.md), ADR 0017)
+
+- **Transport API 5 gains video** (unreleased, so folded into 5 with no bump;
+  `O3DTransportApiVersion.h` lists it). `FO3DTransportCapabilities` has `bVideoSend` and
+  `bVideoReceive`. `IOpen3DSender` has `CreateVideoSink` (captured frames, for a transport that
+  encodes itself: WebRTC) and `CreateEncodedVideoSink` (access units, for a transport that
+  carries the video payload: MoQ); `IOpen3DReceiver` has `SetVideoSink` (decoded frames) and
+  `SetEncodedVideoSink` (access units). All default to no video, so transports without video
+  are unchanged. New interfaces: `IO3DSenderVideoSink::SubmitFrame(label, FO3DVideoFrame&&,
+  capture time, timecode)`, `IO3DSenderEncodedVideoSink::SubmitAccessUnit`,
+  `IO3DReceiverVideoSink::SubmitDecodedFrame`, `IO3DReceiverEncodedVideoSink::SubmitAccessUnit`.
+  New types in `Transport/O3DVideoTypes.h`: `EO3DVideoCodec` (the wire codec bytes 4 to 7),
+  `FO3DVideoFrame` (a `PF_B8G8R8A8` texture with its GPU fence, or a CPU BGRA buffer),
+  `FO3DVideoAccessUnit`, `FO3DDecodedVideoFrame` (an NV12 texture or I420 planes).
+  `O3DS::EUnifiedKind::Video` and `EUnifiedCodec::H264`/`AV1`/`VP8`/`VP9` mirror the core's
+  reserved values (static_asserts in `O3DUnifiedMessage.cpp`). `Open3DShared` depends publicly
+  on `RHI`. The WebRTC add-on builds against these unchanged.
+- **New runtime module `Open3DVideo`** with the backend-neutral encoder interface
+  `FO3DVideoEncoder` (`Initialize`, `Encode`, `SetRates`, `RequestKeyframe`; backends NVENC,
+  AMF, MediaFoundation, LibVpx in WP-V3). It does not depend on Electra or AVCodecs yet: listing
+  those engine plugins in the `.uplugin` would load them in every project, video on or off.
+
 ### Core library (`src/o3ds`)
 
 - `ConcealmentEngine` with a null predictor falls back to `HoldPredictor` (freeze on loss) instead of crashing on the first frame (WP-Q1; CORE-25, maintainer decision 2026-10-07). Every caller passes a predictor today. `src/o3ds/o3ds.h`, included by nothing since `o3ds.cpp` went in #440 and duplicating `o3ds_version.h`, is removed. Test: `core.concealment_tests` ConcealmentEngine_NullPredictor_HoldsLastRealPose.

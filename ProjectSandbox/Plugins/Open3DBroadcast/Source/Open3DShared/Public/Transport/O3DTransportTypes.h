@@ -175,6 +175,16 @@ struct FO3DTransportCapabilities
 	bool bBidirectional = false;
 	/** The sender reports a newly joined peer through IOpen3DSender::SetPeerJoinedCallback (ADR 0005 (vi)): TCP and NNG. */
 	bool bPeerJoinSignal = false;
+	/**
+	 * The sender takes video (ADR 0016 item 8): captured frames through
+	 * IOpen3DSender::CreateVideoSink (WebRTC) or access units through CreateEncodedVideoSink (MoQ).
+	 */
+	bool bVideoSend = false;
+	/**
+	 * The receiver delivers video: decoded frames through IOpen3DReceiver::SetVideoSink (WebRTC)
+	 * or access units through SetEncodedVideoSink (MoQ).
+	 */
+	bool bVideoReceive = false;
 	/** Delivery guarantee for mocap frames, with ADR 0005 (iii)'s values. */
 	EO3DDeliveryGuarantee Delivery = EO3DDeliveryGuarantee::Unknown;
 	/** Largest SendSerialized payload in bytes; 0 means the transport sets no limit of its own. */
@@ -184,7 +194,8 @@ struct FO3DTransportCapabilities
 	{
 		return bSend == Other.bSend && bReceive == Other.bReceive && bAudioSend == Other.bAudioSend
 			&& bAudioReceive == Other.bAudioReceive && bControl == Other.bControl && bBidirectional == Other.bBidirectional
-			&& bPeerJoinSignal == Other.bPeerJoinSignal && Delivery == Other.Delivery && MaxPayloadBytes == Other.MaxPayloadBytes;
+			&& bPeerJoinSignal == Other.bPeerJoinSignal && bVideoSend == Other.bVideoSend && bVideoReceive == Other.bVideoReceive
+			&& Delivery == Other.Delivery && MaxPayloadBytes == Other.MaxPayloadBytes;
 	}
 
 	bool operator!=(const FO3DTransportCapabilities& Other) const

@@ -4,7 +4,7 @@ The runtime module every other Open3DBroadcast module builds on: the transport i
 registry, the send and receive building blocks transports share, the audio codec, the control
 bus, credentials, metrics and option handling. It holds no transport and no editor code.
 
-- **Dependencies:** public Core, CoreUObject, Engine, DeveloperSettings; private Projects,
+- **Dependencies:** public Core, CoreUObject, Engine, DeveloperSettings, RHI (the texture and fence references in `Transport/O3DVideoTypes.h`); private Projects,
   Sockets and Open3DStreamCore. The public headers do not include the core library. On Win64 it
   links the engine's `libOpus` module (`O3D_WITH_OPUS`).
 - **Targets:** Editor, Game and Client.
@@ -24,7 +24,7 @@ Paths are relative to `Public/`.
 
 | Area | Headers | Main types |
 |---|---|---|
-| Transport interface | `Transport/O3DSenderInterface.h`, `Transport/O3DReceiverInterface.h`, `Transport/O3DSerializedFrameConsumer.h`, `Transport/O3DTransportTypes.h`, `Transport/O3DConnectionState.h`, `Transport/O3DTransportApiVersion.h` | `IOpen3DSender`, `IO3DSenderAudioSink`, `IOpen3DReceiver`, `IO3DReceiverAudioSink`, `IO3DReceiverControlSink`, `ISerializedFrameConsumer`, `FO3DTransportConfig`, `FO3DTransportResult`, `FO3DTransportStats`, `FO3DConnectionStateTracker`, `O3D_TRANSPORT_API_VERSION` |
+| Transport interface | `Transport/O3DSenderInterface.h`, `Transport/O3DReceiverInterface.h`, `Transport/O3DSerializedFrameConsumer.h`, `Transport/O3DTransportTypes.h`, `Transport/O3DVideoTypes.h`, `Transport/O3DConnectionState.h`, `Transport/O3DTransportApiVersion.h` | `IOpen3DSender`, `IO3DSenderAudioSink`, `IO3DSenderVideoSink`, `IO3DSenderEncodedVideoSink`, `IOpen3DReceiver`, `IO3DReceiverAudioSink`, `IO3DReceiverControlSink`, `IO3DReceiverVideoSink`, `IO3DReceiverEncodedVideoSink`, `FO3DVideoFrame`, `FO3DVideoAccessUnit`, `FO3DDecodedVideoFrame`, `ISerializedFrameConsumer`, `FO3DTransportConfig`, `FO3DTransportResult`, `FO3DTransportStats`, `FO3DConnectionStateTracker`, `O3D_TRANSPORT_API_VERSION` |
 | Registry and options | `Transport/O3DTransportRegistry.h`, `O3DTransportOptionSchema.h`, `Transport/O3DTransportOptionsView.h`, `Transport/O3DTransportOptions.h`, `Transport/O3DTransportOptionSet.h`, `Open3DBroadcastSettings.h` | `FO3DTransportRegistry`, `FO3DTransportDescriptor`, `FO3DTransportOptionSchema`, `O3DTransportOptions::Get*` and `ParseHostPort`, `UOpen3DBroadcastSettings` (project-wide option defaults) |
 | Send path | `Transport/O3DSendQueue.h`, `Transport/O3DTransportWorker.h`, `Transport/O3DSenderAudioSinkBase.h`, `O3DLifetimeGate.h`, `O3DEncodedPayloadQueue.h` | `FO3DSendQueue` (bounded, per-kind limits, never drops a full sync), `FO3DTransportWorker`, `FO3DReconnectPolicy`, `FO3DQueuedSenderAudioSink`, `FO3DLifetimeGate` |
 | Receive path | `Transport/O3DUnifiedReceiveDemux.h` | `FO3DUnifiedReceiveDemux`: splits received messages into mocap, audio and control, and counts what it drops |
@@ -48,8 +48,12 @@ ones with `check(IsInGameThread())` where the row says so.
 |---|---|
 | `IOpen3DSender` | `Initialize`, `Start`, `Stop`, `Tick`, `CreateAudioSink`, `SetStateChangedCallback` (before `Start`): game thread, non-blocking. `Stop` is safe while a send or audio call is in flight, and no state callback runs after it returns. `SendSerialized`: any thread, thread-safe, never blocks. `SendControl`: game thread, copies the bytes. `GetStats`, `GetCapabilities`, `GetConnectionState`: any thread. |
 | `IO3DSenderAudioSink` | `SubmitPcm`: any thread, possibly several at once, must not block. `OnCaptureStopped`: game thread; a `SubmitPcm` already running may still return after it. |
+| `IO3DSenderVideoSink` | `SubmitFrame`: any thread but the game thread (the render thread after it wrote the frame's fence, or a readback worker), one thread per stream label, must not block; it takes the frame and waits for the fence and encodes on a worker of its own. `OnCaptureStopped`: game thread. `CreateVideoSink` and `CreateEncodedVideoSink` on `IOpen3DSender`: game thread. |
+| `IO3DSenderEncodedVideoSink` | `SubmitAccessUnit`: any thread (the encoder's worker), thread-safe, never blocks. `DroppedBackpressure` means: ask the encoder for a keyframe. |
 | `IOpen3DReceiver` | `Initialize`, `Start`, `Stop`, `SetConsumer`, `SetAudioSink`, `SetControlSink`, `SetStateChangedCallback`: game thread, the setters before `Start`. `Poll`: game thread, and the only place the frame consumer is called. `GetStats`, `GetCapabilities`, `GetConnectionState`: any thread. |
 | `IO3DReceiverAudioSink`, `IO3DReceiverControlSink` | Called on any thread; implementations are thread-safe and must not call back into the transport. |
+| `IO3DReceiverVideoSink` | `SubmitDecodedFrame`: a worker (a decoder's or an FFI thread), never the game thread; must not block or call back into the transport; the display marshals to the render thread. `SetVideoSink`, `SetEncodedVideoSink` on `IOpen3DReceiver`: game thread, before `Start`. |
+| `IO3DReceiverEncodedVideoSink` | `SubmitAccessUnit`: the thread that calls the receiver's `Poll` (the game thread); must not block (it only queues for its decoder) or call back into the transport. |
 | State, peer-joined and frames-dropped callbacks | Run on any thread and must not call back into the transport. State callbacks are serialized per instance; peer-joined and frames-dropped callbacks only record the fact. |
 | `FO3DTransportRegistry` | `Find`, `CreateSender`, `CreateReceiver` and the other lookups: any thread (read lock). `Register` and unregistering: game thread (checked). Factories and configure functions run on the game thread, outside the lock. |
 | `FO3DSendQueue` | `Enqueue`, `SetLimits`, `GetStats`, `Wake`: any thread, lock-free accounting. `Dequeue`, `WaitForWork`, `Empty`: the one consumer thread. |

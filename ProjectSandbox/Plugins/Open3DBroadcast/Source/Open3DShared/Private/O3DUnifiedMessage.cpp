@@ -8,6 +8,11 @@ THIRD_PARTY_INCLUDES_END
 
 // The envelope codec is the core's (ADR 0009 item 4); these wrap it for UE types.
 static_assert(O3DS::UnifiedWireHeaderSize == static_cast<int32>(O3DS::Wire::kEnvelopeV2HeaderSize), "Envelope v2 header size");
+static_assert(static_cast<uint8>(O3DS::EUnifiedKind::Video) == static_cast<uint8>(O3DS::Wire::EnvelopeKind::Video), "Envelope kind Video");
+static_assert(static_cast<uint8>(O3DS::EUnifiedCodec::H264) == static_cast<uint8>(O3DS::Wire::EnvelopeCodec::H264), "Envelope codec H.264");
+static_assert(static_cast<uint8>(O3DS::EUnifiedCodec::AV1) == static_cast<uint8>(O3DS::Wire::EnvelopeCodec::AV1), "Envelope codec AV1");
+static_assert(static_cast<uint8>(O3DS::EUnifiedCodec::VP8) == static_cast<uint8>(O3DS::Wire::EnvelopeCodec::VP8), "Envelope codec VP8");
+static_assert(static_cast<uint8>(O3DS::EUnifiedCodec::VP9) == static_cast<uint8>(O3DS::Wire::EnvelopeCodec::VP9), "Envelope codec VP9");
 
 namespace O3DS
 {

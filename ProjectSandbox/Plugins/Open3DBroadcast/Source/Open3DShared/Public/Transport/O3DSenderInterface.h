@@ -6,6 +6,7 @@
 #include "Templates/Function.h"
 #include "Templates/SharedPointer.h"
 #include "Transport/O3DTransportTypes.h"
+#include "Transport/O3DVideoTypes.h"
 
 /*
  * The sender side of the transport interface (ADR 0007 items 1 and 3). Moved here from
@@ -41,6 +42,59 @@ public:
      * after it.
      */
     virtual void OnCaptureStopped() {}
+};
+
+/**
+ * Video sink for captured frames (ADR 0016 item 8, ADR 0017 item 7): a transport that encodes
+ * video itself (WebRTC) hands one out through IOpen3DSender::CreateVideoSink, and Open3DVideo's
+ * encoding sink implements it in front of a transport that takes access units (MoQ).
+ */
+class OPEN3DSHARED_API IO3DSenderVideoSink
+{
+public:
+    virtual ~IO3DSenderVideoSink() = default;
+
+    /**
+     * Submit one captured frame of the stream StreamLabel; CaptureTimeSec is the sender clock at
+     * capture (ADR 0008 item 7) and Timecode the engine timecode then (ADR 0013), if any. Returns
+     * false when the frame was dropped.
+     *
+     * Any thread except the game thread: the render thread, right after it enqueued the copy
+     * into Frame.Texture and wrote Frame.Fence, or a worker, once a CPU readback was mapped.
+     * Must not block: the sink takes ownership of Frame (the call moves it in), returns, and
+     * waits for the fence, reads the pixels and encodes on its own worker, never on the game or
+     * render thread. One stream label is fed from one thread at a time.
+     */
+    virtual bool SubmitFrame(const FString& StreamLabel, FO3DVideoFrame&& Frame, double CaptureTimeSec, const TOptional<FQualifiedFrameTime>& Timecode) = 0;
+
+    /**
+     * Notification that the capture has stopped producing frames. Game thread; a SubmitFrame
+     * already running on another thread may still return after it.
+     */
+    virtual void OnCaptureStopped() {}
+};
+
+/**
+ * Sink for encoded video, for a transport that carries the video payload itself (MoQ, ADR 0016
+ * item 5): Open3DVideo's encoding sink hands it each access unit its encoder produced.
+ */
+class OPEN3DSHARED_API IO3DSenderEncodedVideoSink
+{
+public:
+    virtual ~IO3DSenderEncodedVideoSink() = default;
+
+    /**
+     * Submit one access unit; the sink takes ownership. Any thread (the encoder's worker);
+     * thread-safe; never blocks. The transport numbers each stream label's access units
+     * (FrameSeq) and sets SourceGuid.
+     *
+     * Returns Queued when accepted, NotRunning once the sender has stopped, Invalid for an access
+     * unit the video payload cannot carry (O3DVideo::SerializeVideoPayload), and
+     * DroppedBackpressure when the video queue is full, or when a drop on this stream left it
+     * waiting for a keyframe: the caller then asks its encoder for one
+     * (FO3DVideoEncoder::RequestKeyframe; ADR 0016 item 9).
+     */
+    virtual EO3DSendResult SubmitAccessUnit(FO3DVideoAccessUnit&& AccessUnit) = 0;
 };
 
 /** Interface implemented by all transport sender instances. */
@@ -115,6 +169,19 @@ public:
 
     /** Audio sink factory, when GetCapabilities().bAudioSend. Game thread. Default returns nullptr. */
     virtual TSharedPtr<IO3DSenderAudioSink, ESPMode::ThreadSafe> CreateAudioSink(const FO3DTransportAudioConfig& AudioConfig) { return nullptr; }
+
+    /**
+     * Video sink for captured frames, from a transport that encodes video itself (WebRTC, ADR
+     * 0017), when GetCapabilities().bVideoSend. A transport with video offers this or
+     * CreateEncodedVideoSink. Game thread. Default returns nullptr.
+     */
+    virtual TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> CreateVideoSink() { return nullptr; }
+
+    /**
+     * Video sink for access units, from a transport that carries the video payload (MoQ, ADR
+     * 0016 item 5), when GetCapabilities().bVideoSend. Game thread. Default returns nullptr.
+     */
+    virtual TSharedPtr<IO3DSenderEncodedVideoSink, ESPMode::ThreadSafe> CreateEncodedVideoSink() { return nullptr; }
 
     /**
      * ADR 0005 (vi): Callback is called when the sender gains a peer that has seen nothing yet (a
