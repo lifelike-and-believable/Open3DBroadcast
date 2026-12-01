@@ -57,7 +57,10 @@ Read from `include/livekit_ffi.h` and `livekit_ffi/src/backend_livekit.rs` at th
 Still open:
 
 1. Add `livekit-ffi` as a git submodule (as `ProjectSandbox/External/moq-ffi` already is for the MoQ transport), so the source is pinned alongside the binary rather than only referenced by name.
-2. Vendor the libwebrtc `LICENSE.md` (it is in `libwebrtc-win-x64-release-noh264.zip`) and regenerate `THIRD_PARTY_NOTICES.md` from the crate graph at build time (see "Licensing").
+2. Take the notices from the livekit-ffi release zip once a release carries them (livekit-ffi PR #20). Until then:
+   - `LICENSE-libwebrtc.md` is the `LICENSE.md` from the pinned `libwebrtc-win-x64-release-noh264.zip`, copied unchanged. Its sha256 matches `libwebrtc.lock.json`. It lists no ffmpeg or OpenH264.
+   - `THIRD_PARTY_LICENSES_RUST.md` was generated with `cargo about generate --features with_livekit` (cargo-about 0.9.3, target `x86_64-pc-windows-msvc`) from the v0.4.0 source (e2f21ef) that this DLL was built from, using the `about.toml` and `about.hbs` from livekit-ffi PR #20. The `webrtc-sys` NOTICE is appended at the end.
+   - This tree still contains `webpki-roots` 0.25.4 (MPL-2.0, unmodified, source on crates.io). The next livekit-ffi release drops it by using the OS certificate store.
 
 ## Artifact Inventory (Win64)
 
