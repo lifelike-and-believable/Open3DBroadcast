@@ -3,9 +3,10 @@
 **Goal:** eliminate the copyleft/patent blocker without losing the WebRTC
 transport.
 
-**Status:** plan only — no build has been attempted. Everything in §1–§3 was
-read from published crate source and from the shipped binary; §4 is the part
-that needs a machine to prove out.
+**Status:** carried out in the `livekit-ffi` fork in July 2026; this add-on ships the result
+since livekit_ffi v0.4.0 (WR-0). The plan below is kept as written; §7 records what was done
+and where it differed. The end-to-end check in Step 4 (mocap and Opus audio through a real
+LiveKit room) has not been done yet.
 
 ---
 
@@ -221,3 +222,33 @@ functionality we're protecting.
 
 That last one matters most: without an automated check, this regresses the
 first time someone bumps the SDK and forgets.
+
+---
+
+## 7. Outcome (carried out July 2026)
+
+Done in `lifelike-and-believable/livekit-ffi`; its `docs/WEBRTC_CODEC_REMOVAL.md` is the
+detailed record.
+
+- **Step 1.** `.github/workflows/build-libwebrtc.yml` builds libwebrtc for `webrtc-sys` 0.3.16
+  (`webrtc-sdk/webrtc @ m137_release`) with `rtc_use_h264 = false` on a self-hosted Windows
+  runner, checks that `webrtc.ninja` has no `-DWEBRTC_USE_H264` and that `webrtc.lib` has no
+  ffmpeg or OpenH264 markers, and publishes it as the release `libwebrtc-m137-noh264-1`
+  (2026-07-25). Unlike this plan, `ffmpeg_branding` was **removed** from the gn args rather
+  than set to `"Chromium"`: the arg is declared by `//third_party/ffmpeg`, which leaves the
+  build graph once H.264 is off, and gn rejects arguments it cannot resolve.
+- **Step 2.** No `webrtc-sys` patch was needed: `SupportedH264DecoderCodecs()` and
+  `H264Decoder::Create()` live in `h264.cc`, which is compiled unconditionally and keeps its
+  `#if` inside each function, so both link and return nothing at runtime.
+- **Step 3.** `libwebrtc.lock.json` pins the artifact's URL and SHA256; `build-ffi.yml`
+  downloads it, checks the digest and sets `LK_CUSTOM_WEBRTC`.
+- **Regression gate.** `build-ffi.yml` runs `tools/check-no-video-codecs.ps1` on the release
+  DLL as a hard failure. Here, `Build/Scripts/check-no-video-codecs.sh --addon` runs in the
+  plugin CI (`open3dbroadcast-plugin-ci.yml`) as a required step.
+- **Step 4.** The symbol scan passes on livekit_ffi v0.4.0's DLL (20,588,544 bytes, down from
+  23,449,088). `check-no-video-codecs.sh` had to learn to skip MSVC's mangled
+  `PEAVCodecLookupHelper` (a WebRTC class), which matched `avcodec`. The end-to-end check is
+  still to do.
+- **Step 5.** `THIRD_PARTY_NOTICES.md` and `THIRD_PARTY_LICENSES.md` no longer carry the
+  blocker; the libwebrtc `LICENSE.md` (in the release zip; it lists no ffmpeg or OpenH264) is
+  still to be vendored, and `cargo about` is still to be added upstream.
