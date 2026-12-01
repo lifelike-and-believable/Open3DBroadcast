@@ -28,14 +28,33 @@ without pulling a WebRTC stack into the Unreal build.
 | Wrapper license | MIT, `LICENSE` in this folder (copied from the fork's root) |
 
 The DLL, import library and `.pdb` in this tree are byte-identical to those in the release
-asset, and `include/livekit_ffi.h` is identical apart from line endings (the asset has CRLF,
-`.gitattributes` stores LF). The crate versions are read from the fork's `Cargo.toml` and
+asset. `include/livekit_ffi.h` is not: it is newer than the DLL (see "Header ahead of the DLL"
+below). The crate versions are read from the fork's `Cargo.toml` and
 `Cargo.lock` at the tag and match the registry paths embedded in the DLL. The workflow run URL is
 not recorded.
 
 `build-ffi.yml` runs `tools/check-no-video-codecs.ps1` on the release DLL as a hard gate, and
 `Build/Scripts/check-no-video-codecs.sh` passes on this DLL (no ffmpeg or OpenH264; see
 `docs/webrtc-codec-removal-plan.md`).
+
+### Header ahead of the DLL (WR-5, WR-6)
+
+`include/livekit_ffi.h` is the header of livekit_ffi ABI 1.1 (livekit_ffi 0.6.0), taken unchanged
+from branch `claude/wr4-host-encoder` of lifelike-and-believable/livekit-ffi (PR #21, stacked on
+#19), commit `ada6a65080a85d2869b371e93d3bd775b3c8b55f` (2026-12-01), file
+`livekit_ffi/include/livekit_ffi.h`. No release carries it yet, so the DLL and import library stay
+v0.4.0.
+
+- Against the v0.4.0 header it only adds declarations (`lk_get_abi_version`, the video tracks of
+  Path A, the host codecs of Path B) and one comment line; every v0.4.0 function and struct is
+  unchanged, so the v0.4.0 import library still links.
+- The module never calls the new functions through the import library. `LiveKitFfiApi.cpp`
+  (`ResolveLkVideoExports`) looks them up in the loaded DLL with `FPlatformProcess::GetDllExport`
+  and uses them only when `lk_get_abi_version` reports ABI 1.x with x >= 1 and every video
+  export is present. With the v0.4.0 DLL, which has none of them, the transport reports
+  `bVideoSend` and `bVideoReceive` false and mocap and audio work as before.
+- When a livekit_ffi release with ABI 1.1 is taken, refresh the DLL, import library and header
+  together as usual; the header then matches the release asset again.
 
 ### What changed from v0.2.7
 
@@ -69,7 +88,7 @@ Still open:
 | `bin/Win64/livekit_ffi.dll` | Runtime DLL loaded by the WebRTC transport (20,588,544 bytes) | `CEC0E51F71B41422AA37303ECEC5D3F3D44933E6189575F33F6988A669BDDAA8` |
 | `livekit_ffi.pdb` (not in the tree; in the v0.4.0 release asset, see `Build/README.md`, "Debug symbols") | Debug symbols for crash triage | `23252D140069E06EC66BD5DF96E4288192F1C71063FE98B60AA52356B849B390` |
 | `lib/Win64/livekit_ffi.dll.lib` | Import library linked at build time (132,746 bytes) | `5DBD09C5EA44CF307BF721FE94D7C1E2BF5B372BC02EF51508E41E07F20F46AC` |
-| `include/livekit_ffi.h` | C API header | (text file, not hashed) |
+| `include/livekit_ffi.h` | C API header, ABI 1.1 (ahead of the DLL, see above) | (text file, not hashed) |
 | `LICENSE` | The wrapper's MIT license | (text file, not hashed) |
 
 Only Win64 artifacts are shipped. `Open3DTransportWebRTC.Build.cs` throws if the
@@ -127,5 +146,6 @@ drift silently when the crate graph changes.
   or include directory is missing. Re-run step 3.
 - **Runtime failure:** check `LogOpen3DTransportWebRTC`. A load failure with
   exports missing usually means the DLL and `livekit_ffi.h` are from different
-  builds — refresh both together, never one alone.
+  builds — refresh both together, never one alone. (The ABI 1.1 header is ahead of the v0.4.0
+  DLL on purpose; its new functions are looked up at runtime, see "Header ahead of the DLL".)
 - **Platform support:** Win64 only today.
