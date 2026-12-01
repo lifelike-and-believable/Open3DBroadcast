@@ -391,6 +391,15 @@ Recorded while the ADR is still Proposed; they narrow it, they do not accept it.
   ADR 0002's conditions (b), the notices, and (c), counsel, still gate publishing a Fab package that contains WebRTC.
 - **Software codecs only in 1.0.** WebRTC video in 1.0 uses Path A only (VP8, VP9, AV1 in libwebrtc). Path B, the host
   encoder with NVENC (WR-4), moves to 1.1, so W4 is deferred rather than answered.
+- **H.264 uses the OS's hardware encoders, on both transports.** The maintainer, 2026-12-01: "Assume H.264 support
+  for both WebRTC and MoQ leverages native OS hardware encoders". No H.264 codec code ships in the plugin or in
+  `livekit_ffi.dll`, so the codec scan keeps passing. On WebRTC that makes H.264 a Path B codec: libwebrtc never
+  encodes it. The host encoder wraps a Windows Media Foundation H.264 encoder MFT, which in turn drives NVENC, AMF or
+  Quick Sync, so it works on all three vendors and not only on NVIDIA. Receiving H.264 needs the matching host decoder
+  hook through Media Foundation or Electra. The MoQ path and WebRTC Path B share the encoder seam (`FO3DVideoEncoder`)
+  with a Media Foundation H.264 backend. AVCodecs' WMF module is AAC-only, so that backend is ours to write
+  (**needs-verification** that the MFT exposes low-latency CBR and keyframe on demand). H.264 stays behind W1, the
+  counsel question. On WebRTC it arrives with Path B, which is in 1.1 unless the maintainer moves it.
 - **Shared video seams.** The video-over-MoQ work (ADR 0016) owns and lands the shared seams first: the `Open3DVideo`
   module, the sinks, a CPU BGRA readback off the game thread, and a receiver sink that takes I420 planes as well as a
   texture. WR-5 and WR-6 build the WebRTC sink and receiver on top of them.
