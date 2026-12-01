@@ -10,7 +10,10 @@ public class ProjectSandboxEditorTarget : TargetRules
 		Type = TargetType.Editor;
 		// The settings of the engine that builds (ADR 0014: UE 5.7 and 5.8); UnrealBuildTool defines
 		// UE_5_<n>_OR_LATER up to its own minor version.
-#if UE_5_8_OR_LATER
+#if UE_6_0_OR_LATER
+		DefaultBuildSettings = BuildSettingsVersion.V9;
+		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal6_0;
+#elif UE_5_8_OR_LATER
 		DefaultBuildSettings = BuildSettingsVersion.V7;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_8;
 #else

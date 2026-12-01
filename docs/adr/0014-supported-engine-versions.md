@@ -52,7 +52,9 @@ fixes (two deprecated APIs and one test bug).
    multi-version rules on the live pages and uploads each zip.
 
 Target.cs files select their settings by engine: `#if UE_5_8_OR_LATER` → `BuildSettingsVersion.V7` and
-`EngineIncludeOrderVersion.Unreal5_8`; otherwise V6 and `Unreal5_7`. Rule O3D-001 says this.
+`EngineIncludeOrderVersion.Unreal5_8`; otherwise V6 and `Unreal5_7`. A `#if UE_6_0_OR_LATER` arm
+(V9, `Unreal6_0`) in front lets the project build on the UE 6 preview; it does not make UE 6 a
+supported engine. Rule O3D-001 says this.
 
 ## Consequences
 
