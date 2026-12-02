@@ -392,6 +392,25 @@ bool FO3DVideoEncodingSinkFallbackTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoEncodingSinkDefaultCodecTest, "Open3DBroadcast.Video.EncodingSink.DefaultsToVP8", O3DB_TEST_FLAGS)
+bool FO3DVideoEncodingSinkDefaultCodecTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DVideoEncodingSinkTests;
+	// The maintainer, 2026-12-02 (ADR 0016 amendment): VP8 by default, H.264 only when chosen.
+	TestTrue(TEXT("An encoder config is VP8 by default"), FO3DVideoEncoderConfig().Codec == EO3DVideoCodec::VP8);
+	TestTrue(TEXT("Encoding settings are VP8 by default"), FO3DVideoEncodingSettings().Codec == EO3DVideoCodec::VP8);
+
+	// With a hardware H.264 encoder present, default settings still encode VP8, from CPU frames.
+	TSharedRef<FFakeEncoderLog> Log = FFixture::MakeLog({
+		MakeCapability(EO3DVideoCodec::H264, { EO3DVideoEncoderBackend::NVENC }),
+		MakeCapability(EO3DVideoCodec::VP8, { EO3DVideoEncoderBackend::LibVpx }) });
+	const TSharedRef<FO3DVideoEncodingSink, ESPMode::ThreadSafe> Sink = MakeShared<FO3DVideoEncodingSink, ESPMode::ThreadSafe>(
+		MakeShared<FFakeEncodedSink, ESPMode::ThreadSafe>(), MakeShared<FFakeEncoderFactory, ESPMode::ThreadSafe>(Log), FO3DVideoEncodingSettings());
+	TestTrue(TEXT("The sink encodes VP8"), Sink->GetCodec() == EO3DVideoCodec::VP8);
+	TestTrue(TEXT("And asks the capture for CPU frames (LibVpx)"), Sink->GetFrameStorage() == EO3DVideoFrameStorage::CpuBgra);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoEncodingSinkBackendTest, "Open3DBroadcast.Video.EncodingSink.PassesAndReportsBackend", O3DB_TEST_FLAGS)
 bool FO3DVideoEncodingSinkBackendTest::RunTest(const FString& Parameters)
 {

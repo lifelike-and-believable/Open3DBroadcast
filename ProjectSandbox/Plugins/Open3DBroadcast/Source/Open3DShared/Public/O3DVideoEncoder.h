@@ -44,7 +44,7 @@ enum class EO3DVideoRateControl : uint8
 /** What an encoder is created for. */
 struct FO3DVideoEncoderConfig
 {
-	EO3DVideoCodec Codec = EO3DVideoCodec::H264;
+	EO3DVideoCodec Codec = EO3DVideoCodec::VP8;
 	/** Display size in pixels, 1 to 8192 (the video payload's limit). */
 	int32 Width = 0;
 	int32 Height = 0;
@@ -103,7 +103,7 @@ public:
 /** The encoder backends this machine has for one codec. */
 struct FO3DVideoEncoderCapability
 {
-	EO3DVideoCodec Codec = EO3DVideoCodec::H264;
+	EO3DVideoCodec Codec = EO3DVideoCodec::VP8;
 	/** In the order Create picks them. Never empty: a codec with no backend is not listed. */
 	TArray<EO3DVideoEncoderBackend> Backends;
 };

@@ -1207,10 +1207,6 @@ void FO3DWebRTCSender::ResolveVideoCodec()
     EO3DVideoCodec Codec = EO3DVideoCodec::VP8;
     switch (VideoCodecChoice)
     {
-    case WebRTCVideo::ECodecChoice::Auto:
-        // The maintainer, 2026-12-01: H.264 when a hardware encoder is present, the same default as MoQ.
-        Codec = bHostH264 ? EO3DVideoCodec::H264 : EO3DVideoCodec::VP8;
-        break;
     case WebRTCVideo::ECodecChoice::H264:
         if (bHostH264)
         {
@@ -1231,6 +1227,8 @@ void FO3DWebRTCSender::ResolveVideoCodec()
         Codec = EO3DVideoCodec::AV1;
         break;
     default:
+        // Auto and vp8. The maintainer, 2026-12-02 (ADR 0016 amendment): VP8 is the default even
+        // with a hardware H.264 encoder present, the same default as MoQ; H.264 only when chosen.
         Codec = EO3DVideoCodec::VP8;
         break;
     }

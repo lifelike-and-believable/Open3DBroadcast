@@ -104,7 +104,7 @@ private:
 	// The worker's own state (or the caller of ProcessPending while no worker runs).
 	FO3DVideoReceiveGate Gate;
 	TUniquePtr<IO3DVideoDecoder> Decoder;
-	EO3DVideoCodec DecoderCodec = EO3DVideoCodec::H264;
+	EO3DVideoCodec DecoderCodec = EO3DVideoCodec::VP8;
 	FIntPoint DecoderSize = FIntPoint::ZeroValue;
 	/** The codec no decoder could be created for; its access units are dropped without another try. */
 	TOptional<EO3DVideoCodec> FailedCodec;

@@ -152,7 +152,7 @@ namespace WebRTCSchema
 		FO3DTransportOptionField VideoCodec;
 		VideoCodec.Key = WebRTCVideo::CodecOptionKey;
 		VideoCodec.DisplayName = LOCTEXT("WebRTCVideoCodecLabel", "Video Codec");
-		VideoCodec.Tooltip = LOCTEXT("WebRTCVideoCodecTooltip", "Codec of the video tracks this sender publishes. Auto uses H.264 when a hardware H.264 encoder is available, otherwise VP8. H.264 needs a hardware encoder and falls back to VP8 without one; VP8, VP9 and AV1 without a hardware encoder are encoded in software by LiveKit's WebRTC library. Needs a LiveKit library with video.");
+		VideoCodec.Tooltip = LOCTEXT("WebRTCVideoCodecTooltip", "Codec of the video tracks this sender publishes. Auto is VP8. H.264 is used only when chosen; it needs a hardware encoder and falls back to VP8 without one; VP8, VP9 and AV1 without a hardware encoder are encoded in software by LiveKit's WebRTC library. Needs a LiveKit library with video.");
 		VideoCodec.Type = EO3DTransportOptionType::Enum;
 		VideoCodec.Default = TEXT("auto");
 		VideoCodec.bRestartOnChange = true;
