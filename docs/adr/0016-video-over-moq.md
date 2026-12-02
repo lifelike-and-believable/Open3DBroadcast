@@ -196,8 +196,8 @@ later PRs need a fixed wire contract.
    |---|---|---|---|
    | H.264 | NVENC, AMF or the Media Foundation encoder MFT, picked per GPU (item 7) | Electra Media Foundation | **Default.** Proven by the spike on NVIDIA (NVENC, MF decode); AMF and the MFT unverified (Q7) |
    | AV1 | NVENC, where the GPU reports AV1 (RTX 40 and newer) | Electra `AV1DecoderElectra`, or NVDEC | Selectable. Unproven on MoQ: desk check owed (Q7) |
-   | VP8 | LibVpx (AVCodecs), software | LibVpx (AVCodecs) or Electra VPx | Selectable. Unproven on MoQ: desk check owed (Q7) |
-   | VP9 | LibVpx (AVCodecs), software | LibVpx (AVCodecs) or Electra VPx | Selectable. Unproven on MoQ: desk check owed (Q7) |
+   | VP8 | LibVpx (AVCodecs), software | LibVpx (AVCodecs) | Selectable, and the fallback when no encoder takes the chosen codec (WP-VC2). Encode and decode tested in CI; unproven on MoQ: desk check owed (Q7) |
+   | VP9 | LibVpx (AVCodecs), software | LibVpx (AVCodecs) | Selectable (WP-VC2). Encode and decode tested in CI; unproven on MoQ: desk check owed (Q7) |
 
    **Counsel's condition, which the code keeps:** H.264 is encoded only by OS and driver hardware encoders and decoded
    only by Electra's Media Foundation decoder; no H.264 code ships with the plugin; `check-no-video-codecs.sh` is the
@@ -214,14 +214,27 @@ later PRs need a fixed wire contract.
      The factory holds the backends as an ordered table and, by default (Auto), takes the first that encodes the
      codec; the user can name one instead (`FO3DVideoEncoderConfig::PreferredBackend`, the capture component's
      **Encoder Backend**), and then gets that backend or no encoder, never a silent fallback (WP-VC1).
+   - **AMF** (WP-VC3): the engine's AMFCodecs (enabled by the `.uplugin`) behind the same AVCodecs RHI encoder as
+     NVENC, on an AMD GPU under D3D12 or D3D11; H.264 High, low-latency usage, no B-frames. AMFCodecs inserts SPS
+     and PPS only into keyframes it is asked for, so AMF's own IDR period is off and the encoder forces every
+     keyframe on the configured interval (`O3DVideo::FKeyframeSchedule`). **Unverified:** not yet run on AMD
+     hardware (Q7).
+   - **LibVpx** (WP-VC2): the engine's LibVpxCodecs plugin, enabled from the `.uplugin`, in libvpx's realtime one-pass
+     CBR mode with no lag. It encodes from CPU memory (tightly packed I420), so the encoding sink asks the capture for
+     read-back BGRA frames (`GetFrameStorage`) when the codec's first backend is LibVpx, and GPU frames otherwise.
+     When the chosen codec has no encoder on the machine (H.264 or AV1 without a hardware encoder) and the backend is
+     Auto, the capture sends **VP8** instead, logs one warning naming both codecs, and reports VP8 in its stats. VP8 rather than VP9
+     as the fallback is a guess pending the CPU cost measurements at the desk (V4). A named backend never falls back
+     to VP8; forcing LibVpx makes the sink take CPU frames whatever the codec.
    - **MediaFoundation**: the Windows Media Foundation H.264 encoder MFT, an operating-system component that reaches
      Intel Quick Sync and other vendors' hardware MFTs. AVCodecs has no Media Foundation video encoder (WMFCodecs is
      audio only), so this backend is our own small wrapper behind `IO3DVideoEncoder` (WP-VC4,
      `FO3DVideoEncoderMediaFoundation`). It enumerates hardware MFTs only (never Microsoft's software H.264 MFT,
      never another vendor's than the rendering adapter's), opens the capture's Shared texture on its own D3D11 device
      on the RHI's adapter, converts it to NV12 with the D3D11 video processor and feeds the asynchronous MFT through
-     an `IMFDXGIDeviceManager`, so frames never leave the GPU. It is the last row of the factory's table: in Auto the
-     GPU vendors' own encoders come first and the MFT catches Intel and the rest. **Unverified:** not yet run on
+     an `IMFDXGIDeviceManager`, so frames never leave the GPU. It is the last hardware row of the factory's table
+     (NVENC, AMF, MediaFoundation, then LibVpx): in Auto the GPU vendors' own encoders come first, the MFT catches
+     Intel and the rest, and the software fallback comes after it. **Unverified:** not yet run on
      Intel hardware or measured against the 1080p30 budget.
    - H.264 on MoQ and WebRTC uses only these OS and driver encoders (maintainer, 2026-12-01; counsel's condition,
      Q1). The plugin ships no H.264 code, and no codec library of its own: NVENC and AMF are in the GPU driver, the

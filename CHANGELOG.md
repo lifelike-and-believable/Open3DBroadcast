@@ -502,6 +502,58 @@ implements the video seams of WP-V2 and changes none of them.
   `FO3DVideoEncoderFactoryTestAccess`, `.CaptureComponent.PassesEncoderBackend`,
   `.EncodingSink.PassesAndReportsBackend`). The `plugin` test floor rises by 6, to 662.
 
+### Video: VP8 and VP9 through the engine's libvpx (WP-VC2, [ADR 0016](docs/adr/0016-video-over-moq.md))
+
+- **`FO3DVideoEncoderLibVpx`** implements `IO3DVideoEncoder` over the engine's AVCodecs with
+  libvpx: VP8 and VP9 in software, realtime one-pass CBR with no lag, keyframes at the interval
+  and on request. It encodes CPU frames, converted by the new `O3DVideo::BgraToI420` (BT.709
+  limited range, packed I420). It is the `LibVpx` row of `FO3DVideoEncoderFactory`'s backend table, after
+  NVENC, so every machine reports VP8 and VP9; the capture component's **Encoder Backend** gains
+  **libvpx (software)**.
+- **`FO3DVideoDecoderLibVpx`** decodes VP8 and VP9 to I420 (`CpuI420` only);
+  `FO3DVideoDecoderFactory` offers it beside Electra's H.264.
+- **The capture component** gets **VP8** and **VP9** codecs (appended to `EO3DVideoCaptureCodec`,
+  so saved values keep their meaning; H.264 stays the default). The encoding sink asks for
+  read-back CPU frames when the backend that will encode is LibVpx (the chosen **Encoder
+  Backend**, or in Auto the codec's first backend), and GPU frames otherwise. In Auto, when the
+  machine has no encoder for the chosen codec (H.264 or AV1 without a hardware encoder), it
+  sends **VP8** instead, logs one warning naming both codecs, and **Get Capture Stats** reports
+  the codec in use (new `Codec` field). VP8 rather than VP9 as the fallback is a guess pending
+  CPU measurements at the desk (ADR 0016 V4). A chosen backend never falls back to VP8 (WP-VC1:
+  that backend or no video).
+- **The `.uplugin` enables LibVpxCodecs** on Win64, and `Open3DVideo` depends on it. libvpx is
+  part of the engine: no codec code ships with the plugin. No wire change: the payload already
+  carried codecs 6 VP8 and 7 VP9.
+- Tests: 7 new (`Open3DBroadcast.Video.Pixels.BgraToI420LimitedRange`,
+  `.EncodingSink.FallsBackToVP8`, `.LibVpx.VP8StartsWithKeyframe`, `.LibVpx.VP9StartsWithKeyframe`,
+  `.LibVpx.VP8RoundTrip`, `.LibVpx.VP9RoundTrip`, `.LibVpx.DecodingSinkShowsVP8Stream`), which
+  run real libvpx and need no GPU; `.Module.RegistersEncoderFactory` and
+  `.Module.RegistersDecoderFactory` now expect VP8 and VP9; `.EncoderFactory.AutoPicksFirstSupporting`
+  now expects the table NVENC, LibVpx; `.EncodingSink.FallsBackToVP8` and
+  `.CaptureComponent.PassesEncoderBackend` also check a forced backend. The `plugin` test floor
+  rises by 7, to 669.
+- Not verified: the UE build and the automation tests (no UE in the environment that made the
+  change); VP8/VP9 over a live MoQ relay; the CPU cost at 1080p30.
+
+### AMD AMF H.264 encoder backend (WP-VC3, [ADR 0016](docs/adr/0016-video-over-moq.md))
+
+- **H.264 on AMD GPUs**: `FO3DVideoEncoderAMF` encodes through the engine's AMFCodecs behind the
+  AVCodecs RHI encoder (D3D12 or D3D11): H.264 High, CBR or VBR, low-latency usage, no B-frames.
+  It answers only for H.264, on an AMD GPU (`IsRHIDeviceAMD`) after the engine's AVCodecs device
+  has its RHI context. AMFCodecs repeats SPS and PPS only on keyframes it is asked for, so AMF's
+  own IDR period is off and the encoder forces each keyframe on the configured interval
+  (`O3DVideo::FKeyframeSchedule`); a late joiner needs no init segment. WebRTC's host encoder
+  hook offers it with no WebRTC change.
+- **The `.uplugin` enables AMFCodecs** on Win64. AMF is part of the AMD driver: no codec code
+  ships with the plugin.
+- The backend table is **NVENC, AMF, then LibVpx** (after WP-VC2); the capture component's
+  **Encoder Backend** gains **AMD AMF**. NVENC and AMF share the AVCodecs config mapping and encode call
+  (`Private/AVCodecs/O3DAVCodecsEncoding.h`); NVENC's behaviour is unchanged.
+- Tests: 4 more, none needing a GPU (`Open3DBroadcast.Video.EncoderAMF.Support.*`,
+  `.CaptureComponent.PassesAMFBackend`, `.AccessUnits.KeyframeSchedule`). The `plugin` test
+  floor rises by 4, to 673. Not run on AMD hardware: an RX 6000/7000 sending H.264 over MoQ and
+  through WebRTC's host encoder hook is a desk check.
+
 ### Media Foundation hardware H.264 encoder (WP-VC4, [ADR 0016](docs/adr/0016-video-over-moq.md))
 
 - **`FO3DVideoEncoderMediaFoundation`**: H.264 through a hardware encoder MFT of Windows Media
@@ -514,9 +566,11 @@ implements the video seams of WP-V2 and changes none of them.
   VBR), mean bitrate, GOP from the keyframe interval, no B-frames, Main profile; keyframe
   requests use `CODECAPI_AVEncVideoForceKeyFrame`. Output is Annex B; a keyframe without SPS
   and PPS gets the last ones in front. The plugin ships no codec code; it drives the OS's MFT.
-- **Encoder Backend** gains **Media Foundation (hardware)**. The factory's table is NVENC, then
-  Media Foundation (last, so in Auto the GPU vendors' own encoders come first and the MFT
-  catches Intel and the rest). WebRTC's host encoder offers H.264 on such machines with no
+- **Encoder Backend** gains **Media Foundation (hardware)**, appended to
+  `EO3DVideoCaptureEncoderBackend` so saved values keep their meaning. The factory's table is
+  NVENC, AMF, Media Foundation, then LibVpx: in Auto the GPU vendors' own encoders come first,
+  the MFT catches Intel and the rest, and the software fallback comes last. The encoding sink
+  gives it GPU frames (only LibVpx asks for read-back CPU frames). WebRTC's host encoder offers H.264 on such machines with no
   WebRTC change, since it registers what the factory reports.
 - **`Open3DVideo` links `mfplat.lib` and `mfuuid.lib`** on Win64 and delay-loads `mfplat.dll`,
   so the module loads on Windows N editions without the Media Feature Pack (the backend then
@@ -525,7 +579,8 @@ implements the video seams of WP-V2 and changes none of them.
   `MFTEnumEx` attributes, config to codec API values, keyframe and parameter set handling, no
   H.264 without a D3D RHI, and one encode of synthetic frames through a hardware MFT that
   reports itself skipped on a machine without one. `.EncoderFactory.AutoPicksFirstSupporting`
-  now expects the table NVENC, MediaFoundation. The `plugin` test floor rises by 7, to 669.
+  now expects the table NVENC, AMF, MediaFoundation, LibVpx. The `plugin` test floor rises by
+  7, to 680.
   Not run on Intel hardware.
 
 ### Core library (`src/o3ds`)

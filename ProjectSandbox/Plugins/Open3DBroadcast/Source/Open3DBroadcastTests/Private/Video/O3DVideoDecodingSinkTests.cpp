@@ -273,14 +273,19 @@ bool FO3DVideoDecoderFactoryRegisteredTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	// Empty where Electra's codec factory is not loaded; H.264 on Windows where it is.
-	for (const EO3DVideoCodec Codec : Factory->GetSupportedCodecs())
+	// H.264 on Windows where Electra's codec factory is loaded; VP8 and VP9 from LibVpx, which the
+	// .uplugin enables.
+	const TArray<EO3DVideoCodec> Codecs = Factory->GetSupportedCodecs();
+	for (const EO3DVideoCodec Codec : Codecs)
 	{
-		TestTrue(TEXT("Only H.264"), Codec == EO3DVideoCodec::H264);
+		TestTrue(TEXT("H.264, VP8 or VP9"), Codec == EO3DVideoCodec::H264 || Codec == EO3DVideoCodec::VP8 || Codec == EO3DVideoCodec::VP9);
 	}
+	TestTrue(TEXT("VP8 and VP9 supported"), Codecs.Contains(EO3DVideoCodec::VP8) && Codecs.Contains(EO3DVideoCodec::VP9));
+	TestTrue(TEXT("A VP8 decoder with CPU I420 output"), Factory->Create(EO3DVideoCodec::VP8, EO3DVideoDecodeOutput::CpuI420).IsValid());
+	TestTrue(TEXT("A VP9 decoder with CPU I420 output"), Factory->Create(EO3DVideoCodec::VP9, EO3DVideoDecodeOutput::CpuI420).IsValid());
 	TestFalse(TEXT("No GPU NV12 output yet"), Factory->Create(EO3DVideoCodec::H264, EO3DVideoDecodeOutput::GpuNv12).IsValid());
+	TestFalse(TEXT("Nor for VP8"), Factory->Create(EO3DVideoCodec::VP8, EO3DVideoDecodeOutput::GpuNv12).IsValid());
 	TestFalse(TEXT("No AV1 decoder yet"), Factory->Create(EO3DVideoCodec::AV1, EO3DVideoDecodeOutput::CpuI420).IsValid());
-	TestFalse(TEXT("No VP8 decoder"), Factory->Create(EO3DVideoCodec::VP8, EO3DVideoDecodeOutput::CpuI420).IsValid());
 	return true;
 }
 

@@ -28,13 +28,24 @@ public class Open3DVideo : ModuleRules
         });
 
         // The engine's AVCodecs plugins, enabled from the .uplugin (ADR 0016 Q10, assumed answer):
-        // AVCodecsCore and AVCodecsCoreRHI are the encoder API, NVCodecs registers NVENC behind it.
-        // NVENC lives in the GPU driver: no codec code ships with the plugin (ADR 0016 item 6).
+        // AVCodecsCore and AVCodecsCoreRHI are the encoder API; NVCodecs registers NVENC and
+        // AMFCodecs AMD's AMF behind it, so neither is a module dependency. NVENC and AMF live in the
+        // GPU driver: no codec code ships with the plugin (ADR 0016 item 6).
         PrivateDependencyModuleNames.AddRange(new string[]
         {
             "AVCodecsCore",
             "AVCodecsCoreRHI"
         });
+
+        // LibVpxCodecs (the plugin of that name, enabled from the .uplugin) registers libvpx's VP8
+        // and VP9 encoders and decoders behind AVCodecsCore (FO3DVideoEncoderLibVpx,
+        // FO3DVideoDecoderLibVpx). No header of it is included; the dependency makes sure the
+        // module is built and loaded with this one. libvpx is part of the engine: no codec code
+        // ships with the plugin (ADR 0016 item 6).
+        if (Target.Platform == UnrealTargetPlatform.Win64)
+        {
+            PrivateDependencyModuleNames.Add("LibVpxCodecs");
+        }
 
         // The engine's Electra decoders (the ElectraCodecs and ElectraUtil plugins, enabled from the
         // .uplugin as AVCodecs is): H.264 is decoded only by Electra's Media Foundation decoder, a
