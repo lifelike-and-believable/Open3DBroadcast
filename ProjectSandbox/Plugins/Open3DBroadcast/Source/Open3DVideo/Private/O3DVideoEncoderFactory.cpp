@@ -2,6 +2,7 @@
 
 #include "O3DVideoEncoderFactory.h"
 
+#include "MediaFoundation/O3DVideoEncoderMediaFoundation.h"
 #include "Misc/ScopeLock.h"
 #include "NVENC/O3DVideoEncoderNVENC.h"
 #include "O3DEngineCompat.h"
@@ -27,6 +28,8 @@ TArray<FO3DVideoEncoderBackendEntry> FO3DVideoEncoderFactory::DefaultBackends()
 {
 	return {
 		MakeEntry<FO3DVideoEncoderNVENC>(EO3DVideoEncoderBackend::NVENC),
+		// Last: the vendors' own encoders come first in Auto; the MFT catches Intel and the rest.
+		MakeEntry<FO3DVideoEncoderMediaFoundation>(EO3DVideoEncoderBackend::MediaFoundation),
 	};
 }
 

@@ -42,6 +42,7 @@ namespace
 		switch (Backend)
 		{
 		case EO3DVideoCaptureEncoderBackend::NVENC: return EO3DVideoEncoderBackend::NVENC;
+		case EO3DVideoCaptureEncoderBackend::MediaFoundation: return EO3DVideoEncoderBackend::MediaFoundation;
 		default: return {};
 		}
 	}
@@ -51,6 +52,7 @@ namespace
 		switch (Backend)
 		{
 		case EO3DVideoEncoderBackend::NVENC: return EO3DVideoCaptureEncoderBackend::NVENC;
+		case EO3DVideoEncoderBackend::MediaFoundation: return EO3DVideoCaptureEncoderBackend::MediaFoundation;
 		default: return EO3DVideoCaptureEncoderBackend::Auto;
 		}
 	}

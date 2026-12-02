@@ -10,8 +10,9 @@
  * Open3DVideo's IO3DVideoEncoderFactory (ADR 0016 item 8), registered on the default
  * FO3DRuntimeContext by the module. It holds an ordered table of backends (DefaultBackends); Create
  * takes the first that supports the config, or only the config's PreferredBackend when one is set.
- * The one backend so far is NVENC (FO3DVideoEncoderNVENC); a machine without an NVIDIA GPU, or a
- * run without a D3D RHI (NullRHI, commandlets), reports no codec and Create gives nullptr. Any thread.
+ * The backends are NVENC (FO3DVideoEncoderNVENC), then the Media Foundation hardware H.264 MFT
+ * (FO3DVideoEncoderMediaFoundation); a machine with neither, or a run without a D3D RHI (NullRHI,
+ * commandlets), reports no codec and Create gives nullptr. Any thread.
  */
 class FO3DVideoEncoderFactory final : public IO3DVideoEncoderFactory
 {

@@ -20,7 +20,7 @@ class FO3DVideoCaptureRenderState;
 UENUM(BlueprintType)
 enum class EO3DVideoCaptureCodec : uint8
 {
-	/** Every NVENC GPU. */
+	/** NVIDIA GPUs (NVENC), and GPUs with a hardware Media Foundation H.264 encoder (Intel Quick Sync and others). */
 	H264 UMETA(DisplayName = "H.264"),
 	/** NVIDIA GPUs whose NVENC reports AV1. */
 	AV1 UMETA(DisplayName = "AV1"),
@@ -37,6 +37,8 @@ enum class EO3DVideoCaptureEncoderBackend : uint8
 	Auto,
 	/** NVIDIA's hardware encoder: H.264, and AV1 where the GPU has it. */
 	NVENC UMETA(DisplayName = "NVIDIA NVENC"),
+	/** A hardware H.264 encoder of Windows Media Foundation: Intel Quick Sync, and other GPUs whose driver has one. */
+	MediaFoundation UMETA(DisplayName = "Media Foundation (hardware)"),
 };
 
 /** How the encoder spends bits. */
@@ -71,7 +73,8 @@ struct OPEN3DVIDEO_API FO3DVideoCaptureStats
 /**
  * Sends a texture as a video stream through the Open3DBroadcast sender on the same actor
  * (ADR 0016 item 8). Experimental and off unless this component is added: video needs the
- * engine's AVCodecs plugins and, for H.264 and AV1, an NVIDIA GPU (NVENC).
+ * engine's AVCodecs plugins and, for H.264 and AV1, an NVIDIA GPU (NVENC); H.264 also encodes on
+ * a GPU with a hardware Media Foundation encoder (Intel Quick Sync and others).
  *
  * Threading (ADR 0016 item 9): the game thread only enqueues. From the core ticker, which runs
  * after the engine tick and so after a Media Texture's conversion to BGRA has been enqueued, it

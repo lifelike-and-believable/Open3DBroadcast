@@ -502,6 +502,32 @@ implements the video seams of WP-V2 and changes none of them.
   `FO3DVideoEncoderFactoryTestAccess`, `.CaptureComponent.PassesEncoderBackend`,
   `.EncodingSink.PassesAndReportsBackend`). The `plugin` test floor rises by 6, to 662.
 
+### Media Foundation hardware H.264 encoder (WP-VC4, [ADR 0016](docs/adr/0016-video-over-moq.md))
+
+- **`FO3DVideoEncoderMediaFoundation`**: H.264 through a hardware encoder MFT of Windows Media
+  Foundation, for Intel Quick Sync and any GPU whose driver registers one. It enumerates with
+  `MFTEnumEx` (hardware only, sorted) and never uses Microsoft's software H.264 MFT or an MFT of
+  a vendor other than the rendering adapter's. The capture's Shared BGRA texture is opened on
+  the backend's own D3D11 device on the RHI's adapter (D3D12 or D3D11 RHI), converted to NV12
+  BT.709 limited range by the GPU's video processor and given to the asynchronous MFT through an
+  `IMFDXGIDeviceManager`; no CPU readback. Settings: low latency mode, CBR (or peak-constrained
+  VBR), mean bitrate, GOP from the keyframe interval, no B-frames, Main profile; keyframe
+  requests use `CODECAPI_AVEncVideoForceKeyFrame`. Output is Annex B; a keyframe without SPS
+  and PPS gets the last ones in front. The plugin ships no codec code; it drives the OS's MFT.
+- **Encoder Backend** gains **Media Foundation (hardware)**. The factory's table is NVENC, then
+  Media Foundation (last, so in Auto the GPU vendors' own encoders come first and the MFT
+  catches Intel and the rest). WebRTC's host encoder offers H.264 on such machines with no
+  WebRTC change, since it registers what the factory reports.
+- **`Open3DVideo` links `mfplat.lib` and `mfuuid.lib`** on Win64 and delay-loads `mfplat.dll`,
+  so the module loads on Windows N editions without the Media Feature Pack (the backend then
+  reports no codec).
+- Tests: 7 more (`Open3DBroadcast.Video.MediaFoundation.*`): MFT selection from fake
+  `MFTEnumEx` attributes, config to codec API values, keyframe and parameter set handling, no
+  H.264 without a D3D RHI, and one encode of synthetic frames through a hardware MFT that
+  reports itself skipped on a machine without one. `.EncoderFactory.AutoPicksFirstSupporting`
+  now expects the table NVENC, MediaFoundation. The `plugin` test floor rises by 7, to 669.
+  Not run on Intel hardware.
+
 ### Core library (`src/o3ds`)
 
 - `ConcealmentEngine` with a null predictor falls back to `HoldPredictor` (freeze on loss) instead of crashing on the first frame (WP-Q1; CORE-25, maintainer decision 2026-10-07). Every caller passes a predictor today. `src/o3ds/o3ds.h`, included by nothing since `o3ds.cpp` went in #440 and duplicating `o3ds_version.h`, is removed. Test: `core.concealment_tests` ConcealmentEngine_NullPredictor_HoldsLastRealPose.

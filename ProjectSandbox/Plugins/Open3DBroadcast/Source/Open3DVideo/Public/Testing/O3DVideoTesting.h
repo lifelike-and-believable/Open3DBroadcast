@@ -55,6 +55,21 @@ struct FO3DVideoEncoderFactoryTestAccess
 	static OPEN3DVIDEO_API TArray<EO3DVideoEncoderBackend> DefaultBackendOrder();
 };
 
+/** Drives the Media Foundation backend's MFT session without the RHI, so CI (NullRHI) can run it on a GPU it has. */
+struct FO3DVideoMediaFoundationTestAccess
+{
+	/** FO3DVideoEncoderMediaFoundation::IsCodecSupported. */
+	static OPEN3DVIDEO_API bool IsCodecSupported(EO3DVideoCodec Codec);
+
+	/**
+	 * Encodes NumFrames synthetic BGRA frames of Width by Height with the first hardware H.264
+	 * encoder MFT of the first adapter that has one, on a D3D11 texture of the session's own device,
+	 * and appends the access units. True with OutSkipReason set when this machine has no such MFT;
+	 * false with OutError when one is there but fails.
+	 */
+	static OPEN3DVIDEO_API bool EncodeSyntheticFrames(int32 Width, int32 Height, int32 NumFrames, TArray<FO3DVideoAccessUnit>& OutAccessUnits, FString& OutSkipReason, FString& OutError);
+};
+
 /** Befriended by UO3DSenderVideoCaptureComponent. Header-only: the component class is exported. */
 struct FO3DVideoCaptureTestAccess
 {
