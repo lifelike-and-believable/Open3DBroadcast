@@ -502,6 +502,39 @@ implements the video seams of WP-V2 and changes none of them.
   `FO3DVideoEncoderFactoryTestAccess`, `.CaptureComponent.PassesEncoderBackend`,
   `.EncodingSink.PassesAndReportsBackend`). The `plugin` test floor rises by 6, to 662.
 
+### Video: VP8 and VP9 through the engine's libvpx (WP-VC2, [ADR 0016](docs/adr/0016-video-over-moq.md))
+
+- **`FO3DVideoEncoderLibVpx`** implements `IO3DVideoEncoder` over the engine's AVCodecs with
+  libvpx: VP8 and VP9 in software, realtime one-pass CBR with no lag, keyframes at the interval
+  and on request. It encodes CPU frames, converted by the new `O3DVideo::BgraToI420` (BT.709
+  limited range, packed I420). It is the `LibVpx` row of `FO3DVideoEncoderFactory`'s backend table, after
+  NVENC, so every machine reports VP8 and VP9; the capture component's **Encoder Backend** gains
+  **libvpx (software)**.
+- **`FO3DVideoDecoderLibVpx`** decodes VP8 and VP9 to I420 (`CpuI420` only);
+  `FO3DVideoDecoderFactory` offers it beside Electra's H.264.
+- **The capture component** gets **VP8** and **VP9** codecs (appended to `EO3DVideoCaptureCodec`,
+  so saved values keep their meaning; H.264 stays the default). The encoding sink asks for
+  read-back CPU frames when the backend that will encode is LibVpx (the chosen **Encoder
+  Backend**, or in Auto the codec's first backend), and GPU frames otherwise. In Auto, when the
+  machine has no encoder for the chosen codec (H.264 or AV1 without a hardware encoder), it
+  sends **VP8** instead, logs one warning naming both codecs, and **Get Capture Stats** reports
+  the codec in use (new `Codec` field). VP8 rather than VP9 as the fallback is a guess pending
+  CPU measurements at the desk (ADR 0016 V4). A chosen backend never falls back to VP8 (WP-VC1:
+  that backend or no video).
+- **The `.uplugin` enables LibVpxCodecs** on Win64, and `Open3DVideo` depends on it. libvpx is
+  part of the engine: no codec code ships with the plugin. No wire change: the payload already
+  carried codecs 6 VP8 and 7 VP9.
+- Tests: 7 new (`Open3DBroadcast.Video.Pixels.BgraToI420LimitedRange`,
+  `.EncodingSink.FallsBackToVP8`, `.LibVpx.VP8StartsWithKeyframe`, `.LibVpx.VP9StartsWithKeyframe`,
+  `.LibVpx.VP8RoundTrip`, `.LibVpx.VP9RoundTrip`, `.LibVpx.DecodingSinkShowsVP8Stream`), which
+  run real libvpx and need no GPU; `.Module.RegistersEncoderFactory` and
+  `.Module.RegistersDecoderFactory` now expect VP8 and VP9; `.EncoderFactory.AutoPicksFirstSupporting`
+  now expects the table NVENC, LibVpx; `.EncodingSink.FallsBackToVP8` and
+  `.CaptureComponent.PassesEncoderBackend` also check a forced backend. The `plugin` test floor
+  rises by 7, to 669.
+- Not verified: the UE build and the automation tests (no UE in the environment that made the
+  change); VP8/VP9 over a live MoQ relay; the CPU cost at 1080p30.
+
 ### AMD AMF H.264 encoder backend (WP-VC3, [ADR 0016](docs/adr/0016-video-over-moq.md))
 
 - **H.264 on AMD GPUs**: `FO3DVideoEncoderAMF` encodes through the engine's AMFCodecs behind the
@@ -513,12 +546,12 @@ implements the video seams of WP-V2 and changes none of them.
   hook offers it with no WebRTC change.
 - **The `.uplugin` enables AMFCodecs** on Win64. AMF is part of the AMD driver: no codec code
   ships with the plugin.
-- The backend table is **NVENC, then AMF**; the capture component's **Encoder Backend** gains
-  **AMD AMF**. NVENC and AMF share the AVCodecs config mapping and encode call
+- The backend table is **NVENC, AMF, then LibVpx** (after WP-VC2); the capture component's
+  **Encoder Backend** gains **AMD AMF**. NVENC and AMF share the AVCodecs config mapping and encode call
   (`Private/AVCodecs/O3DAVCodecsEncoding.h`); NVENC's behaviour is unchanged.
 - Tests: 4 more, none needing a GPU (`Open3DBroadcast.Video.EncoderAMF.Support.*`,
   `.CaptureComponent.PassesAMFBackend`, `.AccessUnits.KeyframeSchedule`). The `plugin` test
-  floor rises by 4, to 666. Not run on AMD hardware: an RX 6000/7000 sending H.264 over MoQ and
+  floor rises by 4, to 673. Not run on AMD hardware: an RX 6000/7000 sending H.264 over MoQ and
   through WebRTC's host encoder hook is a desk check.
 
 ### Core library (`src/o3ds`)

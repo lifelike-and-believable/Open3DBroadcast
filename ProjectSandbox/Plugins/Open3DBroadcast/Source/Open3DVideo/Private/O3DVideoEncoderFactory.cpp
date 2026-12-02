@@ -3,6 +3,7 @@
 #include "O3DVideoEncoderFactory.h"
 
 #include "AMF/O3DVideoEncoderAMF.h"
+#include "LibVpx/O3DVideoEncoderLibVpx.h"
 #include "Misc/ScopeLock.h"
 #include "NVENC/O3DVideoEncoderNVENC.h"
 #include "O3DEngineCompat.h"
@@ -29,6 +30,7 @@ TArray<FO3DVideoEncoderBackendEntry> FO3DVideoEncoderFactory::DefaultBackends()
 	return {
 		MakeEntry<FO3DVideoEncoderNVENC>(EO3DVideoEncoderBackend::NVENC),
 		MakeEntry<FO3DVideoEncoderAMF>(EO3DVideoEncoderBackend::AMF),
+		MakeEntry<FO3DVideoEncoderLibVpx>(EO3DVideoEncoderBackend::LibVpx),
 	};
 }
 

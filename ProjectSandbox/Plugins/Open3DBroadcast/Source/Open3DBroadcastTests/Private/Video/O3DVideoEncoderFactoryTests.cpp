@@ -100,8 +100,8 @@ bool FO3DVideoEncoderFactoryAutoOrderTest::RunTest(const FString& Parameters)
 	TooLarge.Width = 8193;
 	TestFalse(TEXT("The size limit holds whatever the backend (ADR 0016 item 3)"), Factory->Create(TooLarge).IsValid());
 
-	TestEqual(TEXT("The module's table is NVENC, then AMF"), FO3DVideoEncoderFactoryTestAccess::DefaultBackendOrder(),
-		TArray<EO3DVideoEncoderBackend>{ EO3DVideoEncoderBackend::NVENC, EO3DVideoEncoderBackend::AMF });
+	TestEqual(TEXT("The module's table is NVENC, AMF, then LibVpx"), FO3DVideoEncoderFactoryTestAccess::DefaultBackendOrder(),
+		TArray<EO3DVideoEncoderBackend>{ EO3DVideoEncoderBackend::NVENC, EO3DVideoEncoderBackend::AMF, EO3DVideoEncoderBackend::LibVpx });
 	return true;
 }
 
@@ -182,6 +182,12 @@ bool FO3DVideoCaptureEncoderBackendTest::RunTest(const FString& Parameters)
 	Component->EncoderBackend = EO3DVideoCaptureEncoderBackend::NVENC;
 	const TOptional<EO3DVideoEncoderBackend> Preferred = FO3DVideoCaptureTestAccess::MakeEncodingSettings(*Component).PreferredBackend;
 	TestTrue(TEXT("NVENC is passed to the encoder settings"), Preferred.IsSet() && *Preferred == EO3DVideoEncoderBackend::NVENC);
+
+	Component->EncoderBackend = EO3DVideoCaptureEncoderBackend::LibVpx;
+	Component->Codec = EO3DVideoCaptureCodec::VP9;
+	const FO3DVideoEncodingSettings LibVpxSettings = FO3DVideoCaptureTestAccess::MakeEncodingSettings(*Component);
+	TestTrue(TEXT("LibVpx is passed to the encoder settings"), LibVpxSettings.PreferredBackend.IsSet() && *LibVpxSettings.PreferredBackend == EO3DVideoEncoderBackend::LibVpx);
+	TestTrue(TEXT("VP9 is passed as VP9"), LibVpxSettings.Codec == EO3DVideoCodec::VP9);
 	return true;
 }
 

@@ -11,6 +11,7 @@
 #include "O3DRuntimeContext.h"
 #include "O3DRuntimeSubsystem.h"
 #include "O3DSenderComponent.h"
+#include "O3DVideoAccessUnits.h"
 #include "O3DVideoEncodingSink.h"
 #include "O3DVideoLogs.h"
 #include "RHIGPUReadback.h"
@@ -37,12 +38,35 @@ namespace
 	/** The video payload's size limit (ADR 0016 item 3). */
 	constexpr int32 MaxVideoDimension = 8192;
 
+	EO3DVideoCodec ToVideoCodec(EO3DVideoCaptureCodec Codec)
+	{
+		switch (Codec)
+		{
+		case EO3DVideoCaptureCodec::AV1: return EO3DVideoCodec::AV1;
+		case EO3DVideoCaptureCodec::VP8: return EO3DVideoCodec::VP8;
+		case EO3DVideoCaptureCodec::VP9: return EO3DVideoCodec::VP9;
+		default: return EO3DVideoCodec::H264;
+		}
+	}
+
+	EO3DVideoCaptureCodec ToCaptureCodec(EO3DVideoCodec Codec)
+	{
+		switch (Codec)
+		{
+		case EO3DVideoCodec::AV1: return EO3DVideoCaptureCodec::AV1;
+		case EO3DVideoCodec::VP8: return EO3DVideoCaptureCodec::VP8;
+		case EO3DVideoCodec::VP9: return EO3DVideoCaptureCodec::VP9;
+		default: return EO3DVideoCaptureCodec::H264;
+		}
+	}
+
 	TOptional<EO3DVideoEncoderBackend> ToEncoderBackend(EO3DVideoCaptureEncoderBackend Backend)
 	{
 		switch (Backend)
 		{
 		case EO3DVideoCaptureEncoderBackend::NVENC: return EO3DVideoEncoderBackend::NVENC;
 		case EO3DVideoCaptureEncoderBackend::AMF: return EO3DVideoEncoderBackend::AMF;
+		case EO3DVideoCaptureEncoderBackend::LibVpx: return EO3DVideoEncoderBackend::LibVpx;
 		default: return {};
 		}
 	}
@@ -53,6 +77,7 @@ namespace
 		{
 		case EO3DVideoEncoderBackend::NVENC: return EO3DVideoCaptureEncoderBackend::NVENC;
 		case EO3DVideoEncoderBackend::AMF: return EO3DVideoCaptureEncoderBackend::AMF;
+		case EO3DVideoEncoderBackend::LibVpx: return EO3DVideoCaptureEncoderBackend::LibVpx;
 		default: return EO3DVideoCaptureEncoderBackend::Auto;
 		}
 	}
@@ -272,10 +297,12 @@ FO3DVideoCaptureStats UO3DSenderVideoCaptureComponent::GetCaptureStats() const
 		Stats.FramesCaptured = RenderState->FramesCaptured.load(std::memory_order_relaxed);
 		Stats.FramesDropped = RenderState->FramesDropped.load(std::memory_order_relaxed);
 	}
+	Stats.Codec = Codec;
 	if (EncodingSink.IsValid())
 	{
 		const FO3DVideoEncodingStats EncodingStats = EncodingSink->GetStats();
 		Stats.FramesDropped += EncodingStats.FramesDropped;
+		Stats.Codec = ToCaptureCodec(EncodingSink->GetCodec());
 		if (EncodingStats.Backend.IsSet())
 		{
 			Stats.EncoderBackend = FromEncoderBackend(EncodingStats.Backend.GetValue());
@@ -429,12 +456,19 @@ TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> UO3DSenderVideoCaptureCompo
 		return nullptr;
 	}
 
+	const FO3DVideoEncodingSettings Settings = MakeEncodingSettings();
 	const TSharedRef<FO3DVideoEncodingSink, ESPMode::ThreadSafe> NewSink = MakeShared<FO3DVideoEncodingSink, ESPMode::ThreadSafe>(
-		Target.ToSharedRef(), Factory.ToSharedRef(), MakeEncodingSettings());
+		Target.ToSharedRef(), Factory.ToSharedRef(), Settings);
 	if (!NewSink->Start())
 	{
 		O3D_LOG(LogO3DVideo, Error, "%ls: could not start the video encode worker", *GetPathName());
 		return nullptr;
+	}
+	if (NewSink->GetCodec() != Settings.Codec && !bWarnedCodecFallback)
+	{
+		O3D_LOG(LogO3DVideo, Warning, "%ls: no %ls encoder on this machine; sending %ls instead", *GetPathName(),
+			O3DVideo::CodecName(Settings.Codec), O3DVideo::CodecName(NewSink->GetCodec()));
+		bWarnedCodecFallback = true;
 	}
 	EncodingSink = NewSink;
 	return NewSink;
@@ -443,7 +477,7 @@ TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> UO3DSenderVideoCaptureCompo
 FO3DVideoEncodingSettings UO3DSenderVideoCaptureComponent::MakeEncodingSettings() const
 {
 	FO3DVideoEncodingSettings Settings;
-	Settings.Codec = Codec == EO3DVideoCaptureCodec::AV1 ? EO3DVideoCodec::AV1 : EO3DVideoCodec::H264;
+	Settings.Codec = ToVideoCodec(Codec);
 	Settings.RateControl = RateControl == EO3DVideoCaptureRateControl::VBR ? EO3DVideoRateControl::VBR : EO3DVideoRateControl::CBR;
 	Settings.BitrateBps = static_cast<int64>(FMath::Max(1, BitrateKbps)) * 1000;
 	Settings.FrameRate = FMath::Clamp(static_cast<double>(TargetFrameRate), 1.0, 240.0);

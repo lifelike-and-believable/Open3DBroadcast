@@ -24,6 +24,10 @@ enum class EO3DVideoCaptureCodec : uint8
 	H264 UMETA(DisplayName = "H.264"),
 	/** NVIDIA GPUs whose NVENC reports AV1. */
 	AV1 UMETA(DisplayName = "AV1"),
+	/** Software (libvpx), any machine; the fallback when no encoder takes the chosen codec. */
+	VP8 UMETA(DisplayName = "VP8"),
+	/** Software (libvpx), any machine: better pictures than VP8 at the same bitrate, for more CPU. */
+	VP9 UMETA(DisplayName = "VP9"),
 };
 
 /**
@@ -37,6 +41,8 @@ enum class EO3DVideoCaptureEncoderBackend : uint8
 	Auto,
 	/** NVIDIA's hardware encoder: H.264, and AV1 where the GPU has it. */
 	NVENC UMETA(DisplayName = "NVIDIA NVENC"),
+	/** Software VP8 and VP9 through the engine's LibVpxCodecs, on any machine. */
+	LibVpx UMETA(DisplayName = "libvpx (software)"),
 	/** AMD's hardware encoder (AMF): H.264 only. */
 	AMF UMETA(DisplayName = "AMD AMF"),
 };
@@ -65,6 +71,13 @@ struct OPEN3DVIDEO_API FO3DVideoCaptureStats
 	UPROPERTY(BlueprintReadOnly, Category = "Open3DBroadcast|Video")
 	int64 FramesDropped = 0;
 
+	/**
+	 * The codec the encoder uses when the transport carries encoded video (MoQ): the component's
+	 * Codec, or VP8 when this machine has no encoder for it. The component's Codec until a stream binds.
+	 */
+	UPROPERTY(BlueprintReadOnly, Category = "Open3DBroadcast|Video")
+	EO3DVideoCaptureCodec Codec = EO3DVideoCaptureCodec::H264;
+
 	/** The backend encoding the stream; Auto while no encoder runs, or when the transport encodes video itself (WebRTC). */
 	UPROPERTY(BlueprintReadOnly, Category = "Open3DBroadcast|Video")
 	EO3DVideoCaptureEncoderBackend EncoderBackend = EO3DVideoCaptureEncoderBackend::Auto;
@@ -73,14 +86,17 @@ struct OPEN3DVIDEO_API FO3DVideoCaptureStats
 /**
  * Sends a texture as a video stream through the Open3DBroadcast sender on the same actor
  * (ADR 0016 item 8). Experimental and off unless this component is added: video needs the
- * engine's AVCodecs plugins and, for H.264, an NVIDIA (NVENC) or AMD (AMF) GPU; for AV1, NVENC.
+ * engine's AVCodecs plugins and, for H.264, an NVIDIA (NVENC) or AMD (AMF) GPU; for AV1, NVENC. VP8
+ * and VP9 are encoded in software (LibVpx), and VP8 stands in when the machine cannot encode the
+ * chosen codec.
  *
  * Threading (ADR 0016 item 9): the game thread only enqueues. From the core ticker, which runs
  * after the engine tick and so after a Media Texture's conversion to BGRA has been enqueued, it
  * enqueues a render command that copies the source into a pooled PF_B8G8R8A8 texture created
  * RenderTargetable and Shared (the only input NVENC takes under D3D12; AMF takes BGRA too) and writes a GPU fence; the
  * frame goes to the sink from the render thread, and the sink waits for the fence and encodes on
- * its own worker. A sink that asks for CPU frames (GetFrameStorage, WebRTC Path A) gets the copy
+ * its own worker. A sink that asks for CPU frames (GetFrameStorage: WebRTC Path A, or the encoding
+ * sink in front of LibVpx) gets the copy
  * read back instead. At most MaxFramesInFlight frames are in flight; a newer one is dropped.
  */
 UCLASS(ClassGroup = (Open3DBroadcast), meta = (BlueprintSpawnableComponent, DisplayName = "O3D Sender Video Capture (Experimental)"))
@@ -112,7 +128,8 @@ public:
 
 	/**
 	 * The codec, when the sender's transport carries encoded video (MoQ); a transport that encodes
-	 * video itself (WebRTC) chooses its own. Read when the stream binds.
+	 * video itself (WebRTC) chooses its own. Read when the stream binds. When this machine has no
+	 * encoder for it, VP8 (software) is sent instead and the Output Log says so once.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Open3DBroadcast|Video|Encoding")
 	EO3DVideoCaptureCodec Codec = EO3DVideoCaptureCodec::H264;
@@ -188,4 +205,6 @@ private:
 	double NextSinkAttemptSec = 0.0;
 	/** The "no sink" warning was logged; cleared when a sink binds, so it logs once per change. */
 	bool bWarnedNoSink = false;
+	/** The codec fallback warning was logged; once per component. */
+	bool bWarnedCodecFallback = false;
 };
