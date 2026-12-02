@@ -553,6 +553,7 @@ implements the video seams of WP-V2 and changes none of them.
 
 ### Fixed
 
+- Repeater: stopping the relay no longer crashes or hangs it now and then. `Relay::Stop` closed the NNG sockets from its own thread while `Run` was receiving on another, which NNG 1.3.2 does not survive: a timed receive that expired as the socket closed locked the freed queue (`panic: pthread_mutex_lock: Invalid argument`, seen in the ASan CI run of `core.repeater_tests`, or a hang), and a receive queued just after the close never returned. `Run` now closes the sockets itself once its receive has returned, and `Stop` closes them only when `Run` is not running; `Stop` ends `Run` within one receive timeout (`RelayOptions::receiveTimeoutMs`). New test `Repeater_StopRacesReceiveRepeatedly`.
 - Core tests: `Repeater_OversizeMessageClosesOnlyThatSender` no longer fails at random. It read the relay's relayed-message count straight after the subscriber received the message, but the relay sends first and counts afterwards (`apps/Repeater/relay.cpp`), so the count could still be 0. It now waits for the count, as the test above it does. Test-only; no change to the Repeater.
 
 - Receiver: LiveLink subjects interpolate. The receiver created its subjects with settings that

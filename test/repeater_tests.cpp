@@ -300,3 +300,16 @@ O3DS_TEST(Repeater_StartFailsCleanlyOnABadUrl)
 	O3DS_CHECK(!error.empty());
 	relay.Stop();
 }
+
+// NNG 1.3.2 panics ("pthread_mutex_lock: Invalid argument") or hangs when a socket closes at the
+// moment a timed receive on it expires: its timeout thread then locks the freed socket's queue.
+// Stop races Run's receive here many times over.
+O3DS_TEST(Repeater_StopRacesReceiveRepeatedly)
+{
+	for (int i = 0; i < 300; ++i)
+	{
+		RunningRelay r;
+		O3DS_CHECK(r.started);
+		std::this_thread::sleep_for(std::chrono::microseconds(200 + (i % 7) * 150));
+	}
+}
