@@ -1,7 +1,9 @@
 // Copyright 2026 Lifelike & Believable. All Rights Reserved.
 
 // How Open3DVideo turns an encoder's packet into an access unit (WP-V3): the keyframe and
-// config-included flags (ADR 0016 item 3) and the keyframe interval in frames NVENC takes.
+// config-included flags (ADR 0016 item 3) and the keyframe interval in frames NVENC takes; and
+// what the receive side reads from one (WP-V4): the SPS and PPS and the codec string Electra's
+// decoder is chosen by.
 
 #include "O3DTestHarness.h"
 
@@ -93,6 +95,46 @@ bool FO3DVideoKeyframeIntervalTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("0 s: the encoder's own default"), O3DVideo::KeyframeIntervalFrames(0.0, 30.0), 0u);
 	TestEqual(TEXT("No frame rate: the encoder's own default"), O3DVideo::KeyframeIntervalFrames(1.0, 0.0), 0u);
 	TestEqual(TEXT("NaN: the encoder's own default"), O3DVideo::KeyframeIntervalFrames(std::numeric_limits<double>::quiet_NaN(), 30.0), 0u);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoExtractParameterSetsTest, "Open3DBroadcast.Video.AccessUnits.ExtractH264ParameterSets", O3DB_TEST_FLAGS)
+bool FO3DVideoExtractParameterSetsTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DVideoAccessUnitTests;
+	TArray<uint8> Sps;
+	TArray<uint8> Pps;
+	TestTrue(TEXT("Both found"), O3DVideo::ExtractH264ParameterSets(H264Idr, Sps, Pps));
+	TestTrue(TEXT("The SPS without its start code or the next one's leading zero"), Sps == TArray<uint8>({ 0x67, 0x64, 0x00, 0x1F }));
+	TestTrue(TEXT("The PPS"), Pps == TArray<uint8>({ 0x68, 0xEE, 0x3C, 0x80 }));
+
+	// Three-byte start codes, trailing_zero_8bits after the SPS, and a second SPS that is ignored.
+	const TArray<uint8> Padded = { 0, 0, 1, 0x67, 0x42, 0xC0, 0x1E, 0, 0, 0, 0, 1, 0x68, 0xCE, 0x38, 0x80, 0, 0, 1, 0x67, 0x4D, 0x00, 0x28, 0, 0, 1, 0x65, 0x88 };
+	TestTrue(TEXT("Found with padding"), O3DVideo::ExtractH264ParameterSets(Padded, Sps, Pps));
+	TestTrue(TEXT("The first SPS, zeros trimmed"), Sps == TArray<uint8>({ 0x67, 0x42, 0xC0, 0x1E }));
+	TestTrue(TEXT("Its PPS"), Pps == TArray<uint8>({ 0x68, 0xCE, 0x38, 0x80 }));
+
+	TestFalse(TEXT("An IDR slice alone"), O3DVideo::ExtractH264ParameterSets(H264IdrNoParameterSets, Sps, Pps));
+	TestTrue(TEXT("Both outputs emptied"), Sps.Num() == 0 && Pps.Num() == 0);
+	TestFalse(TEXT("An SPS without a PPS"), O3DVideo::ExtractH264ParameterSets(H264SpsOnly, Sps, Pps));
+	TestTrue(TEXT("The SPS is not handed out alone"), Sps.Num() == 0 && Pps.Num() == 0);
+	TestFalse(TEXT("Empty data"), O3DVideo::ExtractH264ParameterSets(TConstArrayView<uint8>(), Sps, Pps));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoH264CodecStringTest, "Open3DBroadcast.Video.AccessUnits.H264CodecString", O3DB_TEST_FLAGS)
+bool FO3DVideoH264CodecStringTest::RunTest(const FString& Parameters)
+{
+	// profile_idc, constraint flags and level_idc in lowercase hex, as Electra's own demuxers
+	// write it (ElectraPlayerRuntime ParserISO13818-1.cpp:2408).
+	const TArray<uint8> High40 = { 0x67, 0x64, 0x00, 0x28, 0xAC };
+	TestEqual(TEXT("High profile, level 4.0"), O3DVideo::H264CodecString(High40), FString(TEXT("avc1.640028")));
+	const TArray<uint8> ConstrainedBaseline = { 0x67, 0x42, 0xC0, 0x1E };
+	TestEqual(TEXT("Constrained Baseline, level 3.0"), O3DVideo::H264CodecString(ConstrainedBaseline), FString(TEXT("avc1.42c01e")));
+	const TArray<uint8> Pps = { 0x68, 0x64, 0x00, 0x28 };
+	TestTrue(TEXT("Not an SPS"), O3DVideo::H264CodecString(Pps).IsEmpty());
+	const TArray<uint8> TooShort = { 0x67, 0x64, 0x00 };
+	TestTrue(TEXT("Too short"), O3DVideo::H264CodecString(TooShort).IsEmpty());
 	return true;
 }
 

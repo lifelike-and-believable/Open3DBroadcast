@@ -9,6 +9,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "O3DVideoDecodingSink.h"
 #include "O3DVideoEncodingSink.h"
 #include "Templates/Function.h"
 
@@ -27,6 +28,19 @@ struct FO3DVideoEncodingSinkTestAccess
 	static int32 NumQueued(const FO3DVideoEncodingSink& Sink)
 	{
 		return Sink.Queue.Num();
+	}
+};
+
+/**
+ * Befriended by FO3DVideoDecodingSink. Runs the decode worker's pass on the calling thread at a
+ * time the test chooses, so a test drives the gate's timeouts and the stream lock without
+ * starting the worker.
+ */
+struct FO3DVideoDecodingSinkTestAccess
+{
+	static uint32 ProcessPending(FO3DVideoDecodingSink& Sink, double NowSec)
+	{
+		return Sink.ProcessPending(NowSec);
 	}
 };
 

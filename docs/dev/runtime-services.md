@@ -11,6 +11,7 @@ A runtime context (`Open3DShared/Public/O3DRuntimeContext.h`) owns the services 
 | Performance metrics, including the transport metrics registry | `FO3DPerformanceMetrics` (`GetMetrics()`) | `FO3DPerformanceMetrics::Get()` |
 | Audio bus | `FO3DAudioBus::FInstance` (`GetAudioBus()`) | `FO3DAudioBus::OnPcm16()`, `PublishPcm16()` |
 | Control bus | `FO3DControlBus::FInstance` (`GetControlBus()`) | the `FO3DControlBus` statics |
+| Video bus ([ADR 0016](../adr/0016-video-over-moq.md) item 10) | `FO3DVideoBus` (`GetVideoBus()`; any thread) | none: receiver sources with Enable Video publish to it, `UO3DRemoteVideoComponent` listens (WP-V4) |
 | Video encoder and decoder factories ([ADR 0016](../adr/0016-video-over-moq.md) item 8) | `IO3DVideoEncoderFactory`, `IO3DVideoDecoderFactory` (`Set`/`GetVideoEncoderFactory()`, `Set`/`GetVideoDecoderFactory()`; empty until set, any thread) | none: Open3DVideo registers its backends on the default context (WP-V3, WP-V4); a transport that gets none falls back |
 
 - **The default context.** `FO3DRuntimeContext::Default()` is the process default. Every static accessor uses it, so code written against the statics behaves as it did before ADR 0012.

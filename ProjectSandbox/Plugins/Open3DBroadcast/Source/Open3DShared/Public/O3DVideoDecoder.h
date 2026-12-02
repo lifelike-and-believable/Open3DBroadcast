@@ -12,8 +12,7 @@
  * MoQ's receive worker and for WebRTC receiving H.264 through the Media Foundation decoder. It
  * lives in Open3DShared, not Open3DVideo, because transports reach it and cannot depend on
  * Open3DVideo: they get decoders from the IO3DVideoDecoderFactory registered on their
- * FO3DRuntimeContext. The backends (Electra, LibVpx) and the factory that registers them come in
- * WP-V4.
+ * FO3DRuntimeContext. Open3DVideo registers one with an Electra backend (WP-V4); LibVpx is to come.
  *
  * Like the audio decoders (O3DAudio::FFrameDecoder), a call appends its output to an array the
  * caller owns. Unlike them, output may come later than its input: Electra's decoders take an
@@ -68,11 +67,19 @@ class IO3DVideoDecoderFactory
 public:
 	virtual ~IO3DVideoDecoderFactory() = default;
 
-	/** The codecs Create succeeds for on this machine; empty when it can decode none. */
+	/**
+	 * The codecs Create succeeds for on this machine, for at least one EO3DVideoDecodeOutput;
+	 * empty when it can decode none.
+	 */
 	virtual TArray<EO3DVideoCodec> GetSupportedCodecs() const = 0;
 
-	/** A decoder for Codec, not yet initialized: the caller calls Initialize on its decode worker. nullptr when the codec is not supported. */
-	virtual TUniquePtr<IO3DVideoDecoder> Create(EO3DVideoCodec Codec) const = 0;
+	/**
+	 * A decoder for Codec whose frames come in the form Output names, not yet initialized: the
+	 * caller calls Initialize on its decode worker. nullptr when the codec is not supported, or
+	 * the backend cannot produce Output (Open3DVideo's Electra backend produces CpuI420 only, as
+	 * its README says).
+	 */
+	virtual TUniquePtr<IO3DVideoDecoder> Create(EO3DVideoCodec Codec, EO3DVideoDecodeOutput Output = EO3DVideoDecodeOutput::GpuNv12) const = 0;
 };
 
 using FO3DVideoDecoderFactoryPtr = TSharedPtr<IO3DVideoDecoderFactory, ESPMode::ThreadSafe>;

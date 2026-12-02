@@ -446,7 +446,8 @@ int32_t FWebRTCHostVideoCodecs::DecoderCreate(void* User, LkVideoCodec Codec, Lk
 		return -1;
 	}
 
-	TUniquePtr<IO3DVideoDecoder> Decoder = Self->DecoderFactory->Create(O3DCodec);
+	// lk_decoder_deliver takes I420 planes only.
+	TUniquePtr<IO3DVideoDecoder> Decoder = Self->DecoderFactory->Create(O3DCodec, EO3DVideoDecodeOutput::CpuI420);
 	if (!Decoder.IsValid())
 	{
 		return -1;

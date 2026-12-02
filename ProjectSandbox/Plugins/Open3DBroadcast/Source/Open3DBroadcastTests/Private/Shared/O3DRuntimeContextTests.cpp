@@ -40,7 +40,7 @@ namespace O3DRuntimeContextTests
 	{
 	public:
 		virtual TArray<EO3DVideoCodec> GetSupportedCodecs() const override { return {}; }
-		virtual TUniquePtr<IO3DVideoDecoder> Create(EO3DVideoCodec) const override { return nullptr; }
+		virtual TUniquePtr<IO3DVideoDecoder> Create(EO3DVideoCodec, EO3DVideoDecodeOutput) const override { return nullptr; }
 	};
 }
 

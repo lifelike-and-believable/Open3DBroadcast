@@ -17,7 +17,9 @@
 	"Plugins": [
 		{ "Name": "LiveLink", "Enabled": true },
 		{ "Name": "AVCodecsCore", "Enabled": true, "PlatformAllowList": [ "Win64" ] },
-		{ "Name": "NVCodecs", "Enabled": true, "PlatformAllowList": [ "Win64" ] }
+		{ "Name": "NVCodecs", "Enabled": true, "PlatformAllowList": [ "Win64" ] },
+		{ "Name": "ElectraUtil", "Enabled": true, "PlatformAllowList": [ "Win64" ] },
+		{ "Name": "ElectraCodecs", "Enabled": true, "PlatformAllowList": [ "Win64" ] }
 	],
 	"SupportedTargetPlatforms": [ "Win64" ],
 	"Modules": [

@@ -298,7 +298,11 @@ namespace WebRTCVideoTest
 		explicit FVidFakeDecoderFactory(TSharedRef<FVidCodecLog, ESPMode::ThreadSafe> InLog) : Log(MoveTemp(InLog)) {}
 
 		virtual TArray<EO3DVideoCodec> GetSupportedCodecs() const override { return { EO3DVideoCodec::H264 }; }
-		virtual TUniquePtr<IO3DVideoDecoder> Create(EO3DVideoCodec) const override { return MakeUnique<FVidFakeDecoder>(Log); }
+		// Like Open3DVideo's Electra factory (its README), it makes CPU I420 decoders only.
+		virtual TUniquePtr<IO3DVideoDecoder> Create(EO3DVideoCodec, EO3DVideoDecodeOutput Output) const override
+		{
+			return Output == EO3DVideoDecodeOutput::CpuI420 ? MakeUnique<FVidFakeDecoder>(Log) : nullptr;
+		}
 
 	private:
 		TSharedRef<FVidCodecLog, ESPMode::ThreadSafe> Log;

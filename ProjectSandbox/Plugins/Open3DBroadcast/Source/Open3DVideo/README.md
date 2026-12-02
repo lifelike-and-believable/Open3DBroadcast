@@ -1,8 +1,9 @@
 # Open3DVideo (Experimental)
 
-Video beside mocap and audio (ADR 0016). This module holds the sender side today: capture a
-texture, encode it on the GPU, and hand it to the sender's transport. Decode and display on the
-receiver come in WP-V4.
+Video beside mocap and audio (ADR 0016). The sender side captures a texture, encodes it on the
+GPU and hands it to the sender's transport (WP-V3). The receiver side puts the access units a
+transport received back in order, decodes them with Electra and shows the newest frame in a
+texture (WP-V4).
 
 ## What is here
 
@@ -12,7 +13,25 @@ receiver come in WP-V4.
 | `FO3DVideoEncodingSink` | The sink the capture feeds when the transport takes encoded access units (MoQ). Queues 2 frames (drop newest), polls the oldest frame's fence, encodes, and submits access units; on `DroppedBackpressure` it asks for a keyframe, on `NotRunning` it stops and the capture binds the next session. | `SubmitFrame` never blocks; its own encode worker. |
 | `FO3DVideoEncoderNVENC` | `IO3DVideoEncoder` over the engine's AVCodecs (NVCodecs): H.264 High, and AV1 where the GPU reports it. SPS/PPS or the AV1 sequence header repeat on every keyframe. | Encode worker. |
 | `FO3DVideoEncoderFactory` | `IO3DVideoEncoderFactory`, registered on the default `FO3DRuntimeContext` in `StartupModule`. Reports what NVENC answers; empty without an NVIDIA GPU or a D3D RHI. | Any thread. |
-| `O3DVideoAccessUnits.h` | Pure helpers: config-included detection, access-unit flags, keyframe interval in frames. | Any thread. |
+| `O3DVideoAccessUnits.h` | Pure helpers: config-included detection, access-unit flags, keyframe interval in frames; on the receive side the H.264 SPS and PPS and the `avc1.` codec string. | Any thread. |
+
+### Receive side
+
+```
+receiver source (bEnableVideo) --access units--> FO3DVideoBus --> FO3DVideoDecodingSink
+                               --decoded frames (WebRTC)-------------------------+
+FO3DVideoDecodingSink --I420--> FO3DRemoteVideoMailbox --BGRA--> UO3DRemoteVideoComponent
+```
+
+| Type | What it does | Threads |
+|---|---|---|
+| `FO3DVideoBus` (Open3DShared) | One per runtime context. A receiver source with **Enable Video** publishes the access units its transport parses (MoQ) and the frames a transport decodes itself (WebRTC); listeners are held weakly. | Any thread; listeners are called on the publishing thread. |
+| `FO3DVideoReceiveGate` | Per stream: nothing before the first keyframe; frame seq put back in order in a window of 16 access units or 50 ms; a hole given up on drops everything to the next keyframe; a far jump with a keyframe is a restarted sender. | The decode worker. |
+| `FO3DVideoDecodingSink` | `IO3DReceiverEncodedVideoSink`. Queues at most 64 access units, then on its own worker: one stream at a time (filters, released after 1 s quiet), the gate, a decoder from the factory at each keyframe of a new codec or size, and the frames to its output sink. A decode error waits for the next keyframe. | `SubmitAccessUnit` never blocks; its own decode worker. |
+| `FO3DVideoDecoderElectra` | `IO3DVideoDecoder` over Electra's decoder factory: H.264 through the Media Foundation decoder with `force_cpu_output` (on UE 5.7, which lacks that option, the module sets `Electra.Win.H264UseOldOutputPath=1` at startup, which also affects Electra Media Player), the picture read from its `IMFSample` and copied from NV12 to cropped I420 (`O3DVideoPixels.h`). | Decode worker. |
+| `FO3DVideoDecoderFactory` | `IO3DVideoDecoderFactory`, registered on the default context in `StartupModule`. H.264 with `CpuI420` output where ElectraCodecFactory is loaded on Windows; `GpuNv12` returns null, because Electra hands out an `IMFSample` or a raw `ID3D12Resource`, not an RHI texture. | Any thread. |
+| `FO3DRemoteVideoMailbox` | Between the decoder and the display. Latest frame wins: keeps the newest I420 frame, converts it to BGRA on a background task (BT.709 limited range), keeps the newest picture. | Any thread. |
+| `UO3DRemoteVideoComponent` | "O3D Remote Video (Experimental)". Joins its context's video bus with its own decoding sink and mailbox, and uploads the newest picture to a transient `PF_B8G8R8A8` sRGB `UTexture2D` with `UpdateTextureRegions`. **Get Video Texture**, **On Video Texture Changed**, **Get Video Stats**. | Game thread swaps pointers and enqueues the upload; the copy runs on the render thread. |
 
 A transport that encodes video itself (the WebRTC add-on) hands out an `IO3DSenderVideoSink`
 instead; the capture then sends it frames directly, read back to CPU memory when the sink asks
@@ -22,12 +41,19 @@ for `CpuBgra` (`GetFrameStorage`).
 
 No codec code ships with the plugin. NVENC is part of the NVIDIA driver; the module reaches it
 through the engine's AVCodecsCore and NVCodecs plugins, which the `.uplugin` enables on Win64.
+Decoding goes through the engine's Electra plugins (ElectraCodecs and ElectraUtil, enabled on
+Win64; the module depends on ElectraBase, ElectraCodecFactory and ElectraDecoders), whose H.264
+decoder is the Windows Media Foundation one. AV1DecoderElectra is not enabled: under D3D12 its
+output is GPU-only, which this module does not read yet.
 `Build/Scripts/check-no-video-codecs.sh` keeps codec libraries out of the package.
 
 ## Not yet
 
 - Other encoder backends: AMD AMF, the Windows Media Foundation H.264 MFT, libvpx (VP8/VP9).
-- Decode and display (WP-V4).
+- AV1 decode, and a `GpuNv12` decode output (an RHI texture from Electra's D3D12 output) with
+  display through a shader instead of the CPU conversion.
+- Display components share nothing: two on the same stream decode it twice.
+- Per-stream video metrics in `FO3DPerformanceMetrics`; the sinks keep their own counters.
 
 Tests: `Open3DBroadcast.Video.*` in `Open3DBroadcastTests/Private/Video/`. They run without a
-GPU; nothing here has been run against NVENC by the test suite.
+GPU; nothing here has been run against NVENC or Electra by the test suite.
