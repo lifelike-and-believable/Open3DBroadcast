@@ -502,6 +502,25 @@ implements the video seams of WP-V2 and changes none of them.
   `FO3DVideoEncoderFactoryTestAccess`, `.CaptureComponent.PassesEncoderBackend`,
   `.EncodingSink.PassesAndReportsBackend`). The `plugin` test floor rises by 6, to 662.
 
+### AMD AMF H.264 encoder backend (WP-VC3, [ADR 0016](docs/adr/0016-video-over-moq.md))
+
+- **H.264 on AMD GPUs**: `FO3DVideoEncoderAMF` encodes through the engine's AMFCodecs behind the
+  AVCodecs RHI encoder (D3D12 or D3D11): H.264 High, CBR or VBR, low-latency usage, no B-frames.
+  It answers only for H.264, on an AMD GPU (`IsRHIDeviceAMD`) after the engine's AVCodecs device
+  has its RHI context. AMFCodecs repeats SPS and PPS only on keyframes it is asked for, so AMF's
+  own IDR period is off and the encoder forces each keyframe on the configured interval
+  (`O3DVideo::FKeyframeSchedule`); a late joiner needs no init segment. WebRTC's host encoder
+  hook offers it with no WebRTC change.
+- **The `.uplugin` enables AMFCodecs** on Win64. AMF is part of the AMD driver: no codec code
+  ships with the plugin.
+- The backend table is **NVENC, then AMF**; the capture component's **Encoder Backend** gains
+  **AMD AMF**. NVENC and AMF share the AVCodecs config mapping and encode call
+  (`Private/AVCodecs/O3DAVCodecsEncoding.h`); NVENC's behaviour is unchanged.
+- Tests: 4 more, none needing a GPU (`Open3DBroadcast.Video.EncoderAMF.Support.*`,
+  `.CaptureComponent.PassesAMFBackend`, `.AccessUnits.KeyframeSchedule`). The `plugin` test
+  floor rises by 4, to 666. Not run on AMD hardware: an RX 6000/7000 sending H.264 over MoQ and
+  through WebRTC's host encoder hook is a desk check.
+
 ### Core library (`src/o3ds`)
 
 - `ConcealmentEngine` with a null predictor falls back to `HoldPredictor` (freeze on loss) instead of crashing on the first frame (WP-Q1; CORE-25, maintainer decision 2026-10-07). Every caller passes a predictor today. `src/o3ds/o3ds.h`, included by nothing since `o3ds.cpp` went in #440 and duplicating `o3ds_version.h`, is removed. Test: `core.concealment_tests` ConcealmentEngine_NullPredictor_HoldsLastRealPose.

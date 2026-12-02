@@ -98,6 +98,39 @@ bool FO3DVideoKeyframeIntervalTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoKeyframeScheduleTest, "Open3DBroadcast.Video.AccessUnits.KeyframeSchedule", O3DB_TEST_FLAGS)
+bool FO3DVideoKeyframeScheduleTest::RunTest(const FString& Parameters)
+{
+	const auto Run = [](O3DVideo::FKeyframeSchedule& Schedule, TArray<bool> Requested)
+	{
+		TArray<int32> Keyframes;
+		for (int32 Frame = 0; Frame < Requested.Num(); ++Frame)
+		{
+			if (Schedule.Next(Requested[Frame]))
+			{
+				Keyframes.Add(Frame);
+			}
+		}
+		return Keyframes;
+	};
+	const TArray<bool> NoRequests = { false, false, false, false, false, false, false };
+
+	O3DVideo::FKeyframeSchedule EveryThird(3);
+	TestEqual(TEXT("The first frame, then every third"), Run(EveryThird, NoRequests), TArray<int32>{ 0, 3, 6 });
+
+	O3DVideo::FKeyframeSchedule WithRequest(3);
+	TestEqual(TEXT("A requested keyframe restarts the count"), Run(WithRequest, { false, false, true, false, false, false, false }), TArray<int32>{ 0, 2, 5 });
+
+	O3DVideo::FKeyframeSchedule OnlyWhenAsked(0);
+	TestEqual(TEXT("Interval 0: the first frame and requested ones"), Run(OnlyWhenAsked, { false, false, false, true, false, false, false }), TArray<int32>{ 0, 3 });
+
+	O3DVideo::FKeyframeSchedule Changed(2);
+	Run(Changed, { false, false });
+	Changed.SetIntervalFrames(4);
+	TestEqual(TEXT("A new interval counts from the last keyframe"), Run(Changed, NoRequests), TArray<int32>{ 2, 6 });
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoExtractParameterSetsTest, "Open3DBroadcast.Video.AccessUnits.ExtractH264ParameterSets", O3DB_TEST_FLAGS)
 bool FO3DVideoExtractParameterSetsTest::RunTest(const FString& Parameters)
 {

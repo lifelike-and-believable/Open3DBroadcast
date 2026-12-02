@@ -28,8 +28,9 @@ public class Open3DVideo : ModuleRules
         });
 
         // The engine's AVCodecs plugins, enabled from the .uplugin (ADR 0016 Q10, assumed answer):
-        // AVCodecsCore and AVCodecsCoreRHI are the encoder API, NVCodecs registers NVENC behind it.
-        // NVENC lives in the GPU driver: no codec code ships with the plugin (ADR 0016 item 6).
+        // AVCodecsCore and AVCodecsCoreRHI are the encoder API; NVCodecs registers NVENC and
+        // AMFCodecs AMD's AMF behind it, so neither is a module dependency. NVENC and AMF live in the
+        // GPU driver: no codec code ships with the plugin (ADR 0016 item 6).
         PrivateDependencyModuleNames.AddRange(new string[]
         {
             "AVCodecsCore",

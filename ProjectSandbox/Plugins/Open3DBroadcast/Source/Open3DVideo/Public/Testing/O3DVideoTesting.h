@@ -53,6 +53,9 @@ struct FO3DVideoEncoderFactoryTestAccess
 
 	/** The backends of the factory the module registers, in the order Auto tries them. */
 	static OPEN3DVIDEO_API TArray<EO3DVideoEncoderBackend> DefaultBackendOrder();
+
+	/** What the module's table answers for Backend and Codec on this machine; false for a backend it lacks. */
+	static OPEN3DVIDEO_API bool DefaultBackendSupports(EO3DVideoEncoderBackend Backend, EO3DVideoCodec Codec);
 };
 
 /** Befriended by UO3DSenderVideoCaptureComponent. Header-only: the component class is exported. */

@@ -107,6 +107,14 @@ uint32 O3DVideo::KeyframeIntervalFrames(double IntervalSec, double FrameRate)
 	return static_cast<uint32>(FMath::Max(1.0, FMath::RoundToDouble(FMath::Min(IntervalSec * FrameRate, 1.0e6))));
 }
 
+bool O3DVideo::FKeyframeSchedule::Next(bool bRequested)
+{
+	const bool bKeyframe = bRequested || !bStarted || (IntervalFrames > 0 && FramesSinceKeyframe >= IntervalFrames);
+	bStarted = true;
+	FramesSinceKeyframe = bKeyframe ? 1 : FramesSinceKeyframe + 1;
+	return bKeyframe;
+}
+
 bool O3DVideo::ExtractH264ParameterSets(TConstArrayView<uint8> Data, TArray<uint8>& OutSps, TArray<uint8>& OutPps)
 {
 	OutSps.Reset();

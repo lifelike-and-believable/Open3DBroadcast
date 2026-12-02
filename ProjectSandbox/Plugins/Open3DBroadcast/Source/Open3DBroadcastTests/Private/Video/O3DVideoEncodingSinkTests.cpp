@@ -376,11 +376,12 @@ bool FO3DVideoEncoderFactoryRegisteredTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	// Under NullRHI (CI) the list is empty; on an NVIDIA desk machine it names NVENC.
+	// Under NullRHI (CI) the list is empty; on an NVIDIA desk machine it names NVENC, on an AMD one AMF.
 	for (const FO3DVideoEncoderCapability& Capability : Factory->GetCapabilities())
 	{
 		TestTrue(TEXT("Only H.264 and AV1"), Capability.Codec == EO3DVideoCodec::H264 || Capability.Codec == EO3DVideoCodec::AV1);
-		TestTrue(TEXT("Backed by NVENC"), Capability.Backends.Num() == 1 && Capability.Backends[0] == EO3DVideoEncoderBackend::NVENC);
+		TestTrue(TEXT("Backed by NVENC or AMF"), Capability.Backends.Num() > 0 && !Capability.Backends.ContainsByPredicate(
+			[](EO3DVideoEncoderBackend Backend) { return Backend != EO3DVideoEncoderBackend::NVENC && Backend != EO3DVideoEncoderBackend::AMF; }));
 	}
 
 	FO3DVideoEncoderConfig TooLarge;

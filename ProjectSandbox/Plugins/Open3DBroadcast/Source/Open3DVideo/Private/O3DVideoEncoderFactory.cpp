@@ -2,6 +2,7 @@
 
 #include "O3DVideoEncoderFactory.h"
 
+#include "AMF/O3DVideoEncoderAMF.h"
 #include "Misc/ScopeLock.h"
 #include "NVENC/O3DVideoEncoderNVENC.h"
 #include "O3DEngineCompat.h"
@@ -27,6 +28,7 @@ TArray<FO3DVideoEncoderBackendEntry> FO3DVideoEncoderFactory::DefaultBackends()
 {
 	return {
 		MakeEntry<FO3DVideoEncoderNVENC>(EO3DVideoEncoderBackend::NVENC),
+		MakeEntry<FO3DVideoEncoderAMF>(EO3DVideoEncoderBackend::AMF),
 	};
 }
 
@@ -118,6 +120,18 @@ TArray<EO3DVideoEncoderBackend> FO3DVideoEncoderFactoryTestAccess::DefaultBacken
 		Order.Add(Entry.Backend);
 	}
 	return Order;
+}
+
+bool FO3DVideoEncoderFactoryTestAccess::DefaultBackendSupports(EO3DVideoEncoderBackend Backend, EO3DVideoCodec Codec)
+{
+	for (const FO3DVideoEncoderBackendEntry& Entry : FO3DVideoEncoderFactory::DefaultBackends())
+	{
+		if (Entry.Backend == Backend)
+		{
+			return Entry.IsCodecSupported(Codec);
+		}
+	}
+	return false;
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS

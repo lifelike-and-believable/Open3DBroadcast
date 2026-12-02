@@ -214,6 +214,11 @@ later PRs need a fixed wire contract.
      The factory holds the backends as an ordered table and, by default (Auto), takes the first that encodes the
      codec; the user can name one instead (`FO3DVideoEncoderConfig::PreferredBackend`, the capture component's
      **Encoder Backend**), and then gets that backend or no encoder, never a silent fallback (WP-VC1).
+   - **AMF** (WP-VC3): the engine's AMFCodecs (enabled by the `.uplugin`) behind the same AVCodecs RHI encoder as
+     NVENC, on an AMD GPU under D3D12 or D3D11; H.264 High, low-latency usage, no B-frames. AMFCodecs inserts SPS
+     and PPS only into keyframes it is asked for, so AMF's own IDR period is off and the encoder forces every
+     keyframe on the configured interval (`O3DVideo::FKeyframeSchedule`). **Unverified:** not yet run on AMD
+     hardware (Q7).
    - **MediaFoundation**: the Windows Media Foundation H.264 encoder MFT, an operating-system component that reaches
      Intel Quick Sync and other vendors' hardware MFTs. AVCodecs has no Media Foundation video encoder (WMFCodecs is
      audio only), so this backend is our own small wrapper behind `IO3DVideoEncoder`. **Unverified:** nothing has
