@@ -470,7 +470,8 @@ implements the video seams of WP-V2 and changes none of them.
   (AV1DecoderElectra is not enabled).
 - **Transport API 5** (unreleased, no bump): `IO3DVideoDecoderFactory::Create` takes an
   `EO3DVideoDecodeOutput` (`GpuNv12` by default, or `CpuI420`); the Electra factory supports
-  only `CpuI420` so far. `FO3DRuntimeContext::GetVideoBus`.
+  only `CpuI420` so far. `FO3DRuntimeContext::GetVideoBus`. WebRTC's host decoder adapter asks for
+  `CpuI420`, since livekit_ffi takes I420 pictures only.
 - Tests: 19 more, none needing a GPU or the network (`Open3DBroadcast.Video.ReceiveGate.*`,
   `.Pixels.*`, `.DecodingSink.*`, `.RemoteVideo.*`, `.AccessUnits.ExtractH264ParameterSets`,
   `.AccessUnits.H264CodecString`, `.Module.RegistersDecoderFactory`,
