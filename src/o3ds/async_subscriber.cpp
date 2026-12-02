@@ -33,7 +33,7 @@ bool AsyncSubscriber::start(const char *url)
 	ret = nng_sub0_open(&mSocket);
 	NNG_ERROR("Async Subscriber open socket");
 
-	ret = nng_setopt(mSocket, NNG_OPT_SUB_SUBSCRIBE, "", 0);
+	ret = nng_socket_set(mSocket, NNG_OPT_SUB_SUBSCRIBE, "", 0);
 	NNG_ERROR("Setting subscribe flag")
 
 	ret = nng_dialer_create(&mDialer, mSocket, url);

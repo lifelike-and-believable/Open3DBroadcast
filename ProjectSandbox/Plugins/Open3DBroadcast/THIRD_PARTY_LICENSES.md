@@ -65,7 +65,7 @@ no CRC++ code ships.
 
 | Component | Version | License | Text | Consumed by | Shipped binaries |
 | --- | --- | --- | --- | --- | --- |
-| NNG (nanomsg-next-gen) | 1.3.2 | MIT | [`Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt`](Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt) | `Open3DTransportNNG` | `Source/Open3DTransportNNG/ThirdParty/nng/lib/Win64/nng.lib` |
+| NNG (nanomsg-next-gen) | 1.12.5 | MIT | [`Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt`](Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt) | `Open3DTransportNNG` | `Source/Open3DTransportNNG/ThirdParty/nng/lib/Win64/nng.lib` |
 | livekit_ffi | 0.6.0 | MIT | [`Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/LICENSE`](Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/LICENSE); bundled code: see "livekit_ffi" below | `Open3DTransportWebRTC` | `Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/bin/Win64/livekit_ffi.dll`, `Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/lib/Win64/livekit_ffi.dll.lib` |
 | moq-ffi | `v0.2.1`, commit `2922b81` (IETF draft-18) | MIT | [`Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE`](Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE) | `Open3DTransportMoQ` | `Source/Open3DTransportMoQ/ThirdParty/moq-ffi/bin/Win64/Release/moq_ffi.dll`, `Source/Open3DTransportMoQ/ThirdParty/moq-ffi/lib/Win64/Release/moq_ffi.dll.lib` |
 
