@@ -17,8 +17,8 @@ namespace WebRTCVideo
 {
 	/**
 	 * Sender option choosing the video codec: "auto" (the default), "h264", "vp8", "vp9" or "av1".
-	 * auto is H.264 when a host encoder for it is registered (a hardware encoder; maintainer,
-	 * 2026-12-01), otherwise VP8.
+	 * auto is VP8 (maintainer, 2026-12-02); H.264 is sent only when h264 is chosen and a host
+	 * encoder for it is registered.
 	 */
 	static constexpr TCHAR CodecOptionKey[] = TEXT("webrtc.video_codec");
 

@@ -24,7 +24,7 @@ enum class EO3DVideoCaptureCodec : uint8
 	H264 UMETA(DisplayName = "H.264"),
 	/** NVIDIA GPUs whose NVENC reports AV1. */
 	AV1 UMETA(DisplayName = "AV1"),
-	/** Software (libvpx), any machine; the fallback when no encoder takes the chosen codec. */
+	/** Software (libvpx), any machine: the default, and the fallback when no encoder takes the chosen codec. */
 	VP8 UMETA(DisplayName = "VP8"),
 	/** Software (libvpx), any machine: better pictures than VP8 at the same bitrate, for more CPU. */
 	VP9 UMETA(DisplayName = "VP9"),
@@ -76,7 +76,7 @@ struct OPEN3DVIDEO_API FO3DVideoCaptureStats
 	 * Codec, or VP8 when this machine has no encoder for it. The component's Codec until a stream binds.
 	 */
 	UPROPERTY(BlueprintReadOnly, Category = "Open3DBroadcast|Video")
-	EO3DVideoCaptureCodec Codec = EO3DVideoCaptureCodec::H264;
+	EO3DVideoCaptureCodec Codec = EO3DVideoCaptureCodec::VP8;
 
 	/** The backend encoding the stream; Auto while no encoder runs, or when the transport encodes video itself (WebRTC). */
 	UPROPERTY(BlueprintReadOnly, Category = "Open3DBroadcast|Video")
@@ -132,7 +132,7 @@ public:
 	 * encoder for it, VP8 (software) is sent instead and the Output Log says so once.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Open3DBroadcast|Video|Encoding")
-	EO3DVideoCaptureCodec Codec = EO3DVideoCaptureCodec::H264;
+	EO3DVideoCaptureCodec Codec = EO3DVideoCaptureCodec::VP8;
 
 	/**
 	 * The encoder that encodes Codec; applies as Codec does. Auto takes the first backend on this
