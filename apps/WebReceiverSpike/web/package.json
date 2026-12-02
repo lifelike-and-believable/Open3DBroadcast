@@ -1,0 +1,17 @@
+{
+  "name": "o3db-web-receiver-spike",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Spike: receive Open3DBroadcast mocap from a MoQ relay in a browser",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=esm --target=es2022 --sourcemap --external:node:* --outfile=public/app.js",
+    "serve": "node serve.mjs"
+  },
+  "dependencies": {
+    "@moq/net": "0.4.8"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

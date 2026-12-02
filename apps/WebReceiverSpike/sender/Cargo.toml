@@ -1,0 +1,18 @@
+[package]
+name = "o3db-moq-spike"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Linux test sender and subscriber for the Open3DBroadcast web receiver spike (calls the moq-ffi C API like the Unreal plugin's MoQ sender)"
+
+[[bin]]
+name = "o3db-moq-sender"
+path = "src/bin/sender.rs"
+
+[[bin]]
+name = "o3db-moq-subscriber"
+path = "src/bin/subscriber.rs"
+
+[[bin]]
+name = "make-test-capture"
+path = "src/bin/make_test_capture.rs"
