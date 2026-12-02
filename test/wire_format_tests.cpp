@@ -336,6 +336,23 @@ O3DS_TEST(Envelope_V2LayoutIsLittleEndianWithSeq)
 	O3DS_CHECK(!Wire::ReadEnvelopeHeader(b, sizeof(b), h));
 }
 
+O3DS_TEST(Envelope_VideoKindAndCodecsHaveTheirReservedValues)
+{
+	// docs/wire-format.md section 2 and ADR 0016: kind 3 and codecs 4 to 7 are reserved for
+	// video; changing them would change the wire.
+	O3DS_CHECK(static_cast<uint8_t>(Wire::EnvelopeKind::Video) == 3);
+	O3DS_CHECK(static_cast<uint8_t>(Wire::EnvelopeCodec::H264) == 4);
+	O3DS_CHECK(static_cast<uint8_t>(Wire::EnvelopeCodec::AV1) == 5);
+	O3DS_CHECK(static_cast<uint8_t>(Wire::EnvelopeCodec::VP8) == 6);
+	O3DS_CHECK(static_cast<uint8_t>(Wire::EnvelopeCodec::VP9) == 7);
+
+	unsigned char b[Wire::kEnvelopeV2HeaderSize + 1] = {};
+	Wire::WriteEnvelopeHeaderV2(b, Wire::EnvelopeKind::Video, Wire::EnvelopeCodec::AV1, 1, 1, 9);
+	Wire::EnvelopeHeader h;
+	O3DS_CHECK(Wire::ReadEnvelopeHeader(b, sizeof(b), h));
+	O3DS_CHECK(h.kind == 3 && h.codec == 5 && h.seq == 9);
+}
+
 O3DS_TEST(Envelope_OnlyV2IsAccepted)
 {
 	// Envelope v1 (big-endian 'O3DA') is not accepted: there are no old receivers or senders.

@@ -91,7 +91,7 @@ namespace Wire
 		StoreLE32(b + 4, static_cast<uint32_t>(v >> 32));
 	}
 
-	// ---- Unified envelope (audio, control; ADR 0009 item 4) -----------------
+	// ---- Unified envelope (audio, control, video; ADR 0009 item 4) ----------
 	//
 	// Envelope v2, 24 bytes, little-endian:
 	//   0-3   magic 'O','3','D','U' (a byte string)
@@ -111,8 +111,10 @@ namespace Wire
 	constexpr size_t kEnvelopeV2HeaderSize = 24;
 	constexpr uint8_t kEnvelopeVersion2 = 2;
 
-	enum class EnvelopeKind : uint8_t { Mocap = 0, Audio = 1, Control = 2 };
-	enum class EnvelopeCodec : uint8_t { O3DS = 0, Opus = 1, PCM16 = 2, O3DControl = 3 };
+	// Video (kind 3, codecs 4-7) is reserved for envelope transports by ADR 0016;
+	// no transport sends it yet, and MoQ carries video without an envelope.
+	enum class EnvelopeKind : uint8_t { Mocap = 0, Audio = 1, Control = 2, Video = 3 };
+	enum class EnvelopeCodec : uint8_t { O3DS = 0, Opus = 1, PCM16 = 2, O3DControl = 3, H264 = 4, AV1 = 5, VP8 = 6, VP9 = 7 };
 
 	struct EnvelopeHeader
 	{
