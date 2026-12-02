@@ -480,6 +480,7 @@ bool FWebRTCVideoSenderPathATest::RunTest(const FString& Parameters)
 		{
 			return false;
 		}
+		TestEqual(TEXT("Path A asks the capture for CPU frames"), static_cast<int32>(Sink->GetFrameStorage()), static_cast<int32>(EO3DVideoFrameStorage::CpuBgra));
 
 		TestTrue(TEXT("Frame 1 accepted"), Sink->SubmitFrame(TEXT("Camera"), VidMakeFrame(1, 64, 32), 1.0, TOptional<FQualifiedFrameTime>()));
 		TestTrue(TEXT("The worker captured it"), Sender.WaitForVideoIdleForTesting());
@@ -763,6 +764,7 @@ bool FWebRTCVideoSenderHostEncoderTest::RunTest(const FString& Parameters)
 		{
 			return false;
 		}
+		TestEqual(TEXT("A host encoder takes GPU frames"), static_cast<int32>(Sink->GetFrameStorage()), static_cast<int32>(EO3DVideoFrameStorage::GpuTexture));
 		TestTrue(TEXT("Frame accepted"), Sink->SubmitFrame(TEXT("Camera"), VidMakeFrame(7, 64, 32), 2.0, TOptional<FQualifiedFrameTime>()));
 		TestTrue(TEXT("The worker captured it"), Sender.WaitForVideoIdleForTesting());
 		const TArray<FSbtVideoCapture> Captures = Fake.GetVideoCaptures();
