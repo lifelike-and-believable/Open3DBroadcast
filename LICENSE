@@ -2,8 +2,8 @@ Open3DBroadcast
 Copyright 2026 Lifelike & Believable. All rights reserved.
 Author: Athomas Goldberg.
 
-This repository holds the Open3DBroadcast plugin, the Open3DBroadcast WebRTC
-add-on and the Open3DStream core library they build on. No licence to the
+This repository holds the Open3DBroadcast plugin and the Open3DStream core
+library it builds on. No licence to the
 Lifelike & Believable code is granted by this file; the Fab package is
 governed by the Fab End User License Agreement.
 

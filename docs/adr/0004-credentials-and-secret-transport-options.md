@@ -1,6 +1,7 @@
 # 0004: Credentials and secret transport options
 
 - **Status:** Accepted (maintainer sign-off 2026-09-29)
+- **Note (2026-12-01):** since WP-F12 (ADR 0018) WebRTC is part of the main plugin, not an add-on. Read "the WebRTC add-on" below as the `Open3DTransportWebRTC` module of Open3DBroadcast, and `Open3DBroadcastWebRTC/` paths as `Open3DBroadcast/`.
 - **Accepted with defaults:** the open choices below (Q3 to Q5) were accepted as this ADR proposes: no OS credential store in v1.x (R4 deferred), fixed env var names with an optional profile suffix, and plain `http://` token endpoints refused except on localhost. Needs-verification items stay open for the implementing WPs.
 - **Date:** 2026-09-29
 - **Plan decision:** D6 in [`plugin-hardening-and-fab-readiness.md`](../roadmap/plugin-hardening-and-fab-readiness.md) §3

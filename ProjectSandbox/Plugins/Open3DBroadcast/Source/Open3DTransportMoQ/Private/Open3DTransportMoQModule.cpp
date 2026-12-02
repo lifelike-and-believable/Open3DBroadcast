@@ -23,7 +23,7 @@
  * Option schemas (ADR 0010 §4), rendered by the editor module. Same fields for both roles: the
  * relay URL is required (MoQHelpers::ResolveRelayUrl has no fallback); the relay token is a
  * Secret entry, which declares it secret with its environment variable (ADR 0004, as the WebRTC
- * add-on's tokens); namespace and track name are optional overrides of the auto-derived
+ * transport's tokens); namespace and track name are optional overrides of the auto-derived
  * mocap/<session>/<track> naming (README.md, "Configuration Options").
  */
 namespace MoQSchema

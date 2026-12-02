@@ -19,8 +19,7 @@ at the end, along with the evidence for that claim.
 
 Up to livekit_ffi v0.2.7, `livekit_ffi.dll` (the WebRTC transport's LiveKit
 client) statically linked ffmpeg (LGPL) and OpenH264, which LiveKit's prebuilt
-libwebrtc brought in with H.264 enabled. That is why WebRTC was a separate
-add-on plugin until WP-F12 (ADR 0002, ADR 0018). The DLL here is livekit_ffi
+libwebrtc brought in with H.264 enabled (ADR 0002, ADR 0018). The DLL here is livekit_ffi
 v0.6.0, built against a libwebrtc with H.264 disabled (`rtc_use_h264 = false`),
 so neither is in it. CI checks every binary of the plugin and of the Fab package
 for them (`Build/Scripts/check-no-video-codecs.sh`); plan and history:

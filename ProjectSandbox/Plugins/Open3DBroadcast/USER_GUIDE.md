@@ -546,7 +546,7 @@ MoQ is rated unreliable in both delivery modes (ADR 0005). In stream mode, what 
 
 **Purpose:** Cloud-ready streaming through a LiveKit server, with NAT traversal and audio support.
 
-WebRTC (`Open3DTransportWebRTC`) is part of Open3DBroadcast. It uses the LiveKit client library `livekit_ffi.dll`, which ships in the plugin. If that DLL is missing or fails to load, only WebRTC is unavailable: the Output Log says `WebRTC transport not registered: ...` and every other transport works. Until WP-F12 WebRTC was a separate add-on plugin, Open3DBroadcastWebRTC; if you installed it, delete its folder from your project's `Plugins/` folder. Your WebRTC settings are kept: they are the `webrtc.*` options of the sender component or LiveLink source.
+WebRTC (`Open3DTransportWebRTC`) is part of Open3DBroadcast. It uses the LiveKit client library `livekit_ffi.dll`, which ships in the plugin. If that DLL is missing or fails to load, only WebRTC is unavailable: the Output Log says `WebRTC transport not registered: ...` and every other transport works.
 
 **Characteristics:** reliable and ordered (unreliable with `webrtc.prefer_lossy`). Carries audio and control. Both ends connect out to the LiveKit server.
 
@@ -601,7 +601,7 @@ The panel of the sender component and of the LiveLink source shows the same opti
 | `webrtc.tokenEndpointAuth` | **Token Endpoint Credential** | none | Secret. Shown when Auto Token Fetch is on. Sent as `Authorization: Bearer <value>`. Environment variable `O3DB_WEBRTC_TOKEN_ENDPOINT_AUTH`. |
 | `webrtc.room` | **Room** | none | Shown when Auto Token Fetch is on, and required then. Use the same room on the sender and the receiver. |
 | `webrtc.tokenRefreshLeadTimeSec` | **Token Refresh Lead Time (seconds)** | 300 | Shown when Auto Token Fetch is on. Seconds before expiry to fetch the next token. The panel takes 60 to 3600. |
-| `webrtc.prefer_lossy` | | false | Sender only. Send frames of up to 1300 bytes as unreliable, unordered packets that are never resent. Receivers of a release with livekit_ffi older than 0.4 (the add-on builds before WR-0) do not get them, so turn it on only when every receiver is up to date. See [Frames Being Dropped](#frames-being-dropped). |
+| `webrtc.prefer_lossy` | | false | Sender only. Send frames of up to 1300 bytes as unreliable, unordered packets that are never resent. Receivers built with livekit_ffi older than 0.4 do not get them, so turn it on only when every receiver is up to date. See [Frames Being Dropped](#frames-being-dropped). |
 | `webrtc.video_codec` | **Video Codec** | auto | Sender only. The codec of video tracks: `auto`, `h264`, `vp8`, `vp9` or `av1`. `auto` uses H.264 when a hardware H.264 encoder is available, otherwise VP8. H.264 is sent only through a hardware encoder; without one, `h264` sends VP8 and logs a warning. Video needs livekit_ffi 0.6.0 or later; with an older `livekit_ffi.dll` WebRTC sends and receives no video. |
 | `webrtc.reconnect_timeout` | | 0 (off) | Receiver only. Seconds without data, while LiveKit reports the room connected, before the receiver reconnects. 0 turns it off. Clamped to 0 to 300. |
 
