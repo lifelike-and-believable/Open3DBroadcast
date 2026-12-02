@@ -52,12 +52,13 @@ namespace
 		std::thread thread;
 		bool started = false;
 
-		explicit RunningRelay(size_t maxMessageBytes = 64u * 1024u * 1024u)
+		explicit RunningRelay(size_t maxMessageBytes = 64u * 1024u * 1024u, int sendBufferMessages = 256)
 		{
 			Repeater::RelayOptions options;
 			options.listenUrl = "tcp://127.0.0.1:0";
 			options.publishUrl = "tcp://127.0.0.1:0";
 			options.maxMessageBytes = maxMessageBytes;
+			options.sendBufferMessages = sendBufferMessages;
 			options.receiveTimeoutMs = 20;
 			std::string error;
 			started = relay.Start(options, error);
@@ -91,12 +92,20 @@ namespace
 		return nng_dial(s.socket, Url(port).c_str(), nullptr, 0) == 0;
 	}
 
-	bool OpenSubscriber(Socket& s, int port)
+	void CountPipeRemoved(nng_pipe, nng_pipe_ev, void* arg)
+	{
+		static_cast<std::atomic<int>*>(arg)->fetch_add(1);
+	}
+
+	//! receiveBufferMessages: messages the subscriber queues before sub drops (NNG_OPT_RECVBUF).
+	bool OpenSubscriber(Socket& s, int port, int receiveBufferMessages = 128)
 	{
 		if (nng_sub0_open(&s.socket) != 0)
 			return false;
 		s.open = true;
 		nng_socket_set_ms(s.socket, NNG_OPT_RECVTIMEO, 2000);
+		if (nng_socket_set_int(s.socket, NNG_OPT_RECVBUF, receiveBufferMessages) != 0)
+			return false;
 		return nng_socket_set(s.socket, NNG_OPT_SUB_SUBSCRIBE, "", 0) == 0
 			&& nng_dial(s.socket, Url(port).c_str(), nullptr, 0) == 0;
 	}
@@ -149,12 +158,18 @@ namespace
 
 O3DS_TEST(Repeater_RelaysEveryMessageInOrderPerSender)
 {
-	RunningRelay r;
+	constexpr int kPerSender = 200;
+	// Both queues hold every message the test sends: pub drops for a subscriber whose send queue
+	// is full and sub drops when its receive queue is full, which happened when the reader thread
+	// was slow to be scheduled (a loaded CI machine). Drops are pub/sub's behaviour, not what this
+	// test checks.
+	constexpr int kQueue = 4 * kPerSender;
+	RunningRelay r(64u * 1024u * 1024u, kQueue);
 	O3DS_CHECK(r.started);
 	O3DS_CHECK(r.relay.ListenPort() > 0 && r.relay.PublishPort() > 0);
 
 	Socket subscriber;
-	O3DS_CHECK(OpenSubscriber(subscriber, r.relay.PublishPort()));
+	O3DS_CHECK(OpenSubscriber(subscriber, r.relay.PublishPort(), kQueue));
 	Socket a;
 	Socket b;
 	O3DS_CHECK(OpenPusher(a, r.relay.ListenPort()));
@@ -163,9 +178,6 @@ O3DS_TEST(Repeater_RelaysEveryMessageInOrderPerSender)
 	// pub/sub: a subscription takes effect a moment after the pipe is up.
 	std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
-	// The subscriber reads while the senders push: pub drops for a subscriber whose queue is full
-	// (RelayOptions::sendBufferMessages), which is pub's behaviour, not what this test checks.
-	constexpr int kPerSender = 200;
 	std::vector<std::vector<char>> received;
 	std::thread reader([&]()
 	{
@@ -241,16 +253,21 @@ O3DS_TEST(Repeater_OversizeMessageClosesOnlyThatSender)
 	O3DS_CHECK(r.started);
 	Socket subscriber;
 	O3DS_CHECK(OpenSubscriber(subscriber, r.relay.PublishPort()));
+	// The oversize sender sees its connection dropped. The relay's sender count is no witness: NNG
+	// redials after a random delay from 0 (1.3.2: up to NNG_OPT_RECONNMINT, 1 s), so the count can
+	// be back to 2 before a poll sees it fall. Declared before the socket, whose close calls back.
+	std::atomic<int> bigDisconnects{0};
 	Socket big;
 	Socket small;
 	O3DS_CHECK(OpenPusher(big, r.relay.ListenPort()));
+	O3DS_CHECK(nng_pipe_notify(big.socket, NNG_PIPE_EV_REM_POST, &CountPipeRemoved, &bigDisconnects) == 0);
 	O3DS_CHECK(OpenPusher(small, r.relay.ListenPort()));
 	O3DS_CHECK(WaitFor([&]() { return r.relay.Stats().senders.load() == 2 && r.relay.Stats().subscribers.load() == 1; }));
 	std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
 	O3DS_CHECK(Push(big, Tagged(1, 0, kLimit * 2)));
 	// The relay closes the oversize sender's connection; the push socket reconnects on its own.
-	O3DS_CHECK(WaitFor([&]() { return r.relay.Stats().senders.load() < 2; }));
+	O3DS_CHECK(WaitFor([&]() { return bigDisconnects.load() > 0; }));
 
 	O3DS_CHECK(Push(small, Tagged(2, 0)));
 	std::vector<char> message;
