@@ -5,8 +5,8 @@
 // Open3DBroadcast.Generic.Concurrency.MultipleSends, .Performance.Backpressure and
 // .Stats.ConsistencyUnderLoad). One test per registered transport and case:
 // Open3DBroadcast.Conformance.<Transport>.<Case>. Profiles are registered by
-// O3DConformanceProfiles.cpp (built-in transports) and, once it has a test module, by the WebRTC
-// add-on plugin (WP-T2e).
+// O3DConformanceProfiles.cpp (built-in transports) and, once its tests move here, by the WebRTC
+// transport (WP-T2e).
 //
 // Everything is offline: 127.0.0.1 sockets on ephemeral ports or a fake FFI table. Waits poll a
 // condition against a deadline and never sleep.
@@ -1020,9 +1020,10 @@ namespace O3DConformanceSuite
 
 	FString DescribeCapabilities(const FO3DTransportCapabilities& Caps)
 	{
-		return FString::Printf(TEXT("[send=%d receive=%d audioSend=%d audioReceive=%d control=%d bidirectional=%d peerJoin=%d delivery=%s maxPayload=%d]"),
+		return FString::Printf(TEXT("[send=%d receive=%d audioSend=%d audioReceive=%d control=%d bidirectional=%d peerJoin=%d videoSend=%d videoReceive=%d delivery=%s maxPayload=%d]"),
 			Caps.bSend ? 1 : 0, Caps.bReceive ? 1 : 0, Caps.bAudioSend ? 1 : 0, Caps.bAudioReceive ? 1 : 0, Caps.bControl ? 1 : 0,
-			Caps.bBidirectional ? 1 : 0, Caps.bPeerJoinSignal ? 1 : 0, LexToString(Caps.Delivery), Caps.MaxPayloadBytes);
+			Caps.bBidirectional ? 1 : 0, Caps.bPeerJoinSignal ? 1 : 0, Caps.bVideoSend ? 1 : 0, Caps.bVideoReceive ? 1 : 0,
+			LexToString(Caps.Delivery), Caps.MaxPayloadBytes);
 	}
 
 	void ExpectCapabilities(FAutomationTestBase& Test, const TCHAR* Who, const FO3DTransportCapabilities& Actual, const FO3DTransportCapabilities& Expected)

@@ -3,10 +3,9 @@
 //
 // Offline conformance profiles for the transports in this plugin (ADR 0006 §4, WP-T2).
 // Every fixture uses 127.0.0.1 and an ephemeral port, a unique loopback channel, or the fake
-// moq-ffi table. WebRTC is registered by the Open3DBroadcastWebRTC add-on plugin (WP-F11); its
-// profile belongs to an add-on test module (ADR 0006, WP-T2e). Until that exists the WebRTC name
-// is recorded as deferred, so running the suite with the add-on enabled gives no HasProfile
-// failure. Without the add-on the name is never registered and the deferral has no effect.
+// moq-ffi table. The WebRTC profile (fake LiveKit FFI) needs a Public/Testing header for the
+// WebRTC module's unexported classes (ADR 0006, WP-T2e). Until that exists the WebRTC name is
+// recorded as deferred, so the suite gives no HasProfile failure for it.
 
 #include "Conformance/O3DConformanceProfiles.h"
 
@@ -478,11 +477,14 @@ namespace O3DTests
 			Profile.BackpressureSendCount = 10;
 			// Unreliable in both delivery modes until ADR 0005 Q5 is answered.
 			Profile.ExpectedCapabilities = MakeBaseCapabilities(EO3DDeliveryGuarantee::Unreliable);
+			// ADR 0016 item 5: video both ways, as encoded access units.
+			Profile.ExpectedCapabilities.bVideoSend = true;
+			Profile.ExpectedCapabilities.bVideoReceive = true;
 			RegisterConformanceProfile(MoQName, Profile);
 		}
 #endif
 
-		DeferConformanceProfile(WebRtcName, TEXT("WP-T2e: the WebRTC transport comes from the Open3DBroadcastWebRTC add-on; its offline profile (fake LiveKit FFI) belongs to an add-on test module that does not exist yet."));
+		DeferConformanceProfile(WebRtcName, TEXT("WP-T2e: the WebRTC offline profile (fake LiveKit FFI) needs a Public/Testing header for the WebRTC module, which does not exist yet."));
 	}
 
 	void UnregisterBuiltInConformanceProfiles()

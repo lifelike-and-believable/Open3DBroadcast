@@ -9,6 +9,7 @@
 #include "Templates/SharedPointer.h"
 #include "Transport/O3DSenderInterface.h"
 #include "Transport/O3DConnectionState.h"
+#include "Transport/O3DQueuedSenderVideoSink.h"
 #include "Transport/O3DSendQueue.h"
 #include "Transport/O3DSenderAudioSinkBase.h"
 #include "Transport/O3DTransportWorker.h"
@@ -37,6 +38,8 @@ DECLARE_LOG_CATEGORY_EXTERN(LogO3DMoQSender, Log, All);
  * - Mocap track: "mocap/<session>/<track>" - for motion capture data
  * - Audio track: "audio/<session>/<track>" - for audio data (separate publisher)
  * - Control track: "control/<session>/<track>" - control envelopes (ADR 0011), stream delivery
+ * - Video track: "video/<session>/<track>" - one video payload per access unit (ADR 0016 item 5),
+ *   stream delivery, announced on every connect like control
  *
  * Shared transport blocks (ADR 0007 item 7, WP-A1 PR 4e): SendSerialized, SendControl and the
  * audio sinks (FO3DQueuedSenderAudioSink, bare audio payloads for the audio track) only enqueue on
@@ -45,8 +48,9 @@ DECLARE_LOG_CATEGORY_EXTERN(LogO3DMoQSender, Log, All);
  * Queue policy: EO3DMocapOverflow::RefuseNewest with queue_bytes as the frame byte limit, as
  * before. The worker drops an item whose publisher is not ready (not connected, or the track not
  * announced yet), oldest first, so the queue holds no stale backlog across a reconnect; the queue
- * fills only when the worker itself falls behind the relay. Audio (1 MiB) and control (1,024
- * envelopes) have budgets of their own.
+ * fills only when the worker itself falls behind the relay. Audio (1 MiB), control (1,024
+ * envelopes) and video (16 MiB) have budgets of their own. Video arrives already encoded, through
+ * the FO3DQueuedSenderVideoSink CreateEncodedVideoSink hands out (Open3DVideo encodes).
  *
  * Reconnect: driven on the game thread from Tick() and the session's state callbacks (which the
  * session wrapper marshals to the game thread), with MoQHelpers::ComputeBackoffDelaySeconds and a
@@ -77,6 +81,9 @@ public:
 	/** Encoded audio frames that may wait for the worker (refused beyond it), as before WP-A1 PR 4e. */
 	static constexpr int64 AudioQueueBytes = 1024 * 1024;
 
+	/** Video payloads that may wait for the worker: room for a few 1080p keyframes (ADR 0016 item 9). */
+	static constexpr int64 VideoQueueBytes = 16 * 1024 * 1024;
+
 	// IOpen3DSender interface
 	virtual FO3DTransportResult Initialize(const FO3DTransportConfig& Config) override;
 	virtual FO3DTransportResult Start() override;
@@ -93,6 +100,7 @@ public:
 	virtual void SetStateChangedCallback(FO3DConnectionStateCallback Callback) override { ConnectionState.SetCallback(MoveTemp(Callback)); }
 	virtual TSharedPtr<IO3DSenderAudioSink, ESPMode::ThreadSafe> CreateAudioSink(const FO3DTransportAudioConfig& AudioConfig) override;
 	virtual EO3DSendResult SendControl(const uint8* Envelope, int32 Len) override;
+	virtual TSharedPtr<IO3DSenderEncodedVideoSink, ESPMode::ThreadSafe> CreateEncodedVideoSink() override;
 
 	/**
 	 * Test hook: while paused the worker publishes nothing, so the queue policy can be observed.
@@ -108,6 +116,8 @@ private:
 		Audio,
 		/** Control envelopes (ADR 0011): never counted as frames or dropped frames. */
 		Control,
+		/** Video payloads (ADR 0016 item 5): not frames either. */
+		Video,
 	};
 
 	struct FMoQSenderOptions
@@ -120,6 +130,7 @@ private:
 		FString MocapNamespace;      // e.g., "mocap/session1"
 		FString AudioNamespace;      // e.g., "audio/session1"
 		FString ControlNamespace;    // e.g., "control/session1"
+		FString VideoNamespace;      // e.g., "video/session1"
 		FString TrackName;           // e.g., "character1"
 		MoqDeliveryMode DeliveryMode = MOQ_DELIVERY_STREAM;
 		uint64 MaxQueueBytes = 8ull * 1024ull * 1024ull;
@@ -143,13 +154,17 @@ private:
 	bool EnsurePublisher();
 	bool EnsureAudioPublisher();
 	bool EnsureControlPublisher();
+	bool EnsureVideoPublisher();
 	void DestroyPublisher();
 	void DestroyAudioPublisher();
 	void DestroyControlPublisher();
+	void DestroyVideoPublisher();
+	/** Every track's publisher. Game thread. */
+	void DestroyAllPublishers();
 	bool EnsureTrackPublisher(ETrack Track);
 	void DestroyTrackPublisher(ETrack Track);
 	const FString& NamespaceOf(ETrack Track) const;
-	/** Audio is published only once a sink was handed out; mocap and control always. Game thread. */
+	/** Audio is published only once a sink was handed out; mocap, control and video always. Game thread. */
 	bool IsTrackWanted(ETrack Track) const;
 	/**
 	 * Game thread, while connected: drops a publisher whose namespace the relay refused or ended
@@ -186,6 +201,8 @@ private:
 	TSharedPtr<FMoQPublisherHandle, ESPMode::ThreadSafe> AudioPublisherHandle;
 	/** Control track (ADR 0011); created on every connect, so receivers can subscribe before the first cue. */
 	TSharedPtr<FMoQPublisherHandle, ESPMode::ThreadSafe> ControlPublisherHandle;
+	/** Video track (ADR 0016 item 5); created on every connect, as control, so receivers can subscribe before the first keyframe. */
+	TSharedPtr<FMoQPublisherHandle, ESPMode::ThreadSafe> VideoPublisherHandle;
 	mutable FCriticalSection PublisherMutex;
 	FDelegateHandle ConnectionDelegateHandle;
 
@@ -206,7 +223,7 @@ private:
 		double LastRefusalLogTimeSeconds = 0.0;
 		bool bRefusalLogged = false;
 	};
-	static constexpr int32 NumTracks = 3;
+	static constexpr int32 NumTracks = 4;
 	FPublisherRecovery PublisherRecovery[NumTracks];
 	/** The relay's reason for the refusal the worker flagged, per track; guarded by RefusalMutex. */
 	FString RefusalReasons[NumTracks];
@@ -264,7 +281,8 @@ private:
 	FO3DTransportConfig ActiveConfig;
 
 	FO3DTransportAudioConfig ActiveAudioConfig;
-	FGuid AudioSourceGuid;
+	/** This session's source GUID, in audio and video payloads alike. */
+	FGuid SourceGuid;
 	/** Set once an audio sink has been handed out; creates the audio publisher on connect. Game thread only. */
 	bool bAudioRequested = false;
 

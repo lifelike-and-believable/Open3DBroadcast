@@ -41,13 +41,15 @@ public class Open3DShared : ModuleRules
         // Public, checked against Public/ (SHR-20): O3DCredentialLibrary.h declares a
         // UBlueprintFunctionLibrary, which needs CoreUObject and Engine. Open3DBroadcastSettings.h
         // declares a UDeveloperSettings (WP-U1); DeveloperSettings is a runtime module, so
-        // Shipping builds have it.
+        // Shipping builds have it. Transport/O3DVideoTypes.h holds RHI texture and fence
+        // references (ADR 0016 item 8), so RHI is public too.
         PublicDependencyModuleNames.AddRange(new string[]
         {
             "Core",
             "CoreUObject",
             "Engine",
-            "DeveloperSettings"
+            "DeveloperSettings",
+            "RHI"
         });
 
         PrivateDependencyModuleNames.AddRange(new string[]

@@ -11,6 +11,7 @@
 #include "Transport/O3DConnectionState.h"
 #include "Transport/O3DSendQueue.h"
 #include "Transport/O3DUnifiedReceiveDemux.h"
+#include "O3DVideoSerialization.h"
 #include "Shared/MoQHelpers.h"
 #include "MoQFfiApi.h"
 THIRD_PARTY_INCLUDES_START
@@ -34,6 +35,9 @@ DECLARE_LOG_CATEGORY_EXTERN(LogO3DMoQReceiver, Log, All);
  * - Audio track: "audio/<session>/<track>" - audio data (separate subscription)
  * - Control track: "control/<session>/<track>" - control envelopes (ADR 0011), subscribed
  *   only while a control sink is set
+ * - Video track: "video/<session>/<track>" - video payloads (ADR 0016 item 5), subscribed only
+ *   while an encoded video sink is set; Poll parses each payload and hands the access unit to
+ *   that sink (Open3DVideo decodes it), never to the frame consumer
  * 
  * Shared transport blocks (ADR 0007 item 7, WP-A1 PR 4e): the session wrapper marshals moq-ffi's
  * data callbacks to the game thread; each payload is put on a bounded hand-off queue (an
@@ -76,6 +80,10 @@ public:
 	virtual void SetStateChangedCallback(FO3DConnectionStateCallback Callback) override { ConnectionState.SetCallback(MoveTemp(Callback)); }
 	virtual void SetAudioSink(const TSharedPtr<IO3DReceiverAudioSink, ESPMode::ThreadSafe>& Sink, const FO3DTransportAudioConfig& AudioConfig) override;
 	virtual void SetControlSink(const TSharedPtr<IO3DReceiverControlSink, ESPMode::ThreadSafe>& Sink) override;
+	virtual void SetEncodedVideoSink(const TSharedPtr<IO3DReceiverEncodedVideoSink, ESPMode::ThreadSafe>& Sink) override;
+
+	/** Video payloads Poll rejected since Initialize, by reason (O3DVideo::EVideoParseError). Game thread. */
+	const O3DVideo::FParseRejectCounts& GetVideoRejectCounts() const { return VideoRejects; }
 
 private:
 	struct FLatencyStats
@@ -93,6 +101,7 @@ private:
 		FString MocapNamespace;      // e.g., "mocap/session1"
 		FString AudioNamespace;      // e.g., "audio/session1"
 		FString ControlNamespace;    // e.g., "control/session1"
+		FString VideoNamespace;      // e.g., "video/session1"
 		FString TrackName;           // e.g., "character1"
 		FString StreamId;
 		/** Abandon a connect attempt that has not completed after this long (TRF-11). */
@@ -129,14 +138,19 @@ private:
 	bool AttemptSubscribe();
 	bool AttemptAudioSubscribe();
 	bool AttemptControlSubscribe();
+	bool AttemptVideoSubscribe();
 	void HandleMocapDataReceived(const TArray64<uint8>& Payload);
 	void HandleAudioDataReceived(const TArray64<uint8>& Payload);
 	void HandleControlDataReceived(const TArray64<uint8>& Payload);
+	void HandleVideoDataReceived(const TArray64<uint8>& Payload);
 	/** Game thread (the dispatcher): queues one payload for Poll. Returns false when its kind is full. */
 	bool EnqueueReceived(const TArray64<uint8>& Payload, EO3DSendItemKind Kind);
 	void DestroySubscriber();
 	void DestroyAudioSubscriber();
 	void DestroyControlSubscriber();
+	void DestroyVideoSubscriber();
+	/** Every track's subscriber. Game thread. */
+	void DestroyAllSubscribers();
 	/**
 	 * Poll: routes one queued payload through the demux and counts it. True for a mocap frame.
 	 * A mocap item's bytes are handed to the consumer (SubmitFrameOwned, WP-A1 PR 5b), so Item is
@@ -153,13 +167,17 @@ private:
 	TSharedPtr<FMoQSubscriberHandle, ESPMode::ThreadSafe> MocapSubscriberHandle;
 	TSharedPtr<FMoQSubscriberHandle, ESPMode::ThreadSafe> AudioSubscriberHandle;
 	TSharedPtr<FMoQSubscriberHandle, ESPMode::ThreadSafe> ControlSubscriberHandle;
+	TSharedPtr<FMoQSubscriberHandle, ESPMode::ThreadSafe> VideoSubscriberHandle;
 	FDelegateHandle ConnectionDelegateHandle;
 
 	/** Holds the consumer, audio sink and control sink strongly; Stop() releases them (TRF-38, ADR 0011). Game thread. */
 	FO3DUnifiedReceiveDemux Demux;
+	/** Held strongly until Stop, as the demux holds the other sinks. Game thread. */
+	TSharedPtr<IO3DReceiverEncodedVideoSink, ESPMode::ThreadSafe> EncodedVideoSink;
+	O3DVideo::FParseRejectCounts VideoRejects;
 
 	/**
-	 * Payloads waiting for Poll (game thread on both sides). Mocap and audio each up to
+	 * Payloads waiting for Poll (game thread on both sides). Mocap, audio and video each up to
 	 * kMaxQueueBytes, control up to the queue's own cap; the newest is refused when full.
 	 */
 	FO3DSendQueue ReceiveQueue;
@@ -174,6 +192,7 @@ private:
 	FThreadSafeBool bMocapSubscribed = false;
 	FThreadSafeBool bAudioSubscribed = false;
 	FThreadSafeBool bControlSubscribed = false;
+	FThreadSafeBool bVideoSubscribed = false;
 
 	TAtomic<MoqConnectionState> CachedState;
 	FThreadSafeBool bConnectInFlight = false;
@@ -190,6 +209,7 @@ private:
 	FSubscribeRetryState MocapSubscribeRetry;
 	FSubscribeRetryState AudioSubscribeRetry;
 	FSubscribeRetryState ControlSubscribeRetry;
+	FSubscribeRetryState VideoSubscribeRetry;
 	double LastErrorLogTimeSeconds = 0.0;
 
 	FO3DTransportConfig ActiveConfig;

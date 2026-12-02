@@ -1,6 +1,7 @@
 # 0006: Test module layout and fakes
 
 - **Status:** Accepted (maintainer sign-off 2026-09-29)
+- **Note (2026-12-01):** since WP-F12 (ADR 0018) WebRTC is part of the main plugin, not an add-on. Read "the add-on" below as the `Open3DTransportWebRTC` module of Open3DBroadcast; its tests stay in `Open3DTransportWebRTC/Private/Tests/` until WP-T2e moves them into `Open3DBroadcastTests`, and there is no `Open3DBroadcastWebRTCTests` module.
 - **Accepted with defaults:** Q7 (a 15-minute test budget per non-draft PR on the self-hosted runner) was accepted as this ADR proposes. Needs-verification items stay open for the implementing WPs.
 - **Date:** 2026-09-29
 - **Plan decision:** D10 in [`plugin-hardening-and-fab-readiness.md`](../roadmap/plugin-hardening-and-fab-readiness.md) §3

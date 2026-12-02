@@ -12,8 +12,8 @@
 /*
  * The shared send queue (ADR 0007 item 7, WP-A1 step 4; TRB-3, TRB-14, TRB-38).
  *
- * One bounded multi-producer, single-consumer queue of typed items: mocap frames, encoded audio
- * and control envelopes (ADR 0011). Producers are SendSerialized/SendControl callers and audio
+ * One bounded multi-producer, single-consumer queue of typed items: mocap frames, encoded audio,
+ * control envelopes (ADR 0011) and video payloads (ADR 0016 item 9). Producers are SendSerialized/SendControl callers and audio
  * sinks, on any thread; the consumer is the transport worker (or, for Loopback, the receiver's
  * Poll). Each kind has its own limits and its own counters, so a kind can never take another
  * kind's room: mocap never pushes out audio or control, and a mocap flood never refuses a control
@@ -32,10 +32,14 @@
  *   completeness for live mocap, ADR 0008 decision driver 4).
  * - Mocap, EO3DMocapOverflow::RefuseNewest: the limits are hard caps and nothing queued is ever
  *   discarded; for transports that promise ReliableOrdered delivery (Loopback).
- * - Audio and control: the limits are hard caps; a full kind refuses the newest item. Queued audio
- *   and control are never discarded to make room for anything.
+ * - Audio, control and video: the limits are hard caps; a full kind refuses the newest item.
+ *   Queued audio, control and video are never discarded to make room for anything. A refused
+ *   video item leaves its stream waiting for a keyframe; the sink that enqueues video handles that
+ *   (FO3DQueuedSenderVideoSink), because the queue does not know the streams.
  * - Age limit (TRB-14): with MaxAgeSeconds > 0, Dequeue discards mocap and audio items that waited
  *   longer. Control never expires here: its own TTL and snapshots handle staleness (ADR 0011).
+ *   Video never expires here either: a discarded access unit would leave the rest of its group of
+ *   pictures undecodable without its sink knowing to wait for a keyframe.
  * A limit of 0 means "no limit" for that dimension.
  *
  * Threading: Enqueue, SetLimits, GetStats, GetPending*, Wake: any thread. Dequeue, WaitForWork and
@@ -51,10 +55,12 @@ enum class EO3DSendItemKind : uint8
 	Audio = 1,
 	/** A control envelope (ADR 0011, SendControl). */
 	Control = 2,
+	/** A video payload, one access unit (ADR 0016 items 3 and 9). */
+	Video = 3,
 };
 
 /** Number of EO3DSendItemKind values. */
-inline constexpr int32 O3DSendItemKindCount = 3;
+inline constexpr int32 O3DSendItemKindCount = 4;
 
 /** What to do with mocap at the queue's limit; see the file comment. */
 enum class EO3DMocapOverflow : uint8
@@ -77,6 +83,8 @@ struct FO3DSendItem
 	double EnqueueTimeSec = 0.0;
 	/** FO3DSendPayload::bFullSync for mocap; false otherwise. */
 	bool bFullSync = false;
+	/** Video: the access unit is a keyframe. False otherwise. */
+	bool bKeyframe = false;
 
 	static FO3DSendItem MakeMocap(TArray<uint8>&& InBytes, FString InSubject, double InCaptureTimeSec, bool bInFullSync = false)
 	{
@@ -96,6 +104,17 @@ struct FO3DSendItem
 		Item.Bytes = MoveTemp(InBytes);
 		Item.Subject = MoveTemp(InSubject);
 		Item.CaptureTimeSec = InCaptureTimeSec;
+		return Item;
+	}
+
+	static FO3DSendItem MakeVideo(TArray<uint8>&& InBytes, FString InSubject, double InCaptureTimeSec, bool bInKeyframe)
+	{
+		FO3DSendItem Item;
+		Item.Kind = EO3DSendItemKind::Video;
+		Item.Bytes = MoveTemp(InBytes);
+		Item.Subject = MoveTemp(InSubject);
+		Item.CaptureTimeSec = InCaptureTimeSec;
+		Item.bKeyframe = bInKeyframe;
 		return Item;
 	}
 
@@ -127,6 +146,8 @@ struct FO3DSendQueueLimits
 	FO3DSendQueueKindLimits Audio;
 	/** Hard caps. Kept separate from mocap, so control always has room of its own. */
 	FO3DSendQueueKindLimits Control{ O3DSendQueueDefaultMaxControlItems, 0 };
+	/** Hard caps. A budget of its own, so video never refuses mocap, audio or control (ADR 0016 item 9). */
+	FO3DSendQueueKindLimits Video;
 	EO3DMocapOverflow MocapOverflow = EO3DMocapOverflow::DropOldest;
 	/** Mocap and audio older than this are discarded at Dequeue (TRB-14). 0 disables. */
 	double MaxAgeSeconds = 0.0;
@@ -154,14 +175,21 @@ struct FO3DSendQueueStats
 	FO3DSendQueueKindStats Mocap;
 	FO3DSendQueueKindStats Audio;
 	FO3DSendQueueKindStats Control;
+	FO3DSendQueueKindStats Video;
 
 	const FO3DSendQueueKindStats& Get(EO3DSendItemKind Kind) const
 	{
-		return Kind == EO3DSendItemKind::Mocap ? Mocap : (Kind == EO3DSendItemKind::Audio ? Audio : Control);
+		switch (Kind)
+		{
+		case EO3DSendItemKind::Mocap: return Mocap;
+		case EO3DSendItemKind::Audio: return Audio;
+		case EO3DSendItemKind::Video: return Video;
+		default: return Control;
+		}
 	}
 
-	int32 GetPendingItems() const { return Mocap.PendingItems + Audio.PendingItems + Control.PendingItems; }
-	int64 GetPendingBytes() const { return Mocap.PendingBytes + Audio.PendingBytes + Control.PendingBytes; }
+	int32 GetPendingItems() const { return Mocap.PendingItems + Audio.PendingItems + Control.PendingItems + Video.PendingItems; }
+	int64 GetPendingBytes() const { return Mocap.PendingBytes + Audio.PendingBytes + Control.PendingBytes + Video.PendingBytes; }
 };
 
 class OPEN3DSHARED_API FO3DSendQueue

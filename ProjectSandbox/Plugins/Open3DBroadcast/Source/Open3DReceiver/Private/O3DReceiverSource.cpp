@@ -250,6 +250,35 @@ private:
     const FO3DRuntimeContextRef Context;
 };
 
+/**
+ * Hands the transport's video to the runtime context's video bus (ADR 0016 item 10), where
+ * Open3DVideo's Remote Video components listen, so this module needs no dependency on
+ * Open3DVideo. Access units (MoQ) arrive on the game thread from Poll, decoded frames (WebRTC) on
+ * the transport's threads; the bus takes either on any thread and its listeners only queue. Holds
+ * the context, never this source.
+ */
+class FO3DReceiverSource::FVideoSink : public IO3DReceiverEncodedVideoSink, public IO3DReceiverVideoSink
+{
+public:
+    explicit FVideoSink(FO3DRuntimeContextRef InContext)
+        : Context(MoveTemp(InContext))
+    {
+    }
+
+    virtual void SubmitAccessUnit(FO3DVideoAccessUnit&& AccessUnit) override
+    {
+        Context->GetVideoBus().PublishAccessUnit(MoveTemp(AccessUnit));
+    }
+
+    virtual void SubmitDecodedFrame(FO3DDecodedVideoFrame&& Frame) override
+    {
+        Context->GetVideoBus().PublishDecodedFrame(MoveTemp(Frame));
+    }
+
+private:
+    const FO3DRuntimeContextRef Context;
+};
+
 namespace
 {
     static const FName DefaultReceiverTransportName(TEXT("loopback"));
@@ -451,6 +480,24 @@ bool FO3DReceiverSource::StartTransport()
         ActiveReceiver->SetControlSink(ActiveControlSink);
         ControlRouter->ApplyConfig();
     }
+
+    // Video (ADR 0016 item 10): both sinks are set, since a transport takes the one for the video
+    // it carries: access units (MoQ) or decoded frames (WebRTC).
+    ActiveVideoSink.Reset();
+    if (SourceSettings.bEnableVideo)
+    {
+        if (ActiveReceiver->GetCapabilities().bVideoReceive)
+        {
+            ActiveVideoSink = MakeShared<FVideoSink, ESPMode::ThreadSafe>(RuntimeContext);
+            ActiveReceiver->SetEncodedVideoSink(ActiveVideoSink);
+            ActiveReceiver->SetVideoSink(ActiveVideoSink);
+            O3D_LOG(LogO3DReceiverSource, Log, "Video sink bound for transport '%ls'.", *ActiveConfig.Transport.ToString());
+        }
+        else
+        {
+            O3D_LOG(LogO3DReceiverSource, Warning, "Transport '%ls' does not carry video; disabling video for this source.", *ActiveConfig.Transport.ToString());
+        }
+    }
     const FO3DTransportResult StartResult = ActiveReceiver->Start();
     if (!StartResult.IsOk())
     {
@@ -461,10 +508,16 @@ bool FO3DReceiverSource::StartTransport()
         {
             ActiveReceiver->SetAudioSink(nullptr, ActiveConfig.Audio);
         }
+        if (ActiveVideoSink.IsValid())
+        {
+            ActiveReceiver->SetEncodedVideoSink(nullptr);
+            ActiveReceiver->SetVideoSink(nullptr);
+        }
         ActiveReceiver.Reset();
         ActiveConsumer.Reset();
         ActiveAudioSink.Reset();
         ActiveControlSink.Reset();
+        ActiveVideoSink.Reset();
         StopTransport();
         FailStart(StartResult);
         return false;
@@ -516,11 +569,19 @@ void FO3DReceiverSource::StopTransport()
         {
             ActiveReceiver->SetControlSink(nullptr);
         }
+        // As control: the receiver releases its video sinks in Stop; clearing them as well keeps
+        // them from outliving the session with a receiver that does not.
+        if (ActiveVideoSink.IsValid())
+        {
+            ActiveReceiver->SetEncodedVideoSink(nullptr);
+            ActiveReceiver->SetVideoSink(nullptr);
+        }
         ActiveReceiver.Reset();
     }
     ActiveAudioSink.Reset();
     ActiveConsumer.Reset();
     ActiveControlSink.Reset();
+    ActiveVideoSink.Reset();
 
     // Deliver what alignment was still holding: the changes are real, only their timing is lost.
     ControlRouter->FlushHeld(ActiveConfig.StreamId);

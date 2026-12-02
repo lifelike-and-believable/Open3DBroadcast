@@ -569,6 +569,18 @@ FText UO3DSenderComponent::GetConfiguredResidualFallbackWarning() const
 	return bEnableResidualCoding ? GetResidualFallbackWarning(GetSelectedTransportName(), GetConfiguredDeliveryGuarantee()) : FText::GetEmpty();
 }
 
+TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> UO3DSenderComponent::CreateTransportVideoSink() const
+{
+	const TSharedPtr<IOpen3DSender> SenderInstance = TransportController.IsValid() ? TransportController->GetSender() : TSharedPtr<IOpen3DSender>();
+	return (SenderInstance.IsValid() && SenderInstance->GetCapabilities().bVideoSend) ? SenderInstance->CreateVideoSink() : nullptr;
+}
+
+TSharedPtr<IO3DSenderEncodedVideoSink, ESPMode::ThreadSafe> UO3DSenderComponent::CreateTransportEncodedVideoSink() const
+{
+	const TSharedPtr<IOpen3DSender> SenderInstance = TransportController.IsValid() ? TransportController->GetSender() : TSharedPtr<IOpen3DSender>();
+	return (SenderInstance.IsValid() && SenderInstance->GetCapabilities().bVideoSend) ? SenderInstance->CreateEncodedVideoSink() : nullptr;
+}
+
 EO3DDeliveryGuarantee UO3DSenderComponent::GetActiveDeliveryGuarantee() const
 {
 	const TSharedPtr<IOpen3DSender> SenderInstance = TransportController.IsValid() ? TransportController->GetSender() : TSharedPtr<IOpen3DSender>();
