@@ -228,8 +228,14 @@ later PRs need a fixed wire contract.
      to VP8; forcing LibVpx makes the sink take CPU frames whatever the codec.
    - **MediaFoundation**: the Windows Media Foundation H.264 encoder MFT, an operating-system component that reaches
      Intel Quick Sync and other vendors' hardware MFTs. AVCodecs has no Media Foundation video encoder (WMFCodecs is
-     audio only), so this backend is our own small wrapper behind `IO3DVideoEncoder`. **Unverified:** nothing has
-     been built or measured with it.
+     audio only), so this backend is our own small wrapper behind `IO3DVideoEncoder` (WP-VC4,
+     `FO3DVideoEncoderMediaFoundation`). It enumerates hardware MFTs only (never Microsoft's software H.264 MFT,
+     never another vendor's than the rendering adapter's), opens the capture's Shared texture on its own D3D11 device
+     on the RHI's adapter, converts it to NV12 with the D3D11 video processor and feeds the asynchronous MFT through
+     an `IMFDXGIDeviceManager`, so frames never leave the GPU. It is the last hardware row of the factory's table
+     (NVENC, AMF, MediaFoundation, then LibVpx): in Auto the GPU vendors' own encoders come first, the MFT catches
+     Intel and the rest, and the software fallback comes after it. **Unverified:** not yet run on
+     Intel hardware or measured against the 1080p30 budget.
    - H.264 on MoQ and WebRTC uses only these OS and driver encoders (maintainer, 2026-12-01; counsel's condition,
      Q1). The plugin ships no H.264 code, and no codec library of its own: NVENC and AMF are in the GPU driver, the
      MFT in Windows, and libvpx in the engine's LibVpxCodecs. **So `Build/Scripts/check-no-video-codecs.sh` stays
