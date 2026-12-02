@@ -195,7 +195,7 @@ later PRs need a fixed wire contract.
    | Codec | Encoder backend | Decoder | Status |
    |---|---|---|---|
    | H.264 | NVENC, AMF or the Media Foundation encoder MFT, picked per GPU (item 7) | Electra Media Foundation | **Default.** Proven by the spike on NVIDIA (NVENC, MF decode); AMF and the MFT unverified (Q7) |
-   | AV1 | NVENC, where the GPU reports AV1 (RTX 40 and newer) | Electra `AV1DecoderElectra`, or NVDEC | Selectable. Unproven on MoQ: desk check owed (Q7) |
+   | AV1 | NVENC, where the GPU reports AV1 (RTX 40 and newer) | NVDEC (AVCodecs, UE 5.7 and 5.8, NVIDIA RTX 30 and newer) first, else Electra `AV1DecoderElectra` (dav1d, UE 5.8 only); none on a 5.7 receiver without NVDEC AV1 (maintainer, 2026-12-02; WP-VC5) | Selectable. Unproven on MoQ: desk check owed (Q7) |
    | VP8 | LibVpx (AVCodecs), software | LibVpx (AVCodecs) or Electra VPx | Selectable. Unproven on MoQ: desk check owed (Q7) |
    | VP9 | LibVpx (AVCodecs), software | LibVpx (AVCodecs) or Electra VPx | Selectable. Unproven on MoQ: desk check owed (Q7) |
 
