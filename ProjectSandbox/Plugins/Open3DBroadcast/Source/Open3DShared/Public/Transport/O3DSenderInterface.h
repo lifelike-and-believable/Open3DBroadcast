@@ -10,7 +10,7 @@
 
 /*
  * The sender side of the transport interface (ADR 0007 items 1 and 3). Moved here from
- * Open3DSender so transports and the Open3DBroadcastWebRTC add-on can depend on Open3DShared
+ * Open3DSender so transports can depend on Open3DShared
  * alone (WP-A1 step 6 removed the old Open3DSender forwarding header). The control channel
  * (ADR 0011) appended SupportsControl and SendControl (version 2). WP-A1 PR 3 (version 4) replaced
  * the bool results with FO3DTransportResult and EO3DSendResult, made SendSerialized pure virtual

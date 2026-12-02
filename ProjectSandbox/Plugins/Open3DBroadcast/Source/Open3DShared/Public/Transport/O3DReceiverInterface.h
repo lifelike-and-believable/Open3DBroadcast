@@ -13,7 +13,7 @@
 
 /*
  * The receiver side of the transport interface (ADR 0007 items 1 and 3). Moved here from
- * Open3DReceiver so transports and the Open3DBroadcastWebRTC add-on can depend on Open3DShared
+ * Open3DReceiver so transports can depend on Open3DShared
  * alone (WP-A1 step 6 removed the old Open3DReceiver forwarding header). The control channel
  * (ADR 0011) appended SupportsControl and SetControlSink (version 2). WP-A1 PR 3 (version 4)
  * replaced the bool results with FO3DTransportResult (Start without a consumer is NoConsumer) and

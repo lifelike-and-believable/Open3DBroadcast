@@ -282,3 +282,18 @@ decision above, and why:
   publishes within 20 ms as one MoQ group on one QUIC stream, so those arrive in publish order;
   across groups order is still not guaranteed. The answer to Q5 stays no, the rating stays
   `Unreliable`, and the reorder gate is still needed across groups.
+
+## Q4 answered (2026-12-01)
+
+- **Yes: LiveKit's reliable data is ordered, with one exception.** livekit_ffi `v0.4.0`
+  documents a data delivery contract in `livekit_ffi.h`: each reliable send is one byte stream on
+  the publisher's reliable, ordered data channel, and reaches each receiver once, in send order,
+  while the session stays up. The exception: a stream that arrives incomplete, or does not finish
+  within 2 s, is dropped at the receiver and neither side is told. Across a reconnect, data in
+  flight may be lost. The WebRTC rating stays `ReliableOrdered`, and `Unreliable` with
+  `webrtc.prefer_lossy`, which now sends real unreliable packets (`lk_set_lossy_unreliable`).
+- **Item (vi): WebRTC reports peers (WR-0).** livekit_ffi `v0.4.0` adds
+  `lk_set_participant_callback`. The WebRTC sender calls the peer-joined callback for each remote
+  participant that joins, including those already in the room when it connects and each one
+  again after a full reconnect, and reports `bPeerJoinSignal`. Any participant counts, not only
+  receivers, so another sender joining also costs one full sync.
