@@ -254,8 +254,8 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
   `IO3DVideoDecoderFactory` (`GetSupportedCodecs`, `Create(codec)`). `FO3DRuntimeContext` holds
   one factory of each (`SetVideoEncoderFactory`/`GetVideoEncoderFactory`, and the decoder pair;
   thread-safe, empty until set); a transport that gets none falls back. Nothing registers one yet.
-  Test: `Open3DBroadcast.Shared.RuntimeContext.VideoCodecFactories`; test floors raised by 1
-  (plugin 539, plugin-with-webrtc 598).
+  Test: `Open3DBroadcast.Shared.RuntimeContext.VideoCodecFactories`; the `plugin` test floor rises by 1
+  (608 with the video payload tests below, after WP-F12).
 - **Video payload codec** `O3DVideoSerialization` in `Open3DShared` (ADR 0016 item 3,
   `docs/wire-format.md` section 2): `SerializeVideoPayload` and `DeserializeVideoPayload` write
   and read the 60-byte version 1 header. Every limit is checked before a field is used (version,
@@ -283,8 +283,141 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
   Tests: `Open3DBroadcast.Shared.Parsers.VideoPayload.*` (7),
   `Open3DBroadcast.Shared.SendQueue.VideoHasItsOwnBudget` and `.VideoNeverExpires`,
   `Open3DBroadcast.Shared.QueuedVideoSink.*` (3), `Open3DBroadcast.Transport.MoQ.Video.*` (4);
-  the MoQ tests that count announces and publishers count the video track. Test floors raised
-  by 16 (plugin 538, plugin-with-webrtc 597).
+  the MoQ tests that count announces and publishers count the video track. The `plugin` test floor
+  rises by 16.
+
+### WebRTC add-on on livekit_ffi 0.4.0 (WR-0)
+
+Not a wire change: the O3DS protocol is untouched.
+
+- `livekit_ffi.dll`, its import library and `livekit_ffi.h` are livekit_ffi `v0.4.0` (commit
+  `e2f21ef`), built against an H.264-free libwebrtc (`libwebrtc-m137-noh264-1`). The DLL carries
+  no ffmpeg or OpenH264 (ADR 0002 condition (a)), and the wrapper's MIT `LICENSE` ships next to it.
+  Provenance and hashes: `ThirdParty/livekit_ffi/README.md`.
+- `Build/Scripts/check-no-video-codecs.sh --addon` passes and runs in the plugin CI as a required
+  step. The script no longer counts MSVC's mangled `PEAVCodec...` (a WebRTC class) as `avcodec`.
+- Receiver: registers only the labeled data callback. livekit_ffi 0.4 calls it after either
+  connect call (FFI request section 13 fixed), so the unlabeled fallback is gone.
+- Sender: reports joining participants (`bPeerJoinSignal`). A receiver that joins the room, is
+  already there when the sender connects, or comes back after a full reconnect gets a full sync on
+  the next frame (ADR 0005 (vi)).
+- Sender: livekit_ffi 0.4's send codes. 204 (reconnecting, not sent) is `NotConnected`; 203 and
+  205 (outcome unknown) and 206 (sent from an FFI callback thread, logged once as a bug) are
+  `DroppedBackpressure`, after which the pipeline sends a full sync instead of resending. A send
+  can now block the calling thread for up to 1 s (livekit_ffi's send timeout); a send queue is
+  WR-2.
+- Sender: `webrtc.prefer_lossy` now sends real unreliable packets (`lk_set_lossy_unreliable`);
+  livekit_ffi 0.4 otherwise sends lossy data on the reliable channel. Receivers built with
+  livekit_ffi older than 0.4 do not get those packets. The default stays reliable.
+- Not yet checked live: mocap and Opus audio through a real LiveKit room with the new DLL.
+
+### WebRTC sender: mocap through a send queue (WR-2)
+
+Not a wire change: the O3DS protocol is untouched.
+
+- `SendSerialized` only enqueues: an `FO3DSendQueue` and an `FO3DTransportWorker` hand each frame
+  to `lk_send_data_ex`, which can block for up to livekit_ffi's send timeout (1 s). The pose
+  pipeline's worker no longer waits on LiveKit (ADR 0008), and the send runs inside the sender's
+  lifetime gate, as `SendControl` and the audio sinks do (HANDOFF, `ClientHandle` outside the gate).
+- Queue: `DropOldest` with a soft cap of 16 frames. While the worker is behind, the oldest frames
+  are discarded and the newest sent; callers get `DroppedBackpressure` only at 32. A full sync is
+  never discarded.
+- Results: `SendSerialized` returns `Queued` for a frame LiveKit later refuses. The worker counts a
+  frame it could not send (not connected, 204, 203, 205, 206, other codes) in `DroppedFrames` (and
+  in `SendErrors` except for 204) and calls the frames-dropped callback, so the pipeline sends a
+  full sync next. `NotRunning`, `NotConnected`, `Invalid` and `TooLarge` are still returned at once.
+- Reliability per frame: a full sync always goes `LkReliable`; with `webrtc.prefer_lossy` other
+  frames go `LkLossy` (up to 1,300 bytes). The default stays reliable for every frame.
+- Reconnect: frames still waiting when LiveKit reconnects are dropped, not sent after it; when
+  LiveKit reports `LkConnConnected` again, the sender asks for a full sync (livekit_ffi.h, "data
+  in flight across a reconnect may be lost").
+- `Stop` closes the gate (waiting for a send in flight, at most the send timeout), joins the
+  worker, then counts frames still waiting as dropped.
+- Control envelopes still go to LiveKit on the caller's thread.
+- Tests: eight `Open3DBroadcast.Transport.WebRTC.SharedBlocks.Sender*` cases on a fake LiveKit that
+  models 0.4's 204 and a blocking send; the result, failure-code, label and control round-trip
+  tests wait for the worker. `plugin-with-webrtc` floor 584 to 592.
+- Not yet checked live: a real LiveKit room under load.
+
+### WebRTC back in the main plugin (WP-F12, ADR 0018)
+
+Not a wire change: the O3DS protocol and the transport API version (5) are unchanged.
+
+- `Open3DTransportWebRTC` and its `livekit_ffi` moved (`git mv`) from the `Open3DBroadcastWebRTC`
+  add-on into `Open3DBroadcast/Source/` and are listed in `Open3DBroadcast.uplugin`. The add-on
+  plugin is gone; a project that installed it deletes its folder. Saved `webrtc.*` options and
+  credentials are unchanged.
+- `livekit_ffi.dll` is still delay-loaded and loaded through `FO3DFfiLibrary`, now from
+  Open3DBroadcast's folder: a missing or broken DLL leaves only WebRTC unregistered.
+- Removed because they existed only for the separate plugin: the module's startup check of
+  `O3D_TRANSPORT_API_VERSION` against the host (the macro, `GetHostApiVersion` and the registry's
+  descriptor check stay for transports in other plugins) and its test
+  `Transport.WebRTC.AddOn.ApiVersionCheck`; `O3DWebRtcBuildFlags` (`O3D_WITH_TRANSPORT_WEBRTC` is now
+  read by `O3DBuildFlags`, and `Build-FlagCombinations.ps1` gains `no-webrtc`);
+  `Build-WebRTCAddOn.ps1` and the add-on build and test steps of PR CI, the nightly and the
+  release; the release's add-on zips and the `O3D_PUBLISH_WEBRTC_ADDON` variable;
+  `release-version.py archives --addon-packages/--publish-addon`; `check-no-video-codecs.sh
+  --addon`; the add-on paths in the copyright, runtime-editor-deps, transport-metrics, UE_LOG
+  and core-sync checks; `fab-package.py`'s rejection of WebRTC (`ADDON_ONLY_MODULES`).
+- Tests: `Transport.WebRTC.AddOn.*` are now `Transport.WebRTC.Module.LiveKitLibraryIsInPlugin` and
+  `.RegistersTransport`. The WebRTC tests stay in the module's `Private/Tests` (WP-T2e moves them
+  to `Open3DBroadcastTests`) and are left out of the Fab zip (`Build/Fab/exclude-files.txt`). One
+  test floor, `plugin`, 591 (the old `plugin-with-webrtc` 592, less the removed API version test).
+- Fab package: `fab-package.py` checks ADR 0018's gates G-W1 (the codec scan on the staged
+  `livekit_ffi.dll`) and G-W2 (`livekit_ffi.dll` and its `.lib` in the licence index, and
+  `LICENSE`, `THIRD_PARTY_NOTICES.md`, `LICENSE-libwebrtc.md` and `THIRD_PARTY_LICENSES_RUST.md`
+  next to them). G-W3 (counsel) and G-W4 (Fab rules) are recorded in `docs/fab/requirements.md`.
+- Docs: the add-on's README, USER_GUIDE and THIRD_PARTY_LICENSES are merged into the plugin's
+  README, USER_GUIDE ("WebRTC Transport") and THIRD_PARTY_LICENSES.
+- Not verified: the UE build and the automation tests (no UE in the environment that made the
+  change); BuildPlugin on the Fab zip with WebRTC in it.
+
+### WebRTC video (WR-5 sender, WR-6 receiver; ADR 0017)
+
+Not a wire change: the O3DS protocol is unchanged (WebRTC carries video as a WebRTC track,
+not in the video payload). The transport API version (5) is unchanged: the WebRTC transport
+implements the video seams of WP-V2 and changes none of them.
+
+- **Needs livekit_ffi ABI 1.1, and the plugin now ships it.** `ThirdParty/livekit_ffi` is
+  livekit_ffi v0.6.0 (release asset, commit ec1ebfe; ABI 1.1; DLL, import library and header
+  from the same release). The module resolves the video entry points from the loaded DLL at
+  runtime and uses them only when `lk_get_abi_version` reports 1.1 or a later minor of 1 and
+  every one is exported; this DLL does, so `bVideoSend` and `bVideoReceive` are true. With an
+  older DLL they stay false and mocap, audio and control work as before. The "Header ahead of
+  the DLL" section of `ThirdParty/livekit_ffi/README.md` is gone: the header and DLL match.
+- **livekit_ffi notices come from the release.** `NOTICE.md`,
+  `THIRD_PARTY_LICENSES_LIBWEBRTC.md` (was `LICENSE-libwebrtc.md`) and
+  `THIRD_PARTY_LICENSES_RUST.md` (generated at build time) replace the interim notices; the
+  hand-recovered `THIRD_PARTY_NOTICES.md` for livekit_ffi is removed. `fab-package.py` now
+  requires `LICENSE`, `NOTICE.md` and those two files. TLS uses the Windows certificate store
+  (rustls native roots), so `webpki-roots` (MPL-2.0) is no longer in the DLL and no MPL-2.0
+  code ships with it. `check-no-video-codecs.sh` passes on the new DLL. Not a wire change.
+- **Sender** (`CreateVideoSink`): `SubmitFrame` never blocks. It queues the frame (four frames,
+  DropOldest) for a video worker that publishes one track per stream label, at the frame's
+  size, with simulcast off. Host encoder path: when the runtime context's
+  `IO3DVideoEncoderFactory` offers H.264 or AV1 on a hardware backend (NVENC, AMF, Media
+  Foundation), that encoder is registered with livekit_ffi before the process's first connect,
+  frames go to it as native frames (a texture stays on the GPU), and its access units go back
+  through `lk_encoder_deliver`. Otherwise CPU BGRA frames go to libwebrtc's software encoders.
+- **`webrtc.video_codec`** (sender): `auto` (default), `h264`, `vp8`, `vp9`, `av1`. `auto` is
+  H.264 when a host H.264 encoder was registered, VP8 otherwise. `h264` without one logs a
+  warning and sends VP8; a codec this livekit_ffi build cannot send (602) logs a warning and
+  sends VP8.
+- **Receiver** (`SetVideoSink`): decoded pictures arrive as I420 on LiveKit's thread and go to
+  the sink, stream label and subject set to the track name. `CaptureTimeSec` is 0 because
+  livekit_ffi does not carry the sender's capture time (ADR 0017 V4). When the context's
+  `IO3DVideoDecoderFactory` decodes H.264, its decoder is registered for H.264 (libwebrtc has
+  none in this build). Each decoder runs on a worker of its own, so pictures that `PollFrames`
+  hands out later still reach libwebrtc. Only I420 output can go back; an NV12 texture is dropped
+  and logged once.
+- Host codecs are registered once per process, from the runtime context of the first WebRTC
+  sender or receiver with video that connects. livekit_ffi refuses registration after the first
+  connect (607).
+- Tests: the fake LiveKit moved to `Private/Tests/WebRTCFakeLiveKit.h` and models the ABI 1.1
+  calls (livekit-ffi ada6a65). 15 new tests, `Open3DBroadcast.Transport.WebRTC.Video.*`. The
+  `plugin` test floor rises from 608 to 623.
+- Not verified: the UE build and the automation tests (no UE in the environment that made the
+  change); a live room with livekit_ffi 0.6.0, NVENC or Media Foundation.
 
 ### Video sender: capture and NVENC encode (WP-V3, [ADR 0016](docs/adr/0016-video-over-moq.md))
 
@@ -310,8 +443,8 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
   `GpuTexture`), so a sink that encodes from CPU memory gets read-back BGRA frames.
   `UO3DSenderComponent::CreateTransportVideoSink` and `CreateTransportEncodedVideoSink` give the
   running transport's video sinks to `Open3DVideo`.
-- Tests: `Open3DBroadcast.Video.*` (14), none needing a GPU or the network. Test floors raised
-  by 14 (plugin 553, plugin-with-webrtc 612).
+- Tests: `Open3DBroadcast.Video.*` (14), none needing a GPU or the network. The `plugin` test floor
+  rises by 14, to 637 after WR-5/WR-6.
 
 ### Video receiver: Electra decode and remote video component (WP-V4, [ADR 0016](docs/adr/0016-video-over-moq.md))
 
@@ -341,8 +474,8 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
 - Tests: 19 more, none needing a GPU or the network (`Open3DBroadcast.Video.ReceiveGate.*`,
   `.Pixels.*`, `.DecodingSink.*`, `.RemoteVideo.*`, `.AccessUnits.ExtractH264ParameterSets`,
   `.AccessUnits.H264CodecString`, `.Module.RegistersDecoderFactory`,
-  `Open3DBroadcast.Shared.VideoBus.FansOutToListeners`). Test floors raised by 19 (plugin 572,
-  plugin-with-webrtc 631). Not run against Electra or a live MoQ relay.
+  `Open3DBroadcast.Shared.VideoBus.FansOutToListeners`). The `plugin` test floor rises by 19, to
+  656. Not run against Electra or a live MoQ relay.
 
 ### Core library (`src/o3ds`)
 

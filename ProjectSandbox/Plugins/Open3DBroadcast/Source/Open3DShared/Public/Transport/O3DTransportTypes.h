@@ -173,7 +173,7 @@ struct FO3DTransportCapabilities
 	bool bControl = false;
 	/** The connection can carry data from receiver to sender (TCP, WebRTC, NNG pair). Nothing uses the back-channel in v1. */
 	bool bBidirectional = false;
-	/** The sender reports a newly joined peer through IOpen3DSender::SetPeerJoinedCallback (ADR 0005 (vi)): TCP and NNG. */
+	/** The sender reports a newly joined peer through IOpen3DSender::SetPeerJoinedCallback (ADR 0005 (vi)): TCP, NNG and WebRTC. */
 	bool bPeerJoinSignal = false;
 	/**
 	 * The sender takes video (ADR 0016 item 8): captured frames through

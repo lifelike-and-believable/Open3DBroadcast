@@ -791,9 +791,9 @@ All items completed:
 
 ## APPENDIX: Related Documentation
 
-- [USER_GUIDE.md](../../../ProjectSandbox/Plugins/Open3DBroadcastWebRTC/USER_GUIDE.md) - the WebRTC add-on's user documentation
+- [USER_GUIDE.md](../../../ProjectSandbox/Plugins/Open3DBroadcast/USER_GUIDE.md#webrtc-transport) - the WebRTC user documentation
 - [Transport_Module_Comparison.md](../../../ProjectSandbox/Plugins/Open3DBroadcast/Transport_Module_Comparison.md) - Comparison with other transports
-- [livekit_ffi.h](../../../ProjectSandbox/Plugins/Open3DBroadcastWebRTC/Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/include/livekit_ffi.h) - FFI API documentation
+- [livekit_ffi.h](../../../ProjectSandbox/Plugins/Open3DBroadcast/Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/include/livekit_ffi.h) - FFI API documentation
 
 ---
 

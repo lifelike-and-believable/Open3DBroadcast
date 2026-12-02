@@ -11,8 +11,7 @@ Checked: the sources (.h, .cpp, .inl) of every module directory named
 Open3DTransport* under Source/ of the plugins below, ThirdParty/ excluded.
 Comments are removed first, so a comment that names the call is fine.
 
-Plugins checked by default: ProjectSandbox/Plugins/Open3DBroadcast and the
-WebRTC add-on ProjectSandbox/Plugins/Open3DBroadcastWebRTC. Pass --plugin-dir
+Plugin checked by default: ProjectSandbox/Plugins/Open3DBroadcast. Pass --plugin-dir
 (repeatable) to check others.
 
 Python 3.8 or later, standard library only. Exit codes: 0 no violation; 1 at
@@ -31,7 +30,6 @@ import tempfile
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DEFAULT_PLUGIN_DIRS = [
     os.path.join(REPO_ROOT, "ProjectSandbox", "Plugins", "Open3DBroadcast"),
-    os.path.join(REPO_ROOT, "ProjectSandbox", "Plugins", "Open3DBroadcastWebRTC"),
 ]
 
 SOURCE_EXTENSIONS = (".h", ".cpp", ".inl")

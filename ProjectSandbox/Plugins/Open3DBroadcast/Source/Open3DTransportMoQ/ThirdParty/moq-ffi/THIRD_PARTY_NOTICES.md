@@ -259,11 +259,10 @@ dependencies came from the CI cache (`README.md`, "Provenance verified").
 
 ## 3. What is *not* in this binary
 
-`moq_ffi.dll` was scanned for the copyleft components that are present in
-`livekit_ffi.dll` (ffmpeg, OpenH264) and contains **none of them**. The MoQ
-transport does not carry the unresolved blocker described in the WebRTC
-add-on's `Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/THIRD_PARTY_NOTICES.md`
-(the Open3DBroadcastWebRTC plugin; WebRTC is not part of Open3DBroadcast).
+`moq_ffi.dll` was scanned for the copyleft components that older builds of
+`livekit_ffi.dll` contained (ffmpeg, OpenH264) and contains **none of them**.
+`Build/Scripts/check-no-video-codecs.sh` checks every binary of the plugin,
+`livekit_ffi.dll` included, for them in CI.
 
 ---
 

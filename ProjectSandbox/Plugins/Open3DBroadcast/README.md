@@ -7,7 +7,7 @@ An Unreal Engine plugin that streams skeletal animation, curves, audio and contr
 - **Unreal Engine:** 5.7. Other engine versions are not supported.
 - **Platform:** Win64 (Windows 64-bit) only, for editor and game targets. Server and Program targets are not supported.
 - **Status:** Beta. The MoQ transport (`Open3DTransportMoQ`) is Experimental: it implements draft-ietf-moq-transport-18, MoQ relays must speak draft-18, and its options and behaviour can change between releases.
-- **WebRTC (LiveKit):** not part of this plugin. It is the free add-on plugin **Open3DBroadcastWebRTC** (`ProjectSandbox/Plugins/Open3DBroadcastWebRTC/` in the repository), installed next to this one. Download: **[DOWNLOAD LINK PLACEHOLDER: support-site URL for Open3DBroadcastWebRTC, to be added before release]**.
+- **WebRTC (LiveKit):** part of this plugin (`Open3DTransportWebRTC`). It needs a LiveKit server.
 - **Support:** [GitHub Issues](https://github.com/lifelike-and-believable/Open3DBroadcast/issues)
 
 ## Documentation
@@ -31,7 +31,7 @@ An Unreal Engine plugin that streams skeletal animation, curves, audio and contr
 
 ### Updating and removing
 
-- To update, close the editor and replace the plugin: through the launcher for an engine install, or by replacing the `Plugins/Open3DBroadcast` folder. If you use the WebRTC add-on, update it to the same version; it only works with the matching Open3DBroadcast release.
+- To update, close the editor and replace the plugin: through the launcher for an engine install, or by replacing the `Plugins/Open3DBroadcast` folder.
 - To remove it, disable it in **Edit → Plugins**, close the editor, and delete the folder (or uninstall it from the engine in the launcher). Remove Open3DBroadcast components and LiveLink sources from your assets first, or they load as missing.
 
 ## Network ports
@@ -45,13 +45,13 @@ Open these in the firewall of the machine that listens. A receiver and sender on
 | UDP | 17800 | The receiver | The sender sends to it. Optional broadcast; no multicast. |
 | NNG | 6000 (pub/sub), 7000 (pair), 8000 (push/pull) | By mode: the pub and pair sender, the pull receiver | TCP only. |
 | MoQ | none locally | The relay | Outbound QUIC (UDP) to the relay's port. |
-| WebRTC (add-on) | none locally | The LiveKit server | Outbound WSS, usually port 443, plus the TURN fallback the server offers. |
+| WebRTC | none locally | The LiveKit server | Outbound WSS, usually port 443, plus the TURN fallback the server offers. |
 
 ## Known limitations
 
 - Win64 and Unreal Engine 5.7 and 5.8 only; no Server targets (see "Platforms and target types" below).
 - No sample map or assets ship with the plugin. The USER_GUIDE quick start builds a working setup in a few steps.
-- MoQ is Experimental, and the WebRTC transport is a separate add-on.
+- MoQ is Experimental.
 - Video sending is Experimental: it needs an NVIDIA GPU with a D3D11 or D3D12 RHI, and the plugin does not decode or display it yet.
 - Residual coding needs a transport that delivers every frame in order (Loopback, TCP, NNG pair or push/pull, WebRTC by default). The sender warns when the selected transport does not.
 - The sender captures audio only when its **Enable Audio** is on (off by default). In the default **Mix (Main Submix or Custom)** capture mode it sends the game's mixed audio; the microphone is used only with **Audio Capture Mode** set to **Input (Microphone)**. The captured audio is sent to every receiver of the stream.
@@ -60,7 +60,7 @@ Open these in the firewall of the machine that listens. A receiver and sender on
 
 - A sender component that captures a skeletal mesh's pose, curves and, optionally, microphone audio, and streams them.
 - A LiveLink source that receives streams and drives animation through LiveLink.
-- Transports: Loopback, TCP, UDP, NNG and MoQ (Experimental) in this plugin; WebRTC with the free Open3DBroadcastWebRTC add-on.
+- Transports: Loopback, TCP, UDP, NNG, MoQ (Experimental) and WebRTC (LiveKit).
 - A control channel for sending values and events alongside the animation.
 - Blueprint access to the sender, the receiver and the control channel.
 - Everything it compiles or links is in the plugin: no external dependencies or pre-build steps.
@@ -81,8 +81,9 @@ Open these in the firewall of the machine that listens. A receiver and sender on
 - **Open3DTransportSockets**: TCP/UDP socket transport
 - **Open3DTransportNNG**: NNG (nanomsg-next-generation) messaging
 - **Open3DTransportMoQ** (Experimental): Media over QUIC (draft-18) through a MoQ relay, such as Cloudflare's hosted relay
+- **Open3DTransportWebRTC**: WebRTC through a LiveKit server (`livekit_ffi.dll`). Its DLL is delay-loaded: when it is missing or fails to load, only the WebRTC transport is left unregistered and logs `WebRTC transport not registered: ...`; every other transport works.
 
-WebRTC (`Open3DTransportWebRTC`) is the separate Open3DBroadcastWebRTC add-on plugin (ADR 0002, WP-F11). It registers through the same public transport registries as the modules above and checks `O3D_TRANSPORT_API_VERSION` (`Open3DShared/Public/Transport/O3DTransportApiVersion.h`) before it does. Raise that number in the same change as any edit to the exported transport interface; the header says which types it covers.
+Transports register through the public transport registry. A transport module in another plugin compiles against `O3D_TRANSPORT_API_VERSION` (`Open3DShared/Public/Transport/O3DTransportApiVersion.h`), and the registry refuses a descriptor built against another version. Raise that number in the same change as any edit to the exported transport interface; the header says which types it covers.
 
 ### Editor Module
 
@@ -103,9 +104,10 @@ Everything the plugin compiles or links is under `Source/`, so `RunUAT BuildPlug
 - **Open3DStreamCore** (source, `Source/ThirdParty/`): the part of the Open3DStream core (`src/o3ds` in the repository) that the plugin uses, the generated `o3ds_generated.h` and the FlatBuffers 25.12.19 runtime headers. The `Open3DStreamCore` module compiles it. It is a generated copy: see "Open3DStreamCore: the core compiled from source" below.
 - **Opus**: `Open3DShared` links Unreal Engine's own `libOpus` module; the plugin ships no Opus code.
 - **nng** (prebuilt Win64 library, in `Source/Open3DTransportNNG/ThirdParty/`): messaging library for the NNG transport.
-- **moq-ffi** (DLL, in `Source/Open3DTransportMoQ/ThirdParty/`). `livekit_ffi` belongs to the WebRTC add-on and is not in this plugin.
+- **moq-ffi** (DLL, in `Source/Open3DTransportMoQ/ThirdParty/`).
+- **livekit_ffi** (DLL, in `Source/Open3DTransportWebRTC/ThirdParty/`): the LiveKit client for the WebRTC transport, v0.6.0 (ABI 1.1, with video), built without ffmpeg and OpenH264 (`Build/Scripts/check-no-video-codecs.sh` checks it).
 
-The prebuilt libraries (NNG, the MoQ DLL) exist for **Win64** only, and every module is limited to Win64 (see "Platforms and target types" below). The core itself is plain C++17 source with no platform code.
+The prebuilt libraries (NNG, the MoQ and LiveKit DLLs) exist for **Win64** only, and every module is limited to Win64 (see "Platforms and target types" below). The core itself is plain C++17 source with no platform code.
 
 ### Building
 
@@ -172,10 +174,11 @@ Developer builds can switch transports off with environment variables, set befor
 | `O3D_WITH_TRANSPORT_SOCKETS` | TCP/UDP sockets transport | `1` |
 | `O3D_WITH_TRANSPORT_NNG` | NNG transport | `1` on Win64, always `0` elsewhere |
 | `O3D_WITH_TRANSPORT_MOQ` | MoQ transport | `1` on Win64, always `0` elsewhere |
+| `O3D_WITH_TRANSPORT_WEBRTC` | WebRTC (LiveKit) transport | `1` on Win64, always `0` elsewhere |
 
 A transport that is off is still a module of the plugin, but it compiles to a stub that registers nothing and logs `Open3D <name> transport is not available in this build` at startup. The flags are read by `O3DBuildFlags` in `Source/Open3DBroadcastBuildFlags/Open3DBroadcastBuildFlags.Build.cs`, again for every target, so one UBT run can build targets with different results. The nightly workflow builds each combination (`Build/Scripts/Build-FlagCombinations.ps1`).
 
-Open3DSender and Open3DReceiver are always built. `O3D_BUILD_SENDER=0` and `O3D_BUILD_RECEIVER=0` are rejected with a build error: they never produced a working build. `O3D_ENABLE_LEGACY` is no longer read. `O3D_WITH_TRANSPORT_WEBRTC` belongs to the Open3DBroadcastWebRTC add-on (see its README).
+Open3DSender and Open3DReceiver are always built. `O3D_BUILD_SENDER=0` and `O3D_BUILD_RECEIVER=0` are rejected with a build error: they never produced a working build. `O3D_ENABLE_LEGACY`, `O3D_WEBRTC_BACKEND_LIVEKIT` and `O3D_WEBRTC_BACKEND_LIBDC` are no longer read.
 
 #### Platforms and target types
 
@@ -192,7 +195,7 @@ If your own module depends on an Open3DBroadcast module, add that dependency onl
 The core, FlatBuffers and CRC++ are updated through `src/` and the submodule pins, then `Build/Scripts/sync_o3ds_core.py` (see "Open3DStreamCore" above). To update a prebuilt library:
 
 1. Build the new version for your target platform(s)
-2. Replace the library in `Source/<Module>/ThirdParty/<library>/` (NNG, moq-ffi; livekit_ffi is in the WebRTC add-on)
+2. Replace the library in `Source/<Module>/ThirdParty/<library>/` (NNG, moq-ffi, livekit_ffi)
 3. Update the headers next to it if needed
 4. Update version information in `Source/ThirdParty/README.md` or the library's own README, and in `THIRD_PARTY_LICENSES.md`
 5. Test the plugin builds and runs correctly

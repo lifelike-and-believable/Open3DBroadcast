@@ -9,11 +9,12 @@ name: Open3DBroadcast Fab package
 #   1. Build/Scripts/fab-package.py stages the git-tracked plugin files,
 #      removes the modules in Build/Fab/exclude-modules.txt and the files
 #      matching Build/Fab/exclude-files.txt, writes the zip and checks it
-#      (no excluded module, no WebRTC or livekit file anywhere in the plugin,
-#      no pdb/py, no developer docs, no Binaries).
+#      (no excluded module, no pdb/py, no developer docs, no Binaries; the
+#      licence index lists every shipped binary, livekit_ffi's included, and
+#      livekit_ffi's notices are present: ADR 0018 gate G-W2). It also runs the
+#      codec scan on the staged livekit_ffi.dll itself (G-W1).
 #   2. check-no-video-codecs.sh scans every binary in the staged package for
-#      ffmpeg/OpenH264 (CI-8). WebRTC's livekit_ffi.dll is not in the plugin
-#      (it ships in the Open3DBroadcastWebRTC add-on, WP-F11), so this is a
+#      ffmpeg/OpenH264 (CI-8, ADR 0018 G-W1), livekit_ffi.dll included. A
 #      required gate.
 #   3. The zip (Open3DBroadcast-Fab-Source-UE<engine>-<sha12>.zip) and its
 #      manifest are uploaded as Open3DBroadcast-Fab-Source-<sha><artifact-suffix>.
@@ -87,8 +88,8 @@ jobs:
           fi
           Build/Scripts/check-no-video-codecs.sh "${bins[@]}"
 
-      # WP-F11: the whole Open3DBroadcast plugin tree, not only the Fab package,
-      # is free of ffmpeg/OpenH264, because WebRTC lives in the add-on.
+      # The whole plugin tree, not only the Fab package, is free of ffmpeg/OpenH264
+      # (livekit_ffi.dll since v0.4.0, WR-0).
       - name: Video codec gate on the plugin tree
         run: Build/Scripts/check-no-video-codecs.sh
 

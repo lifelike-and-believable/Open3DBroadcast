@@ -153,7 +153,7 @@ apart (ADR 0011 Verification, WebRTC), and whether the real data channel keeps c
 - Late joiner: start the receiver after the senders have set values. Expect the current values
   within one snapshot interval (`ControlSnapshotIntervalSeconds`, 1 s by default) and no events
   fired before the receiver joined.
-- Old receiver (optional): a receiver add-on built before CTL-6 hands control to its mocap path,
+- Old receiver (optional): a WebRTC receiver built before CTL-6 hands control to its mocap path,
   which rejects it. Expect its mocap unaffected and, with CTL-2 or later in the main plugin, at
   most one malformed-frame warning per stream every 10 s while control flows (ADR 0011 item 10).
 - Record whether any event arrived out of order or twice. Either would mean the reliable data

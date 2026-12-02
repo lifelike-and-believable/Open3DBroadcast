@@ -66,8 +66,8 @@ public class Open3DBroadcastTests : ModuleRules
         {
             PrivateModules.Add("Open3DTransportMoQ");
         }
-        // No WebRTC: that transport is the Open3DBroadcastWebRTC add-on plugin (WP-F11), whose
-        // tests live with it. This module must build and pass without the add-on.
+        // No WebRTC: its tests still live in Open3DTransportWebRTC/Private/Tests, because they use
+        // the module's unexported classes (WP-T2e moves them here behind a Public/Testing header).
 
         PrivateDependencyModuleNames.AddRange(PrivateModules);
     }
