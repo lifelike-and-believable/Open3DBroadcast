@@ -399,6 +399,11 @@ implements the video seams of WP-V2 and changes none of them.
   Foundation), that encoder is registered with livekit_ffi before the process's first connect,
   frames go to it as native frames (a texture stays on the GPU), and its access units go back
   through `lk_encoder_deliver`. Otherwise CPU BGRA frames go to libwebrtc's software encoders.
+  The sink's `GetFrameStorage` (WP-V3) says which it takes, so the video capture component
+  hands a host encoder its texture and reads frames back to CPU BGRA only for the software
+  encoders. It is fixed when the sink is created; a track that later falls back to VP8 (602)
+  drops GPU frames, as before. Tests: `Video.Sender.PathACapturesBgra` and
+  `Video.Sender.HostEncoderEncodesAndDelivers` check it (no new tests, the floor is unchanged).
 - **`webrtc.video_codec`** (sender): `auto` (default), `h264`, `vp8`, `vp9`, `av1`. `auto` is
   H.264 when a host H.264 encoder was registered, VP8 otherwise. `h264` without one logs a
   warning and sends VP8; a codec this livekit_ffi build cannot send (602) logs a warning and

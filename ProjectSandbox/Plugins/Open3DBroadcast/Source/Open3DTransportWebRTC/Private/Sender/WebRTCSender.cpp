@@ -213,7 +213,15 @@ class FWebRTCSenderVideoSink final : public IO3DSenderVideoSink
 public:
     explicit FWebRTCSenderVideoSink(TSharedRef<FWebRTCSenderLink, ESPMode::ThreadSafe> InLink)
         : Link(MoveTemp(InLink))
+        // Fixed for the sink's life (IO3DSenderVideoSink::GetFrameStorage): a host encoder takes the
+        // texture as it is; libwebrtc's software encoders (Path A) need the capture to read it back.
+        , FrameStorage(Link->bVideoNativeFrames.load() ? EO3DVideoFrameStorage::GpuTexture : EO3DVideoFrameStorage::CpuBgra)
     {
+    }
+
+    virtual EO3DVideoFrameStorage GetFrameStorage() const override
+    {
+        return FrameStorage;
     }
 
     virtual bool SubmitFrame(const FString& StreamLabel, FO3DVideoFrame&& Frame, double CaptureTimeSec, const TOptional<FQualifiedFrameTime>& Timecode) override
@@ -258,6 +266,7 @@ public:
 
 private:
     TSharedRef<FWebRTCSenderLink, ESPMode::ThreadSafe> Link;
+    const EO3DVideoFrameStorage FrameStorage;
 };
 
 // Static callback for connection state changes
