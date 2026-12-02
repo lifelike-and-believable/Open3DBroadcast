@@ -4,7 +4,7 @@ Relay tests need the internet or a relay you run, so they are not part of the de
 
 The MoQ transport speaks draft-ietf-moq-transport-18 and registers only when `moq_ffi.dll` is the IETF Draft 18 build. The relay must speak draft-18 too: a draft-07 relay does not work.
 
-**Status (2026-12-01): not verified for the plugin.** The Draft 18 `moq_ffi.dll` (moq-ffi v0.2.2) is in the tree, and moq-ffi's own live suite passes against Cloudflare's draft-18 relay (18 of 18 in the v0.2.2 release run, on Linux and Windows, including bursts on one and three tracks). These plugin tests have not been run against Cloudflare's relay, or against a local draft-18 relay, yet. The procedure below follows Cloudflare's documentation ([MoQ](https://developers.cloudflare.com/moq/), [Use the API](https://developers.cloudflare.com/moq/use-the-api/)) and has to be checked at the desk.
+**Status (2026-12-01): not verified for the plugin.** The Draft 18 `moq_ffi.dll` (moq-ffi v0.2.3) is in the tree, and moq-ffi's own live suite passes against Cloudflare's draft-18 relay (18 of 18 in the v0.2.3 release run, on Linux and Windows, including bursts on one and three tracks). These plugin tests have not been run against Cloudflare's relay, or against a local draft-18 relay, yet. The procedure below follows Cloudflare's documentation ([MoQ](https://developers.cloudflare.com/moq/), [Use the API](https://developers.cloudflare.com/moq/use-the-api/)) and has to be checked at the desk.
 
 ## What the tests read
 
