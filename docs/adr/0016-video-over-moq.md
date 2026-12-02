@@ -211,6 +211,9 @@ later PRs need a fixed wire contract.
    **NVENC | AMF | MediaFoundation | LibVpx**, picked per codec and GPU:
    - NVENC (AVCodecs): H.264 and AV1 on NVIDIA. AMF (AVCodecs): H.264 on AMD. LibVpx (AVCodecs): VP8 and VP9 anywhere.
      For H.264 the backend is picked per GPU: NVENC on NVIDIA, AMF on AMD, the MFT otherwise.
+     The factory holds the backends as an ordered table and, by default (Auto), takes the first that encodes the
+     codec; the user can name one instead (`FO3DVideoEncoderConfig::PreferredBackend`, the capture component's
+     **Encoder Backend**), and then gets that backend or no encoder, never a silent fallback (WP-VC1).
    - **MediaFoundation**: the Windows Media Foundation H.264 encoder MFT, an operating-system component that reaches
      Intel Quick Sync and other vendors' hardware MFTs. AVCodecs has no Media Foundation video encoder (WMFCodecs is
      audio only), so this backend is our own small wrapper behind `IO3DVideoEncoder`. **Unverified:** nothing has

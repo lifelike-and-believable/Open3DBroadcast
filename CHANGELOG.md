@@ -483,6 +483,25 @@ implements the video seams of WP-V2 and changes none of them.
   `Open3DBroadcast.Shared.VideoBus.FansOutToListeners`). The `plugin` test floor rises by 19, to
   656. Not run against Electra or a live MoQ relay.
 
+### Video encoder backend setting (WP-VC1, [ADR 0016](docs/adr/0016-video-over-moq.md))
+
+- **Encoder Backend** on the video capture component (**Encoding**): **Auto** (the default) or
+  **NVIDIA NVENC**. Auto takes the first backend on the machine that encodes the codec. A chosen
+  backend is used or none: when it cannot encode the codec, no video is sent and the Output Log
+  shows one warning; there is no silent fallback to another backend. **Get Capture Stats** gains
+  **Encoder Backend**, the backend encoding the stream (Auto while none runs, or with WebRTC).
+- **`FO3DVideoEncoderFactory` is an ordered backend table** (`DefaultBackends`,
+  `FO3DVideoEncoderBackendEntry` in `O3DVideoEncoderBackends.h`): `Create` tries the rows in
+  order, or only the preferred one; `GetCapabilities` lists every row's backends per codec (now
+  H.264, AV1, VP8 and VP9), in the order `Create` picks them. NVENC is still the only row; each
+  later backend is one more line. The encoding sink reports its encoder's backend
+  (`FO3DVideoEncodingStats::Backend`) and names it in the "Video encoder ready" log line.
+- **Transport API 5** (unreleased, no bump): `FO3DVideoEncoderConfig::PreferredBackend`
+  (`TOptional<EO3DVideoEncoderBackend>`, unset is Auto). WebRTC's host encoder leaves it unset.
+- Tests: 6 more, none needing a GPU (`Open3DBroadcast.Video.EncoderFactory.*` through the new
+  `FO3DVideoEncoderFactoryTestAccess`, `.CaptureComponent.PassesEncoderBackend`,
+  `.EncodingSink.PassesAndReportsBackend`). The `plugin` test floor rises by 6, to 662.
+
 ### Video receiver: AV1 decode through NVDEC and UE 5.8 Electra (WP-VC5, [ADR 0016](docs/adr/0016-video-over-moq.md))
 
 - **AV1 is decoded** on the receive side (maintainer decision, 2026-12-02). The decoder factory
@@ -505,7 +524,7 @@ implements the video seams of WP-V2 and changes none of them.
   `.Backends.ElectraOnlyFrom58`, `.Decoder.EmbeddedSample`, which decodes a 67-byte embedded
   AV1 stream wherever this run has a decoder, `Video.AccessUnits.AV1CodecString`), and
   `Video.Module.RegistersDecoderFactory` now expects AV1 exactly when a backend can decode it
-  (it pinned "no AV1 decoder"). The `plugin` test floor rises by 4, to 660.
+  (it pinned "no AV1 decoder"). The `plugin` test floor rises by 4, to 666.
 - Not verified: the UE build and the automation tests (no UE in the environment that made the
   change); NVDEC decode on an NVIDIA GPU (the CI tests run under NullRHI, where there is no CUDA
   context); AV1 end to end on MoQ; the cost of reading Electra's AV1 picture from a D3D12 upload
@@ -910,6 +929,7 @@ implements the video seams of WP-V2 and changes none of them.
 - **NNG moves from `v1.3.2` to `v1.12.5`** (`437a5f74`, the latest 1.x release). The `thirdparty/nng` submodule (core tests, Repeater, `docker/Dockerfile.repeater`) and `NNG_TAG`/`NNG_COMMIT` in `.github/workflows/build-nng.yml` point at it; the workflow drops `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`, which only NNG 1.3's old `cmake_minimum_required` needed (1.12 requires CMake 3.15). The plugin's `Source/Open3DTransportNNG/ThirdParty/nng/` gets the `v1.12.5` headers (new: `supplemental/util/idhash.h`) and `LICENSE.txt`; `lib/Win64/nng.lib` is the `v1.12.5` build from `build-nng.yml` [run 46866863648](https://github.com/lifelike-and-believable/Open3DBroadcast/actions/runs/46866863648) (MSVC toolset 14.44, SHA256 `DF164EFF…F961`, no `mbedtls_` symbol), with its README provenance from that run's `build-info.json`. Code: `nng_setopt(..., NNG_OPT_SUB_SUBSCRIBE, ...)`, deprecated in 1.12 (`NNG_DEPRECATED`, a GCC/Clang warning), becomes `nng_socket_set` in `src/o3ds/subscriber.cpp`, `src/o3ds/async_subscriber.cpp` and the plugin's `NngReceiver.cpp`; Non-blocking receives and sends behave as before: since 1.4.0 `nng_recvmsg` and `nng_sendmsg` turn a non-blocking timeout into `NNG_EAGAIN` whenever `NNG_FLAG_NONBLOCK` is set, where 1.3.2 did so only when it was the only flag, and every call site here passes `NNG_FLAG_NONBLOCK` alone or goes through `nng_recv`, which strips `NNG_FLAG_ALLOC` first. No wire change (the SP protocols are unchanged), so there is no Schema/Protocol entry. Not verified: NNG between two machines.
 
 - **MoQ is labelled Experimental in the editor** (WP-F9, FAB-12; ADR 0002 §4). The sender's and the LiveLink source's transport pickers show **MoQ (Experimental)**; the registered name stays `MoQ`, so levels, Blueprints, presets and settings that store it are unchanged. The first MoQ sender or receiver a process creates logs one Warning, `MoQ transport is Experimental: draft-ietf-moq-transport-18; relays must speak draft-18`, and later ones log nothing. USER_GUIDE's MoQ section quotes it. Transport API: `FO3DTransportRegistry::GetDisplayName(FName)` returns a descriptor's `DisplayName`, or the name when it has none or is not registered; the pickers use it. A new non-virtual member only, so `O3D_TRANSPORT_API_VERSION` is unchanged (ADR 0007 item 2). Tests: `Open3DBroadcast.Shared.TransportRegistry.DisplayNameFallsBackToName`, `Open3DBroadcast.Transport.MoQ.Label.PickerShowsExperimental` and `.WarnsOnceOnFirstUse`; `Transport.Results.FailureCasesHaveCodes` and `Network.MoQ` now expect the Warning.
+- **Descriptor URLs point at the Lifelike & Believable site** (FAB-13, FAB-14; maintainer, 2026-12-01). `Open3DBroadcast.uplugin`: `CreatedByURL` `https://www.lifelikeandbelievable.com/`, and a versioned `DocsURL` (`/plugins/open3dbroadcast/docs/1.0.0`); `SupportURL` stays on GitHub Issues. `DocsURL` names the docs version, so a release with new docs updates it. The WebRTC add-on gets no page of its own: WebRTC moves into the main plugin for 1.0 (ADR 0018).
 
 - **Target.cs files get a UE 6.0 arm** (rule O3D-001): `ProjectSandbox.Target.cs` and `ProjectSandboxEditor.Target.cs` use `BuildSettingsVersion.V9` and `EngineIncludeOrderVersion.Unreal6_0` under `#if UE_6_0_OR_LATER`, so the host project builds on the UE 6 preview (UBT refuses the V7/`Unreal5_8` settings there). UE 6 is not declared supported (ADR 0014 is unchanged). UE 5.7 and 5.8 builds are unaffected: the arm is only taken when `UE_6_0_OR_LATER` is defined. Verified on UE 6 only through the spike run 46581742111 (branch `claude/ue-5.9-6.0-spike`: `ProjectSandboxEditor` built 67 actions, no warning, no engine relink); CI does not build 6.0 yet.
 

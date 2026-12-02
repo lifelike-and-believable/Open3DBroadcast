@@ -77,6 +77,7 @@ void FO3DVideoEncodingSink::Stop()
 	Worker.Stop();
 	Queue.Empty();
 	Encoder.Reset();
+	ActiveBackend.store(INDEX_NONE, std::memory_order_relaxed);
 }
 
 bool FO3DVideoEncodingSink::SubmitFrame(const FString& StreamLabel, FO3DVideoFrame&& Frame, double CaptureTimeSec, const TOptional<FQualifiedFrameTime>& Timecode)
@@ -114,6 +115,11 @@ FO3DVideoEncodingStats FO3DVideoEncodingSink::GetStats() const
 	Stats.AccessUnitsRefused = AccessUnitsRefused.load(std::memory_order_relaxed);
 	Stats.EncodeErrors = EncodeErrors.load(std::memory_order_relaxed);
 	Stats.KeyframesRequested = KeyframesRequested.load(std::memory_order_relaxed);
+	const int32 Backend = ActiveBackend.load(std::memory_order_relaxed);
+	if (Backend != INDEX_NONE)
+	{
+		Stats.Backend = static_cast<EO3DVideoEncoderBackend>(Backend);
+	}
 	return Stats;
 }
 
@@ -203,6 +209,7 @@ bool FO3DVideoEncodingSink::EnsureEncoder(int32 Width, int32 Height)
 	}
 
 	Encoder.Reset();
+	ActiveBackend.store(INDEX_NONE, std::memory_order_relaxed);
 	FO3DVideoEncoderConfig Config;
 	Config.Codec = Settings.Codec;
 	Config.Width = Width;
@@ -211,6 +218,7 @@ bool FO3DVideoEncodingSink::EnsureEncoder(int32 Width, int32 Height)
 	Config.RateControl = Settings.RateControl;
 	Config.BitrateBps = Settings.BitrateBps;
 	Config.KeyframeIntervalSec = Settings.KeyframeIntervalSec;
+	Config.PreferredBackend = Settings.PreferredBackend;
 
 	TUniquePtr<IO3DVideoEncoder> NewEncoder = Factory->Create(Config);
 	if (!NewEncoder.IsValid() || !NewEncoder->Initialize(Config))
@@ -222,11 +230,12 @@ bool FO3DVideoEncodingSink::EnsureEncoder(int32 Width, int32 Height)
 	}
 
 	Encoder = MoveTemp(NewEncoder);
+	ActiveBackend.store(static_cast<int32>(Encoder->GetBackend()), std::memory_order_relaxed);
 	EncoderWidth = Width;
 	EncoderHeight = Height;
 	FailedSize = FIntPoint::ZeroValue;
 	bLoggedEncodeError = false;
-	O3D_LOG(LogO3DVideo, Log, "Video encoder ready: %ls %dx%d, %.0f fps, %lld kbit/s, a keyframe every %.2f s",
-		O3DVideo::CodecName(Settings.Codec), Width, Height, Settings.FrameRate, Settings.BitrateBps / 1000, Settings.KeyframeIntervalSec);
+	O3D_LOG(LogO3DVideo, Log, "Video encoder ready: %ls %ls %dx%d, %.0f fps, %lld kbit/s, a keyframe every %.2f s",
+		O3DVideo::EncoderBackendName(Encoder->GetBackend()), O3DVideo::CodecName(Settings.Codec), Width, Height, Settings.FrameRate, Settings.BitrateBps / 1000, Settings.KeyframeIntervalSec);
 	return true;
 }

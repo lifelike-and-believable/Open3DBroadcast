@@ -347,3 +347,15 @@ const TCHAR* O3DVideo::CodecName(EO3DVideoCodec Codec)
 	default: return TEXT("unknown");
 	}
 }
+
+const TCHAR* O3DVideo::EncoderBackendName(EO3DVideoEncoderBackend Backend)
+{
+	switch (Backend)
+	{
+	case EO3DVideoEncoderBackend::NVENC: return TEXT("NVENC");
+	case EO3DVideoEncoderBackend::AMF: return TEXT("AMF");
+	case EO3DVideoEncoderBackend::MediaFoundation: return TEXT("MediaFoundation");
+	case EO3DVideoEncoderBackend::LibVpx: return TEXT("LibVpx");
+	default: return TEXT("unknown");
+	}
+}

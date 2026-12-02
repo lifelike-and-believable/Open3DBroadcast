@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "O3DVideoEncoder.h"
 #include "Transport/O3DVideoTypes.h"
 
 /*
@@ -58,4 +59,7 @@ namespace O3DVideo
 
 	/** "H.264", "AV1", "VP8" or "VP9", for logs. */
 	OPEN3DVIDEO_API const TCHAR* CodecName(EO3DVideoCodec Codec);
+
+	/** "NVENC", "AMF", "MediaFoundation" or "LibVpx", for logs. */
+	OPEN3DVIDEO_API const TCHAR* EncoderBackendName(EO3DVideoEncoderBackend Backend);
 }
