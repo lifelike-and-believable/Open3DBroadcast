@@ -191,4 +191,19 @@ bool FO3DVideoCaptureEncoderBackendTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoCaptureDefaultCodecTest, "Open3DBroadcast.Video.CaptureComponent.DefaultsToVP8", O3DB_TEST_FLAGS)
+bool FO3DVideoCaptureDefaultCodecTest::RunTest(const FString& Parameters)
+{
+	// The maintainer, 2026-12-02 (ADR 0016 amendment): VP8 by default, H.264 only when chosen.
+	UO3DSenderVideoCaptureComponent* Component = NewObject<UO3DSenderVideoCaptureComponent>();
+	TestEqual(TEXT("Codec is VP8 by default"), Component->Codec, EO3DVideoCaptureCodec::VP8);
+	TestEqual(TEXT("The stats report VP8 before a stream binds"), Component->GetCaptureStats().Codec, EO3DVideoCaptureCodec::VP8);
+	TestTrue(TEXT("VP8 is passed to the encoder settings"), FO3DVideoCaptureTestAccess::MakeEncodingSettings(*Component).Codec == EO3DVideoCodec::VP8);
+	TestEqual(TEXT("A default stats struct says VP8"), FO3DVideoCaptureStats().Codec, EO3DVideoCaptureCodec::VP8);
+
+	Component->Codec = EO3DVideoCaptureCodec::H264;
+	TestTrue(TEXT("H.264 when chosen"), FO3DVideoCaptureTestAccess::MakeEncodingSettings(*Component).Codec == EO3DVideoCodec::H264);
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

@@ -53,7 +53,7 @@ private:
 struct FO3DVideoEncodingSettings
 {
 	/** The codec asked for; with PreferredBackend unset the sink falls back to VP8 when the factory has no encoder for it (ChooseCodec). */
-	EO3DVideoCodec Codec = EO3DVideoCodec::H264;
+	EO3DVideoCodec Codec = EO3DVideoCodec::VP8;
 	EO3DVideoRateControl RateControl = EO3DVideoRateControl::CBR;
 	int64 BitrateBps = 6000000;
 	double FrameRate = 30.0;
@@ -167,7 +167,7 @@ private:
 	const TSharedRef<IO3DVideoEncoderFactory, ESPMode::ThreadSafe> Factory;
 	const FO3DVideoEncodingSettings Settings;
 	/** What ChooseCodec and FrameStorageFor gave at construction. */
-	EO3DVideoCodec Codec = EO3DVideoCodec::H264;
+	EO3DVideoCodec Codec = EO3DVideoCodec::VP8;
 	EO3DVideoFrameStorage FrameStorage = EO3DVideoFrameStorage::GpuTexture;
 
 	FO3DVideoEncodeQueue Queue{ QueueCapacity };

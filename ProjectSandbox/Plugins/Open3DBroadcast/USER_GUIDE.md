@@ -295,14 +295,14 @@ The **O3D Sender Video Capture (Experimental)** component sends a texture as vid
 
 It encodes through the engine's AVCodecs plugins, which Open3DBroadcast enables, or through Windows Media Foundation. No codec ships with the plugin. Of the transports in this plugin, only MoQ carries video. The codecs:
 
-- **H.264** (the default): on the GPU's hardware encoder, NVIDIA NVENC (AVCodecsCore and NVCodecs), AMD AMF (AMFCodecs), or on other GPUs (Intel Quick Sync, and any whose driver provides one) the hardware encoder of Windows Media Foundation. It needs such a GPU and a D3D12 or D3D11 RHI.
+- **H.264** (choose it under **Codec**; not the default): on the GPU's hardware encoder, NVIDIA NVENC (AVCodecsCore and NVCodecs), AMD AMF (AMFCodecs), or on other GPUs (Intel Quick Sync, and any whose driver provides one) the hardware encoder of Windows Media Foundation. It needs such a GPU and a D3D12 or D3D11 RHI.
 - **AV1**: on NVENC only. It needs an NVIDIA GPU whose NVENC has it (RTX 40 and newer) and a D3D12 or D3D11 RHI.
-- **VP8** and **VP9**: in software on the CPU, with the engine's libvpx (LibVpxCodecs), on any machine. They cost CPU time on the game machine, VP9 more than VP8; the frame is read back from the GPU first.
+- **VP8** (the default) and **VP9**: in software on the CPU, with the engine's libvpx (LibVpxCodecs), on any machine. They cost CPU time on the game machine, VP9 more than VP8; the frame is read back from the GPU first.
 
 1. Add an **O3D Sender** to the actor and set it up as in [Adding the Sender Component](#adding-the-sender-component), with **MoQ (Experimental)** as the transport.
 2. Add **O3D Sender Video Capture (Experimental)** to the same actor.
 3. Set **Source Texture** to a Media Texture (the output of a Media Player) or a Texture Render Target 2D.
-4. Optionally set **Stream Label** (default `video`), **Target Frame Rate** (default 30), and under **Encoding**: **Codec** (H.264, AV1, VP8 or VP9), **Encoder Backend** (**Auto**, the default, **NVIDIA NVENC**, **AMD AMF**, **Media Foundation (hardware)** or **libvpx (software)**; Auto tries NVENC, then AMF, then Media Foundation, then libvpx), **Rate Control** (CBR by default), **Bitrate Kbps** (default 6000) and **Keyframe Interval Seconds** (default 1; a receiver that joins or loses a frame waits up to this long for a picture).
+4. Optionally set **Stream Label** (default `video`), **Target Frame Rate** (default 30), and under **Encoding**: **Codec** (VP8 by default; H.264, AV1 or VP9), **Encoder Backend** (**Auto**, the default, **NVIDIA NVENC**, **AMD AMF**, **Media Foundation (hardware)** or **libvpx (software)**; Auto tries NVENC, then AMF, then Media Foundation, then libvpx), **Rate Control** (CBR by default), **Bitrate Kbps** (default 6000) and **Keyframe Interval Seconds** (default 1; a receiver that joins or loses a frame waits up to this long for a picture).
 
 The component starts with Play and binds to the sender once its transport runs; until then the Output Log shows one warning. With **Encoder Backend** on **Auto**, if the machine cannot encode the chosen codec (for example AV1 on a GPU without it, AV1 on an AMD GPU, or H.264 on a GPU with neither NVENC, AMF nor a hardware Media Foundation encoder), the component sends **VP8** instead and the Output Log shows one warning naming both codecs. If you choose an **Encoder Backend** rather than **Auto** and it cannot encode the codec on this machine, the Output Log shows a warning and no video is sent; neither another backend nor VP8 is used in its place. **Get Capture Stats** returns the frames captured and dropped, the codec actually sent and the encoder backend in use; frames are dropped, newest first, when the encoder or the network falls behind.
 
@@ -538,7 +538,7 @@ MoQ transport is Experimental: draft-ietf-moq-transport-18; relays must speak dr
 
 **Cloudflare's hosted relay:**
 
-The plugin has not been run against Cloudflare's draft-18 relay yet. The moq-ffi library it uses (v0.2.2) has: its live tests (18, including bursts on three tracks) pass against that relay on Linux and Windows. The steps follow Cloudflare's documentation ([MoQ](https://developers.cloudflare.com/moq/), [Use the API](https://developers.cloudflare.com/moq/use-the-api/)) and what the library's tests saw.
+The plugin has not been run against Cloudflare's draft-18 relay yet. The moq-ffi library it uses (v0.2.3) has: its live tests (18, including bursts on three tracks) pass against that relay on Linux and Windows. The steps follow Cloudflare's documentation ([MoQ](https://developers.cloudflare.com/moq/), [Use the API](https://developers.cloudflare.com/moq/use-the-api/)) and what the library's tests saw.
 
 1. In the Cloudflare dashboard, open **Media > Realtime > MoQ Relay** (or use Cloudflare's API) and create a relay. You get two relay tokens: one for publish and subscribe, and one for subscribe only.
 2. **Relay URL** on both ends: `https://draft-18.cloudflare.mediaoverquic.com`. Cloudflare documents the URL as this address with the token as its path (`https://draft-18.cloudflare.mediaoverquic.com/<token>`); the transport builds that URL itself from **Relay URL** and **Relay Token** when it connects.
@@ -635,7 +635,7 @@ The panel of the sender component and of the LiveLink source shows the same opti
 | `webrtc.room` | **Room** | none | Shown when Auto Token Fetch is on, and required then. Use the same room on the sender and the receiver. |
 | `webrtc.tokenRefreshLeadTimeSec` | **Token Refresh Lead Time (seconds)** | 300 | Shown when Auto Token Fetch is on. Seconds before expiry to fetch the next token. The panel takes 60 to 3600. |
 | `webrtc.prefer_lossy` | | false | Sender only. Send frames of up to 1300 bytes as unreliable, unordered packets that are never resent. Receivers built with livekit_ffi older than 0.4 do not get them, so turn it on only when every receiver is up to date. See [Frames Being Dropped](#frames-being-dropped). |
-| `webrtc.video_codec` | **Video Codec** | auto | Sender only. The codec of video tracks: `auto`, `h264`, `vp8`, `vp9` or `av1`. `auto` uses H.264 when a hardware H.264 encoder is available, otherwise VP8. H.264 is sent only through a hardware encoder; without one, `h264` sends VP8 and logs a warning. Video needs livekit_ffi 0.6.0 or later; with an older `livekit_ffi.dll` WebRTC sends and receives no video. |
+| `webrtc.video_codec` | **Video Codec** | auto | Sender only. The codec of video tracks: `auto`, `h264`, `vp8`, `vp9` or `av1`. `auto` is VP8. H.264 is sent only when you choose `h264`, and only through a hardware encoder; without one, `h264` sends VP8 and logs a warning. Video needs livekit_ffi 0.6.0 or later; with an older `livekit_ffi.dll` WebRTC sends and receives no video. |
 | `webrtc.reconnect_timeout` | | 0 (off) | Receiver only. Seconds without data, while LiveKit reports the room connected, before the receiver reconnects. 0 turns it off. Clamped to 0 to 300. |
 
 Secrets are never saved with the component or source; see [Credentials](#webrtc-credentials).

@@ -44,6 +44,9 @@ for `CpuBgra` (`GetFrameStorage`).
 
 ## Codecs and licensing
 
+VP8 is the default codec and H.264 is opt-in (ADR 0016, Amendment 1, 2026-12-02): the capture
+component's **Codec** and `FO3DVideoEncoderConfig::Codec` default to VP8, which the encoding sink
+encodes with LibVpx from read-back CPU frames.
 No codec code ships with the plugin. NVENC is part of the NVIDIA driver and AMF of the AMD
 driver; the module reaches them through the engine's AVCodecsCore, NVCodecs and AMFCodecs
 plugins, which the `.uplugin` enables on Win64.
