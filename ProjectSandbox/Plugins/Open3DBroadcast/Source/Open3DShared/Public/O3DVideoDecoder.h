@@ -12,7 +12,8 @@
  * MoQ's receive worker and for WebRTC receiving H.264 through the Media Foundation decoder. It
  * lives in Open3DShared, not Open3DVideo, because transports reach it and cannot depend on
  * Open3DVideo: they get decoders from the IO3DVideoDecoderFactory registered on their
- * FO3DRuntimeContext. Open3DVideo registers one with an Electra backend (WP-V4); LibVpx is to come.
+ * FO3DRuntimeContext. Open3DVideo registers one with Electra (H.264, WP-V4) and LibVpx (VP8 and
+ * VP9, WP-VC2) backends.
  *
  * Like the audio decoders (O3DAudio::FFrameDecoder), a call appends its output to an array the
  * caller owns. Unlike them, output may come later than its input: Electra's decoders take an

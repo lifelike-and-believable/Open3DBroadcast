@@ -196,8 +196,8 @@ later PRs need a fixed wire contract.
    |---|---|---|---|
    | H.264 | NVENC, AMF or the Media Foundation encoder MFT, picked per GPU (item 7) | Electra Media Foundation | **Default.** Proven by the spike on NVIDIA (NVENC, MF decode); AMF and the MFT unverified (Q7) |
    | AV1 | NVENC, where the GPU reports AV1 (RTX 40 and newer) | Electra `AV1DecoderElectra`, or NVDEC | Selectable. Unproven on MoQ: desk check owed (Q7) |
-   | VP8 | LibVpx (AVCodecs), software | LibVpx (AVCodecs) or Electra VPx | Selectable. Unproven on MoQ: desk check owed (Q7) |
-   | VP9 | LibVpx (AVCodecs), software | LibVpx (AVCodecs) or Electra VPx | Selectable. Unproven on MoQ: desk check owed (Q7) |
+   | VP8 | LibVpx (AVCodecs), software | LibVpx (AVCodecs) | Selectable, and the fallback when no encoder takes the chosen codec (WP-VC2). Encode and decode tested in CI; unproven on MoQ: desk check owed (Q7) |
+   | VP9 | LibVpx (AVCodecs), software | LibVpx (AVCodecs) | Selectable (WP-VC2). Encode and decode tested in CI; unproven on MoQ: desk check owed (Q7) |
 
    **Counsel's condition, which the code keeps:** H.264 is encoded only by OS and driver hardware encoders and decoded
    only by Electra's Media Foundation decoder; no H.264 code ships with the plugin; `check-no-video-codecs.sh` is the
@@ -214,6 +214,13 @@ later PRs need a fixed wire contract.
      The factory holds the backends as an ordered table and, by default (Auto), takes the first that encodes the
      codec; the user can name one instead (`FO3DVideoEncoderConfig::PreferredBackend`, the capture component's
      **Encoder Backend**), and then gets that backend or no encoder, never a silent fallback (WP-VC1).
+   - **LibVpx** (WP-VC2): the engine's LibVpxCodecs plugin, enabled from the `.uplugin`, in libvpx's realtime one-pass
+     CBR mode with no lag. It encodes from CPU memory (tightly packed I420), so the encoding sink asks the capture for
+     read-back BGRA frames (`GetFrameStorage`) when the codec's first backend is LibVpx, and GPU frames otherwise.
+     When the chosen codec has no encoder on the machine (H.264 or AV1 without a hardware encoder) and the backend is
+     Auto, the capture sends **VP8** instead, logs one warning naming both codecs, and reports VP8 in its stats. VP8 rather than VP9
+     as the fallback is a guess pending the CPU cost measurements at the desk (V4). A named backend never falls back
+     to VP8; forcing LibVpx makes the sink take CPU frames whatever the codec.
    - **MediaFoundation**: the Windows Media Foundation H.264 encoder MFT, an operating-system component that reaches
      Intel Quick Sync and other vendors' hardware MFTs. AVCodecs has no Media Foundation video encoder (WMFCodecs is
      audio only), so this backend is our own small wrapper behind `IO3DVideoEncoder`. **Unverified:** nothing has
