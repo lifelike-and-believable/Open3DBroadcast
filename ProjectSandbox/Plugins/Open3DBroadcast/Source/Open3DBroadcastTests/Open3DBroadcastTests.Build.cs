@@ -48,7 +48,9 @@ public class Open3DBroadcastTests : ModuleRules
             // The code-built skeletal mesh (O3DTestSkeletalMesh.cpp) constructs LOD render data.
             "RenderCore",
             "RHI",
-            "Open3DBroadcastEditor"
+            "Open3DBroadcastEditor",
+            // The WP-V3 video tests: capture pacing, the encode queue and sink, the encoder factory.
+            "Open3DVideo"
         };
         // Loopback has no Testing header: its tests create it through the registry by name.
 

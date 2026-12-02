@@ -117,6 +117,8 @@
 // IO3DVideoEncoder, IO3DVideoEncoderFactory, IO3DVideoDecoder and IO3DVideoDecoderFactory are new
 // in Open3DShared, and FO3DRuntimeContext gained the video factory setters and getters (and changed
 // layout), so a transport reaches the host's codecs without depending on Open3DVideo.
+// WP-V3 is part of 5 as well: IO3DSenderVideoSink gained GetFrameStorage (default GpuTexture), so
+// a sink that encodes from CPU memory (WebRTC Path A) asks the capture for read-back BGRA frames.
 
 namespace O3DTransport
 {
