@@ -3,7 +3,7 @@
 #if O3D_WITH_TRANSPORT_WEBRTC // Whole file: without the transport the module is a stub (O3DWebRtcBuildFlags).
 
 //
-// WP-A1 PR 4f: the WebRTC add-on on the shared transport blocks (docs/adr/0007, addendum PR 4f).
+// WP-A1 PR 4f: the WebRTC transport on the shared transport blocks (docs/adr/0007, addendum PR 4f).
 //
 // The receiver hands data-channel frames and control from LiveKit's threads to Poll through
 // FO3DSendQueue (frames: RefuseNewest, 16 MiB) and delivers them through FO3DUnifiedReceiveDemux;
@@ -18,7 +18,7 @@
 // Everything runs against a fake LiveKit function table (FLkFfiApi, ADR 0006 F2); nothing touches
 // the network or livekit_ffi.dll. Like the real library, the fake makes no callback after the
 // call that clears it, or lk_client_destroy, has returned (livekit_ffi.h), so the Stop tests below
-// exercise the same contract the add-on relies on.
+// exercise the same contract the transport relies on.
 //
 
 #if WITH_DEV_AUTOMATION_TESTS

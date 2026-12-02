@@ -3,10 +3,11 @@
 #pragma once
 
 // Test-only. IOpen3DSender::Send(const O3DS::SubjectList&) was deleted in WP-A1 PR 5b (ADR 0007
-// step 5); the add-on's tests that sent a SubjectList use this instead. It does what the WebRTC
+// step 5); the WebRTC tests that sent a SubjectList use this instead. It does what the WebRTC
 // sender's Send did: serialize the list once and send the bytes with SendSerialized under the
-// first subject's name. The add-on's tests cannot use Open3DBroadcastTests (an editor module the
-// Fab package does not ship), which has the same helper (O3DTests::SendSubjectList).
+// first subject's name. These tests live in the Runtime module, which cannot depend on the
+// editor module Open3DBroadcastTests and its same helper (O3DTests::SendSubjectList) until
+// WP-T2e moves them there.
 
 #if WITH_DEV_AUTOMATION_TESTS
 

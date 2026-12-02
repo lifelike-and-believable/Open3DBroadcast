@@ -6,23 +6,22 @@ Open3DBroadcast streams skeletal animation and animation curves (morph targets) 
 
 - **The Open3DStream core library** (`src/o3ds`): the FlatBuffers data model, serialization with delta updates, the frame and envelope wire format, sequencing, reordering and prediction. The Unreal plugin compiles a copy of it.
 - **Open3DBroadcast**, the Unreal Engine plugin (`ProjectSandbox/Plugins/Open3DBroadcast`): sends and receives Open3DStream data between Unreal instances over pluggable transports, with LiveLink on the receiving side.
-- **Open3DBroadcastWebRTC**, a free add-on plugin (`ProjectSandbox/Plugins/Open3DBroadcastWebRTC`) that adds a WebRTC (LiveKit) transport.
-- **ProjectSandbox**, the Unreal project used to develop and test both plugins.
+- **ProjectSandbox**, the Unreal project used to develop and test the plugin.
 - Command-line apps (`apps/`).
 
-## Unreal Engine plugins
+## Unreal Engine plugin
 
-| | Open3DBroadcast | Open3DBroadcastWebRTC |
-|---|---|---|
-| Engine | Unreal Engine 5.7 and 5.8 | Unreal Engine 5.7 and 5.8 |
-| Platform | Win64 (Editor, Game and Client targets) | Win64 |
-| Status | Beta; the MoQ transport is Experimental | Beta |
-| Transports | Loopback, Sockets (TCP/UDP), NNG, MoQ (draft-ietf-moq-transport-18) | WebRTC through LiveKit |
-| Docs | [README](ProjectSandbox/Plugins/Open3DBroadcast/README.md), [User Guide](ProjectSandbox/Plugins/Open3DBroadcast/USER_GUIDE.md), [Transport comparison](ProjectSandbox/Plugins/Open3DBroadcast/Transport_Module_Comparison.md) | [README](ProjectSandbox/Plugins/Open3DBroadcastWebRTC/README.md), [User Guide](ProjectSandbox/Plugins/Open3DBroadcastWebRTC/USER_GUIDE.md) |
+| | Open3DBroadcast |
+|---|---|
+| Engine | Unreal Engine 5.7 and 5.8 |
+| Platform | Win64 (Editor, Game and Client targets) |
+| Status | Beta; the MoQ transport is Experimental |
+| Transports | Loopback, Sockets (TCP/UDP), NNG, MoQ (draft-ietf-moq-transport-18), WebRTC through LiveKit |
+| Docs | [README](ProjectSandbox/Plugins/Open3DBroadcast/README.md), [User Guide](ProjectSandbox/Plugins/Open3DBroadcast/USER_GUIDE.md), [Transport comparison](ProjectSandbox/Plugins/Open3DBroadcast/Transport_Module_Comparison.md) |
 
-The add-on depends on Open3DBroadcast and is installed next to it (ADR 0002).
+WebRTC was a separate add-on plugin, Open3DBroadcastWebRTC, until WP-F12 moved it back into Open3DBroadcast (ADR 0018).
 
-What the plugins provide:
+What the plugin provides:
 
 - **Sender:** `UO3DSenderComponent` captures a skeletal mesh's pose and animation curves and streams them under a subject name. `UO3DSenderAudioCaptureComponent` sends audio with it.
 - **Receiver:** a LiveLink source, **Open3DStream Receiver**, that exposes each received subject as a LiveLink subject. `UO3DRemoteAudioComponent` plays received audio.
@@ -30,10 +29,10 @@ What the plugins provide:
 
 ### Install from source
 
-1. Copy `ProjectSandbox/Plugins/Open3DBroadcast` (and `Open3DBroadcastWebRTC` if you want WebRTC) into your project's `Plugins/` folder.
-2. Enable the plugins in **Edit → Plugins** and build your editor target.
+1. Copy `ProjectSandbox/Plugins/Open3DBroadcast` into your project's `Plugins/` folder.
+2. Enable the plugin in **Edit → Plugins** and build your editor target.
 
-No CMake or pre-build step is needed. The plugin compiles the o3ds core from a copy in its `Source/` folder, and its prebuilt third-party libraries (Opus, NNG, moq-ffi; livekit_ffi in the add-on) are committed there too.
+No CMake or pre-build step is needed. The plugin compiles the o3ds core from a copy in its `Source/` folder, and its prebuilt third-party libraries (NNG, moq-ffi, livekit_ffi) are committed there too.
 
 ### First stream
 

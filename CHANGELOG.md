@@ -255,6 +255,39 @@ Not a wire change: the O3DS protocol is untouched.
   tests wait for the worker. `plugin-with-webrtc` floor 584 to 592.
 - Not yet checked live: a real LiveKit room under load.
 
+### WebRTC back in the main plugin (WP-F12, ADR 0018)
+
+Not a wire change: the O3DS protocol and the transport API version (5) are unchanged.
+
+- `Open3DTransportWebRTC` and its `livekit_ffi` moved (`git mv`) from the `Open3DBroadcastWebRTC`
+  add-on into `Open3DBroadcast/Source/` and are listed in `Open3DBroadcast.uplugin`. The add-on
+  plugin is gone; a project that installed it deletes its folder. Saved `webrtc.*` options and
+  credentials are unchanged.
+- `livekit_ffi.dll` is still delay-loaded and loaded through `FO3DFfiLibrary`, now from
+  Open3DBroadcast's folder: a missing or broken DLL leaves only WebRTC unregistered.
+- Removed because they existed only for the separate plugin: the module's startup check of
+  `O3D_TRANSPORT_API_VERSION` against the host (the macro, `GetHostApiVersion` and the registry's
+  descriptor check stay for transports in other plugins) and its test
+  `Transport.WebRTC.AddOn.ApiVersionCheck`; `O3DWebRtcBuildFlags` (`O3D_WITH_TRANSPORT_WEBRTC` is now
+  read by `O3DBuildFlags`, and `Build-FlagCombinations.ps1` gains `no-webrtc`);
+  `Build-WebRTCAddOn.ps1` and the add-on build and test steps of PR CI, the nightly and the
+  release; the release's add-on zips and the `O3D_PUBLISH_WEBRTC_ADDON` variable;
+  `release-version.py archives --addon-packages/--publish-addon`; `check-no-video-codecs.sh
+  --addon`; the add-on paths in the copyright, runtime-editor-deps, transport-metrics, UE_LOG
+  and core-sync checks; `fab-package.py`'s rejection of WebRTC (`ADDON_ONLY_MODULES`).
+- Tests: `Transport.WebRTC.AddOn.*` are now `Transport.WebRTC.Module.LiveKitLibraryIsInPlugin` and
+  `.RegistersTransport`. The WebRTC tests stay in the module's `Private/Tests` (WP-T2e moves them
+  to `Open3DBroadcastTests`) and are left out of the Fab zip (`Build/Fab/exclude-files.txt`). One
+  test floor, `plugin`, 591 (the old `plugin-with-webrtc` 592, less the removed API version test).
+- Fab package: `fab-package.py` checks ADR 0018's gates G-W1 (the codec scan on the staged
+  `livekit_ffi.dll`) and G-W2 (`livekit_ffi.dll` and its `.lib` in the licence index, and
+  `LICENSE`, `THIRD_PARTY_NOTICES.md`, `LICENSE-libwebrtc.md` and `THIRD_PARTY_LICENSES_RUST.md`
+  next to them). G-W3 (counsel) and G-W4 (Fab rules) are recorded in `docs/fab/requirements.md`.
+- Docs: the add-on's README, USER_GUIDE and THIRD_PARTY_LICENSES are merged into the plugin's
+  README, USER_GUIDE ("WebRTC Transport") and THIRD_PARTY_LICENSES.
+- Not verified: the UE build and the automation tests (no UE in the environment that made the
+  change); BuildPlugin on the Fab zip with WebRTC in it.
+
 ### Core library (`src/o3ds`)
 
 - `ConcealmentEngine` with a null predictor falls back to `HoldPredictor` (freeze on loss) instead of crashing on the first frame (WP-Q1; CORE-25, maintainer decision 2026-10-07). Every caller passes a predictor today. `src/o3ds/o3ds.h`, included by nothing since `o3ds.cpp` went in #440 and duplicating `o3ds_version.h`, is removed. Test: `core.concealment_tests` ConcealmentEngine_NullPredictor_HoldsLastRealPose.

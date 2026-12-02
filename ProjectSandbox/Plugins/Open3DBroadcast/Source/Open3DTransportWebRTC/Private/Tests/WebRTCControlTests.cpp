@@ -10,8 +10,8 @@
 // a room. Nothing touches the network or livekit_ffi.dll.
 //
 // The control conformance cases (ControlRoundTrip, ControlRejectedWhenNotRunning,
-// ControlStopWhileSending) live in Open3DBroadcastTests, which cannot reach this add-on: its
-// WebRTC profile is deferred to an add-on test module (WP-T2e). The cases below cover the same
+// ControlStopWhileSending) live in Open3DBroadcastTests, which cannot reach this module's private
+// classes: its WebRTC profile is deferred (WP-T2e). The cases below cover the same
 // contract for WebRTC until that module exists.
 
 #if WITH_DEV_AUTOMATION_TESTS

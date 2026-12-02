@@ -4,10 +4,7 @@
 
 ## Executive Summary
 
-Open3DBroadcast has six transports in five modules. Loopback, TCP, UDP, NNG and MoQ ship in the Open3DBroadcast plugin; WebRTC ships in the free **Open3DBroadcastWebRTC** add-on plugin, installed next to it. Each implements the `IOpen3DSender` and `IOpen3DReceiver` interfaces and registers under a name that the sender's **Transport Name** and the LiveLink source's **Transport** list. Every transport carries motion capture, audio and control. They differ in network topology, delivery guarantee, threading and intended use.
-
-> **Available in:** every WebRTC section below applies only when the Open3DBroadcastWebRTC
-> add-on is installed. The other transports are always present.
+Open3DBroadcast has six transports in five modules. All of them ship in the Open3DBroadcast plugin. Each implements the `IOpen3DSender` and `IOpen3DReceiver` interfaces and registers under a name that the sender's **Transport Name** and the LiveLink source's **Transport** list. Every transport carries motion capture, audio and control. They differ in network topology, delivery guarantee, threading and intended use.
 
 > **Naming:** *Open3DBroadcast* is the Unreal Engine plugin. *Open3DStream* is the
 > streaming protocol and core C++ library (`o3ds`) it is built on.
@@ -22,7 +19,7 @@ Open3DBroadcast has six transports in five modules. Loopback, TCP, UDP, NNG and 
 | `Open3DTransportSockets` | **TCP**, **UDP** | Direct streaming between two machines on a LAN | Network (TCP or UDP) | Unreal `Sockets` and `Networking` modules |
 | `Open3DTransportNNG` | **NNG** | Several receivers on a LAN (Pub/Sub), or a reliable link (Pair, Push/Pull) | Network (TCP) | NNG library (static) |
 | `Open3DTransportMoQ` (Experimental) | **MoQ** | Streaming through a relay | Network (QUIC, via a relay) | moq-ffi library (`moq_ffi.dll`) |
-| `Open3DTransportWebRTC` (add-on) | **WebRTC** | Internet, NAT traversal, LiveKit rooms | Network (WebRTC, via a LiveKit server) | LiveKit FFI library (`livekit_ffi.dll`) |
+| `Open3DTransportWebRTC` | **WebRTC** | Internet, NAT traversal, LiveKit rooms | Network (WebRTC, via a LiveKit server) | LiveKit FFI library (`livekit_ffi.dll`) |
 
 Every module is Win64 only, for editor and game targets (no Server or Program targets).
 
@@ -271,9 +268,9 @@ While idle for `tcp.keepalive` ms the sender writes a keepalive frame whose payl
 
 ---
 
-### 3.4 **WebRTC Transport** (Open3DBroadcastWebRTC add-on)
+### 3.4 **WebRTC Transport**
 
-**Location**: `Source/Open3DTransportWebRTC/` in the Open3DBroadcastWebRTC add-on plugin
+**Location**: `Source/Open3DTransportWebRTC/`
 
 **Architecture**:
 - Based on the LiveKit FFI library (`livekit_ffi.dll`)
@@ -292,7 +289,7 @@ While idle for `tcp.keepalive` ms the sender writes a keepalive frame whose payl
 - **Token-based auth**: a LiveKit access token, set as a credential or fetched from a token endpoint
 - **Delivery**: reliable and ordered by default; unreliable with `webrtc.prefer_lossy`. A frame of more than 15,000 bytes is refused (`TooLarge`). With `webrtc.prefer_lossy`, frames above 1,300 bytes are sent reliably
 
-**Configuration** (keys; the add-on's USER_GUIDE has the details):
+**Configuration** (keys; the USER_GUIDE's WebRTC section has the details):
 - `webrtc.url` - LiveKit server URL (for example `wss://myserver.livekit.cloud`)
 - `webrtc.room` - Room name
 - `webrtc.token` - Access token for manual mode. A credential: set it with **Set Transport Secret** or in the panel's credential row, never in saved options
@@ -307,8 +304,7 @@ While idle for `tcp.keepalive` ms the sender writes a keepalive frame whose payl
 - Works across networks and NAT, through a LiveKit server
 - Room-based N:M topology
 - Needs a LiveKit server and access tokens
-- Runtime dependency on `livekit_ffi.dll`
-- Each add-on build works only with the Open3DBroadcast release it was built for
+- Runtime dependency on `livekit_ffi.dll`; without it only WebRTC is unavailable
 
 **Use Cases**:
 - Streaming over the internet
@@ -404,7 +400,7 @@ Delivery per transport:
 | **UDP** | One datagram per envelope, queued and sent by the worker | Unreliable, unordered | Never fragmented; refused if `udp.maxdatagram` is below the envelope size. Events rely on redundant copies, values on snapshots |
 | **NNG** | Envelope on the same socket and queue as frames | Pair and Push/Pull: reliable, ordered. Pub/Sub: treated as unreliable | |
 | **MoQ** | Separate publisher on `control/<session>` (track name as for mocap), announced on every connect with stream delivery whatever `delivery_mode` says | Treated as unreliable; not ordered against mocap (MoQ orders nothing across tracks) | `SendControl` is refused until the control track exists. A custom `track_namespace` without a `mocap/` or `audio/` prefix gets `control/` prepended. Receivers subscribe whenever a control sink is set. Control never moves a frame, byte or drop counter |
-| **WebRTC** (add-on) | Reliable, ordered LiveKit data on the `__o3d.ctl` label | Receiver queue capped at 1,024 envelopes, delivered on Poll | Refused while not connected; classified by envelope bytes, so plain mocap on `__o3d.ctl` stays mocap |
+| **WebRTC** | Reliable, ordered LiveKit data on the `__o3d.ctl` label | Receiver queue capped at 1,024 envelopes, delivered on Poll | Refused while not connected; classified by envelope bytes, so plain mocap on `__o3d.ctl` stays mocap |
 
 **Redundancy:** each event is sent `ControlEventRedundancy` times (default 3,
 range 1 to 5) on consecutive sender ticks, on every transport, and receivers
@@ -489,7 +485,7 @@ it applies equally to every transport in this document.
 ### WebRTC
 - **Connection failures**: LiveKit reconnects
 - **Send refused by LiveKit**: `DroppedBackpressure`, counted in `DroppedFrames` and `SendErrors`
-- **Frame larger than 15,000 bytes**: refused (`TooLarge`); the add-on logs an error and the sender component a warning
+- **Frame larger than 15,000 bytes**: refused (`TooLarge`); the transport logs an error and the sender component a warning
 - **Receiver backlog**: frames beyond 16 MiB waiting for `Poll` are refused and counted in `DroppedFrames`
 - **Token expiry**: with automatic token fetch the token is refreshed before it expires; a manual token must be replaced by you
 
@@ -581,12 +577,12 @@ Options are key-value pairs. The same keys work in the editor panels (by their p
 | Sender | `MoQ` | `relay_url` = `https://relay.example.com:443`, `track_namespace` = `mocap/stage1`, `track_name` = `performer1`, `delivery_mode` = `datagram` (optional) |
 | Receiver | `MoQ` | `relay_url` = `https://relay.example.com:443`, `track_namespace` = `mocap/stage1`, `track_name` = `performer1` |
 
-### WebRTC (add-on)
+### WebRTC
 | End | Transport | Options |
 |-----|-----------|---------|
 | Sender and receiver | `WebRTC` | `webrtc.url` = `wss://myserver.livekit.cloud`, `webrtc.room` = `stage` |
 
-The access token is a credential: set it with **Set Transport Secret** (key `webrtc.token`) or in the panel's credential row, or use automatic token fetch (`webrtc.useAutoTokenFetch` = `true`, `webrtc.tokenEndpointUrl`). The add-on's USER_GUIDE has the details.
+The access token is a credential: set it with **Set Transport Secret** (key `webrtc.token`) or in the panel's credential row, or use automatic token fetch (`webrtc.useAutoTokenFetch` = `true`, `webrtc.tokenEndpointUrl`). The USER_GUIDE's WebRTC section has the details.
 
 In C++, the sender component takes the same keys:
 
@@ -639,7 +635,7 @@ Sender->StartCapture();
 | **LAN, one receiver** | TCP | Reliable, simple to set up, no external dependency |
 | **Low-latency LAN** | UDP | No waiting for lost datagrams; loss is acceptable |
 | **One-to-many LAN** | NNG (Pub/Sub) or UDP (multicast) | One stream to several receivers |
-| **Across networks** | WebRTC (add-on) | NAT traversal through a LiveKit server |
+| **Across networks** | WebRTC | NAT traversal through a LiveKit server |
 | **Across networks without a LiveKit server** | MoQ (Experimental) | Outbound QUIC to a draft-18 relay; no signalling service to run |
 | **Development and debugging** | Loopback or TCP | Loopback in one process, TCP between two |
 | **Firewalled networks** | WebRTC or MoQ | Outbound connections only |
@@ -664,7 +660,7 @@ All transports implement the same interfaces, so a sender component or a LiveLin
 - **TCP** for reliable streaming to one receiver on a LAN
 - **UDP** for the lowest latency on a LAN, and multicast to several receivers
 - **NNG** for several receivers (Pub/Sub) or a reliable link opened from either end
-- **WebRTC** (add-on) for streaming across networks through a LiveKit server
+- **WebRTC** for streaming across networks through a LiveKit server
 - **MoQ** (Experimental) for streaming across networks through a relay, without a signalling service
 
 ---
@@ -677,7 +673,7 @@ All transports implement the same interfaces, so a sender component or a LiveLin
 - Open3DTransportNNG
 - Open3DTransportSockets (TCP + UDP)
 - Open3DTransportMoQ
-- Open3DTransportWebRTC (Open3DBroadcastWebRTC add-on)
+- Open3DTransportWebRTC
 
 **File locations**:
 - Transport interfaces and registry: `Source/Open3DShared/Public/Transport/`
