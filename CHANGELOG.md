@@ -502,6 +502,87 @@ implements the video seams of WP-V2 and changes none of them.
   `FO3DVideoEncoderFactoryTestAccess`, `.CaptureComponent.PassesEncoderBackend`,
   `.EncodingSink.PassesAndReportsBackend`). The `plugin` test floor rises by 6, to 662.
 
+### Video: VP8 and VP9 through the engine's libvpx (WP-VC2, [ADR 0016](docs/adr/0016-video-over-moq.md))
+
+- **`FO3DVideoEncoderLibVpx`** implements `IO3DVideoEncoder` over the engine's AVCodecs with
+  libvpx: VP8 and VP9 in software, realtime one-pass CBR with no lag, keyframes at the interval
+  and on request. It encodes CPU frames, converted by the new `O3DVideo::BgraToI420` (BT.709
+  limited range, packed I420). It is the `LibVpx` row of `FO3DVideoEncoderFactory`'s backend table, after
+  NVENC, so every machine reports VP8 and VP9; the capture component's **Encoder Backend** gains
+  **libvpx (software)**.
+- **`FO3DVideoDecoderLibVpx`** decodes VP8 and VP9 to I420 (`CpuI420` only);
+  `FO3DVideoDecoderFactory` offers it beside Electra's H.264.
+- **The capture component** gets **VP8** and **VP9** codecs (appended to `EO3DVideoCaptureCodec`,
+  so saved values keep their meaning; H.264 stays the default). The encoding sink asks for
+  read-back CPU frames when the backend that will encode is LibVpx (the chosen **Encoder
+  Backend**, or in Auto the codec's first backend), and GPU frames otherwise. In Auto, when the
+  machine has no encoder for the chosen codec (H.264 or AV1 without a hardware encoder), it
+  sends **VP8** instead, logs one warning naming both codecs, and **Get Capture Stats** reports
+  the codec in use (new `Codec` field). VP8 rather than VP9 as the fallback is a guess pending
+  CPU measurements at the desk (ADR 0016 V4). A chosen backend never falls back to VP8 (WP-VC1:
+  that backend or no video).
+- **The `.uplugin` enables LibVpxCodecs** on Win64, and `Open3DVideo` depends on it. libvpx is
+  part of the engine: no codec code ships with the plugin. No wire change: the payload already
+  carried codecs 6 VP8 and 7 VP9.
+- Tests: 7 new (`Open3DBroadcast.Video.Pixels.BgraToI420LimitedRange`,
+  `.EncodingSink.FallsBackToVP8`, `.LibVpx.VP8StartsWithKeyframe`, `.LibVpx.VP9StartsWithKeyframe`,
+  `.LibVpx.VP8RoundTrip`, `.LibVpx.VP9RoundTrip`, `.LibVpx.DecodingSinkShowsVP8Stream`), which
+  run real libvpx and need no GPU; `.Module.RegistersEncoderFactory` and
+  `.Module.RegistersDecoderFactory` now expect VP8 and VP9; `.EncoderFactory.AutoPicksFirstSupporting`
+  now expects the table NVENC, LibVpx; `.EncodingSink.FallsBackToVP8` and
+  `.CaptureComponent.PassesEncoderBackend` also check a forced backend. The `plugin` test floor
+  rises by 7, to 669.
+- Not verified: the UE build and the automation tests (no UE in the environment that made the
+  change); VP8/VP9 over a live MoQ relay; the CPU cost at 1080p30.
+
+### AMD AMF H.264 encoder backend (WP-VC3, [ADR 0016](docs/adr/0016-video-over-moq.md))
+
+- **H.264 on AMD GPUs**: `FO3DVideoEncoderAMF` encodes through the engine's AMFCodecs behind the
+  AVCodecs RHI encoder (D3D12 or D3D11): H.264 High, CBR or VBR, low-latency usage, no B-frames.
+  It answers only for H.264, on an AMD GPU (`IsRHIDeviceAMD`) after the engine's AVCodecs device
+  has its RHI context. AMFCodecs repeats SPS and PPS only on keyframes it is asked for, so AMF's
+  own IDR period is off and the encoder forces each keyframe on the configured interval
+  (`O3DVideo::FKeyframeSchedule`); a late joiner needs no init segment. WebRTC's host encoder
+  hook offers it with no WebRTC change.
+- **The `.uplugin` enables AMFCodecs** on Win64. AMF is part of the AMD driver: no codec code
+  ships with the plugin.
+- The backend table is **NVENC, AMF, then LibVpx** (after WP-VC2); the capture component's
+  **Encoder Backend** gains **AMD AMF**. NVENC and AMF share the AVCodecs config mapping and encode call
+  (`Private/AVCodecs/O3DAVCodecsEncoding.h`); NVENC's behaviour is unchanged.
+- Tests: 4 more, none needing a GPU (`Open3DBroadcast.Video.EncoderAMF.Support.*`,
+  `.CaptureComponent.PassesAMFBackend`, `.AccessUnits.KeyframeSchedule`). The `plugin` test
+  floor rises by 4, to 673. Not run on AMD hardware: an RX 6000/7000 sending H.264 over MoQ and
+  through WebRTC's host encoder hook is a desk check.
+
+### Media Foundation hardware H.264 encoder (WP-VC4, [ADR 0016](docs/adr/0016-video-over-moq.md))
+
+- **`FO3DVideoEncoderMediaFoundation`**: H.264 through a hardware encoder MFT of Windows Media
+  Foundation, for Intel Quick Sync and any GPU whose driver registers one. It enumerates with
+  `MFTEnumEx` (hardware only, sorted) and never uses Microsoft's software H.264 MFT or an MFT of
+  a vendor other than the rendering adapter's. The capture's Shared BGRA texture is opened on
+  the backend's own D3D11 device on the RHI's adapter (D3D12 or D3D11 RHI), converted to NV12
+  BT.709 limited range by the GPU's video processor and given to the asynchronous MFT through an
+  `IMFDXGIDeviceManager`; no CPU readback. Settings: low latency mode, CBR (or peak-constrained
+  VBR), mean bitrate, GOP from the keyframe interval, no B-frames, Main profile; keyframe
+  requests use `CODECAPI_AVEncVideoForceKeyFrame`. Output is Annex B; a keyframe without SPS
+  and PPS gets the last ones in front. The plugin ships no codec code; it drives the OS's MFT.
+- **Encoder Backend** gains **Media Foundation (hardware)**, appended to
+  `EO3DVideoCaptureEncoderBackend` so saved values keep their meaning. The factory's table is
+  NVENC, AMF, Media Foundation, then LibVpx: in Auto the GPU vendors' own encoders come first,
+  the MFT catches Intel and the rest, and the software fallback comes last. The encoding sink
+  gives it GPU frames (only LibVpx asks for read-back CPU frames). WebRTC's host encoder offers H.264 on such machines with no
+  WebRTC change, since it registers what the factory reports.
+- **`Open3DVideo` links `mfplat.lib` and `mfuuid.lib`** on Win64 and delay-loads `mfplat.dll`,
+  so the module loads on Windows N editions without the Media Feature Pack (the backend then
+  reports no codec).
+- Tests: 7 more (`Open3DBroadcast.Video.MediaFoundation.*`): MFT selection from fake
+  `MFTEnumEx` attributes, config to codec API values, keyframe and parameter set handling, no
+  H.264 without a D3D RHI, and one encode of synthetic frames through a hardware MFT that
+  reports itself skipped on a machine without one. `.EncoderFactory.AutoPicksFirstSupporting`
+  now expects the table NVENC, AMF, MediaFoundation, LibVpx. The `plugin` test floor rises by
+  7, to 683.
+  Not run on Intel hardware.
+
 ### Video receiver: AV1 decode through NVDEC and UE 5.8 Electra (WP-VC5, [ADR 0016](docs/adr/0016-video-over-moq.md))
 
 - **AV1 is decoded** on the receive side (maintainer decision, 2026-12-02). The decoder factory
@@ -524,7 +605,7 @@ implements the video seams of WP-V2 and changes none of them.
   `.Backends.ElectraOnlyFrom58`, `.Decoder.EmbeddedSample`, which decodes a 67-byte embedded
   AV1 stream wherever this run has a decoder, `Video.AccessUnits.AV1CodecString`), and
   `Video.Module.RegistersDecoderFactory` now expects AV1 exactly when a backend can decode it
-  (it pinned "no AV1 decoder"). The `plugin` test floor rises by 4, to 666.
+  (it pinned "no AV1 decoder"). The `plugin` test floor rises by 4, to 687.
 - Not verified: the UE build and the automation tests (no UE in the environment that made the
   change); NVDEC decode on an NVIDIA GPU (the CI tests run under NullRHI, where there is no CUDA
   context); AV1 end to end on MoQ; the cost of reading Electra's AV1 picture from a D3D12 upload
@@ -663,6 +744,23 @@ implements the video seams of WP-V2 and changes none of them.
   `test/tcp_stream_parser_tests.cpp` and a `tcp_stream` fuzz target.
 
 ### Fixed
+
+- WebRTC video with a host encoder (WP-VC6; [ADR 0016](docs/adr/0016-video-over-moq.md),
+  [ADR 0018](docs/adr/0018-webrtc-and-video-in-fab-1-0.md)): the sender no longer hands
+  livekit_ffi a texture whose copy the GPU has not finished. The video capture component writes
+  a fence after its copy, and NVENC does not wait for it; the WebRTC video worker passed the
+  oldest queued frame to `lk_video_track_capture_native` at once, so the encoder could read a
+  half-written or stale texture (torn or repeated frames). The worker now leaves the oldest
+  frame queued until its fence signalled and polls every millisecond meanwhile, as the MoQ
+  encoding sink does; a newer frame never overtakes it, and the queue's DropOldest still bounds
+  the wait. CPU frames (libwebrtc's software encoders) are unchanged. The fence test moved from
+  `FO3DVideoEncodingSink::IsFrameReadable` (removed) to `FO3DVideoFrame::IsReadable`
+  (Open3DShared, transport API 5, unreleased, no bump), which both sinks use. Not a wire change.
+  Tests: `Open3DBroadcast.Transport.WebRTC.Video.Sender.HostEncoderWaitsForCaptureFence`,
+  `.PendingFenceKeepsCaptureOrder` and `Open3DBroadcast.Shared.VideoFrame.ReadableOnlyAfterFence`
+  (which takes over the two `IsFrameReadable` checks of `Video.EncodeQueue.WaitsForOldestFence`).
+  The `plugin` test floor rises by 3, to 676. Not verified with a GPU: the UE build and the
+  automation tests run in CI only, and a live H.264 WebRTC stream from NVENC needs the desk.
 
 - Repeater: stopping the relay no longer crashes or hangs it now and then. `Relay::Stop` closed the NNG sockets from its own thread while `Run` was receiving on another, which NNG 1.3.2 does not survive: a timed receive that expired as the socket closed locked the freed queue (`panic: pthread_mutex_lock: Invalid argument`, seen in the ASan CI run of `core.repeater_tests`, or a hang), and a receive queued just after the close never returned. `Run` now closes the sockets itself once its receive has returned, and `Stop` closes them only when `Run` is not running; `Stop` ends `Run` within one receive timeout (`RelayOptions::receiveTimeoutMs`). New test `Repeater_StopRacesReceiveRepeatedly`.
 - Core tests: two more `core.repeater_tests` cases no longer fail at random on a loaded machine. `Repeater_RelaysEveryMessageInOrderPerSender` sent 400 messages through a relay send queue of 256 and a subscriber receive queue of 128, and pub and sub drop when their queue is full, so a reader thread scheduled late lost messages; both queues now hold every message. `Repeater_OversizeMessageClosesOnlyThatSender` waited for the relay's sender count to fall, but NNG redials after a random delay that can be close to 0, so the count could be back before a poll saw it drop; the test now waits for the oversize sender's own socket to report the dropped connection. Test-only.
@@ -943,6 +1041,7 @@ implements the video seams of WP-V2 and changes none of them.
   - **Options moq-ffi always rejects are caught in `Initialize`.** Empty namespace fields are removed (`/mocap//stage/` is `mocap/stage`, on the sender and the receiver alike). `InvalidConfig`: a namespace with more than 32 fields; a Relay Token that is not one URL path segment of plain printable ASCII (no `%`, nothing the URL would escape) or that makes the path longer than 1024 bytes; a Relay URL whose own path has an empty segment, a `%` or more than 1024 bytes. **Breaking** for a namespace typed with a leading, trailing or doubled `/`: it now names the track without the empty parts, which is what the other end must use too.
   - **moq-ffi v0.2.0.** `moq_ffi.dll`, its import library and `moq_ffi.h` are now release `v0.2.0` of moq-ffi (commit `2b25bd1`, built on `moq-transport` 0.17.1 from crates.io instead of the moq-rs draft-07 branch), byte-identical to the release assets; the hashes, build details and two known issues of that release are in `Source/Open3DTransportMoQ/ThirdParty/moq-ffi/README.md`. `ProjectSandbox/External/moq-ffi` points at the same commit. Every function, enum and callback type the module binds is unchanged. The licence notices are now generated (`cargo tree` for the 103 linked crates, `cargo about` for the texts in the new `CRATE_LICENSES.md`) instead of recovered from the binary; open for ADR 0002 G3: the mlkem-native attribution and where the OpenSSL/SSLeay acknowledgement must appear.
   - **moq-ffi v0.2.1.** The vendored binary moved on to `v0.2.1` (commit `2922b81`, same C API, same linked crates and licence texts; hashes in the vendored README). In stream mode the payloads a track publishes within 20 ms become one MoQ group on one QUIC stream: they arrive in order, and a burst published back to back arrives whole, also as a subscription's first data (with `v0.2.0` the relay cut it to its newest 8 payloads, so control cues sent in a reconnect burst could be lost). A stream reset loses the rest of its group; a payload cut off by a reset is no longer delivered truncated; a subscriber drops a payload over 16 MiB with a warning.
+  - **moq-ffi v0.2.2.** The vendored binary moved on to `v0.2.2` (commit `8988191`, same C API, same linked crates and licence texts: `Cargo.lock` is byte-identical to `v0.2.1`'s; hashes in the vendored README). A `moq_connect` that times out (30 s) now returns `MOQ_ERROR_TIMEOUT` instead of `MOQ_ERROR_CONNECTION_FAILED`, with the same message text; the plugin maps both codes to text only, so nothing changes for users. `moq_subscribe_announces` keeps accepted announcements alive (the plugin does not call it), and the `moq_ffi.h` doc for `moq_connect` says which code a timeout returns. moq-ffi's own live relay tests pass against Cloudflare's draft-18 relay (18 of 18 on Windows and on Linux in the `v0.2.2` release run).
   - **Ordering corrected in the docs.** MoQ's stream mode was described as delivering every frame in order. It does not: with `v0.2.0` each object travelled on a QUIC stream of its own, and objects published 20 ms apart arrived swapped through Cloudflare's relay (ADR 0005 Q5, answered); with `v0.2.1` that holds across 20 ms groups. The transport stays rated unreliable. Mocap is reordered by the receiver (16 frames or 50 ms); audio packets play in arrival order (a swap is a short click); control events fire in arrival order, values and clears are version-checked. USER_GUIDE ("Ordering over MoQ"), the module README, the comparison and the Delivery Mode tooltip say so.
   - **A publish on an ended session is not a refused namespace.** `moq_publish_data` returns `MOQ_ERROR_NOT_CONNECTED` once the publisher's session has ended, which can reach the sender's worker before the session's end reaches the game thread; the sender no longer drops the publisher and blames the relay token for it.
   - **O3DS protocol unchanged:** protocol 2 and `O3DS_VERSION_TAG` 1.1.0 stay; only the MoQ carrier changes, so no Schema/Protocol entry.

@@ -2,6 +2,9 @@
 
 #include "O3DVideoEncoderFactory.h"
 
+#include "AMF/O3DVideoEncoderAMF.h"
+#include "LibVpx/O3DVideoEncoderLibVpx.h"
+#include "MediaFoundation/O3DVideoEncoderMediaFoundation.h"
 #include "Misc/ScopeLock.h"
 #include "NVENC/O3DVideoEncoderNVENC.h"
 #include "O3DEngineCompat.h"
@@ -27,6 +30,11 @@ TArray<FO3DVideoEncoderBackendEntry> FO3DVideoEncoderFactory::DefaultBackends()
 {
 	return {
 		MakeEntry<FO3DVideoEncoderNVENC>(EO3DVideoEncoderBackend::NVENC),
+		MakeEntry<FO3DVideoEncoderAMF>(EO3DVideoEncoderBackend::AMF),
+		// After the vendors' own encoders in Auto; the MFT catches Intel and the rest.
+		MakeEntry<FO3DVideoEncoderMediaFoundation>(EO3DVideoEncoderBackend::MediaFoundation),
+		// Last: the software fallback.
+		MakeEntry<FO3DVideoEncoderLibVpx>(EO3DVideoEncoderBackend::LibVpx),
 	};
 }
 
@@ -118,6 +126,18 @@ TArray<EO3DVideoEncoderBackend> FO3DVideoEncoderFactoryTestAccess::DefaultBacken
 		Order.Add(Entry.Backend);
 	}
 	return Order;
+}
+
+bool FO3DVideoEncoderFactoryTestAccess::DefaultBackendSupports(EO3DVideoEncoderBackend Backend, EO3DVideoCodec Codec)
+{
+	for (const FO3DVideoEncoderBackendEntry& Entry : FO3DVideoEncoderFactory::DefaultBackends())
+	{
+		if (Entry.Backend == Backend)
+		{
+			return Entry.IsCodecSupported(Codec);
+		}
+	}
+	return false;
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS

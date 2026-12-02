@@ -28,8 +28,9 @@ public class Open3DVideo : ModuleRules
         });
 
         // The engine's AVCodecs plugins, enabled from the .uplugin (ADR 0016 Q10, assumed answer):
-        // AVCodecsCore and AVCodecsCoreRHI are the encoder API, NVCodecs registers NVENC behind it.
-        // NVENC lives in the GPU driver: no codec code ships with the plugin (ADR 0016 item 6).
+        // AVCodecsCore and AVCodecsCoreRHI are the encoder API; NVCodecs registers NVENC and
+        // AMFCodecs AMD's AMF behind it, so neither is a module dependency. NVENC and AMF live in the
+        // GPU driver: no codec code ships with the plugin (ADR 0016 item 6).
         PrivateDependencyModuleNames.AddRange(new string[]
         {
             "AVCodecsCore",
@@ -45,6 +46,16 @@ public class Open3DVideo : ModuleRules
             "NVCodecs",
             "CUDA"
         });
+
+        // LibVpxCodecs (the plugin of that name, enabled from the .uplugin) registers libvpx's VP8
+        // and VP9 encoders and decoders behind AVCodecsCore (FO3DVideoEncoderLibVpx,
+        // FO3DVideoDecoderLibVpx). No header of it is included; the dependency makes sure the
+        // module is built and loaded with this one. libvpx is part of the engine: no codec code
+        // ships with the plugin (ADR 0016 item 6).
+        if (Target.Platform == UnrealTargetPlatform.Win64)
+        {
+            PrivateDependencyModuleNames.Add("LibVpxCodecs");
+        }
 
         // The engine's Electra decoders (the ElectraCodecs and ElectraUtil plugins, enabled from the
         // .uplugin as AVCodecs is): H.264 is decoded only by Electra's Media Foundation decoder, a
@@ -68,6 +79,14 @@ public class Open3DVideo : ModuleRules
         if (Target.IsInPlatformGroup(UnrealPlatformGroup.Windows))
         {
             AddEngineThirdPartyPrivateStaticDependencies(Target, "DX11", "DX12");
+
+            // The Media Foundation encoder backend drives the OS's hardware H.264 encoder MFTs
+            // (MediaFoundation/O3DVideoEncoderMediaFoundation.cpp); no codec code ships with the
+            // plugin (ADR 0016 item 6). mfplat.dll is delay-loaded, as ElectraDecoders.Build.cs
+            // does, so the module still loads on a Windows N edition without the Media Feature
+            // Pack; the backend checks for the DLL before calling into it. mfuuid.lib holds GUIDs only.
+            PublicSystemLibraries.AddRange(new string[] { "mfplat.lib", "mfuuid.lib" });
+            PublicDelayLoadDLLs.Add("mfplat.dll");
         }
 
         // No editor or Slate dependencies (ADR 0010); Build/Scripts/check-runtime-editor-deps.py

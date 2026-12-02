@@ -45,8 +45,11 @@ struct FWebRTCNativeVideoFrame
  * Encoder: libwebrtc calls create, encode, set_rates and destroy one at a time on its encoder
  * queue; encode runs IO3DVideoEncoder::Encode there synchronously, as libwebrtc's own software
  * encoders do, and hands each access unit to lk_encoder_deliver. Frames arrive as native frames
- * (FWebRTCNativeVideoFrame): a GPU texture never leaves the GPU. A frame libwebrtc had to turn
- * into I420 (a crop it could not avoid) is not encoded: IO3DVideoEncoder takes BGRA or a texture.
+ * (FWebRTCNativeVideoFrame): a GPU texture never leaves the GPU. encode does not wait for the
+ * capture's copy into the texture; the sender's video worker passes a frame to
+ * lk_video_track_capture_native only once FO3DVideoFrame::IsReadable (its fence signalled). A
+ * frame libwebrtc had to turn into I420 (a crop it could not avoid) is not encoded:
+ * IO3DVideoEncoder takes BGRA or a texture.
  *
  * Decoder: IO3DVideoDecoder may hand out pictures later than their input (PollFrames, Electra), and
  * all its calls must run on one thread, so each decoder gets a worker of its own. decode only

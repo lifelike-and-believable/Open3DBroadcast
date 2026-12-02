@@ -274,19 +274,22 @@ bool FO3DVideoDecoderFactoryRegisteredTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	// Empty where Electra's codec factory is not loaded; H.264 on Windows where it is; AV1 where
-	// NVDEC or (UE 5.8) Electra's AV1 decoder is (WP-VC5).
+	// H.264 on Windows where Electra's codec factory is loaded; VP8 and VP9 from LibVpx, which the
+	// .uplugin enables; AV1 where NVDEC or (UE 5.8) Electra's AV1 decoder is (WP-VC5).
 	const TArray<EO3DVideoCodec> Codecs = Factory->GetSupportedCodecs();
 	for (const EO3DVideoCodec Codec : Codecs)
 	{
-		TestTrue(TEXT("Only H.264 and AV1"), Codec == EO3DVideoCodec::H264 || Codec == EO3DVideoCodec::AV1);
+		TestTrue(TEXT("H.264, VP8, VP9 or AV1"), Codec == EO3DVideoCodec::H264 || Codec == EO3DVideoCodec::VP8 || Codec == EO3DVideoCodec::VP9 || Codec == EO3DVideoCodec::AV1);
 	}
+	TestTrue(TEXT("VP8 and VP9 supported"), Codecs.Contains(EO3DVideoCodec::VP8) && Codecs.Contains(EO3DVideoCodec::VP9));
+	TestTrue(TEXT("A VP8 decoder with CPU I420 output"), Factory->Create(EO3DVideoCodec::VP8, EO3DVideoDecodeOutput::CpuI420).IsValid());
+	TestTrue(TEXT("A VP9 decoder with CPU I420 output"), Factory->Create(EO3DVideoCodec::VP9, EO3DVideoDecodeOutput::CpuI420).IsValid());
 	const bool bAV1Backend = O3DVideo::ChooseAV1Decoder(O3DVideo::ProbeAV1Decoders()) != EO3DAV1DecoderBackend::None;
 	TestTrue(TEXT("AV1 is reported exactly when a backend can decode it"), Codecs.Contains(EO3DVideoCodec::AV1) == bAV1Backend);
 	TestTrue(TEXT("An AV1 decoder exactly when AV1 is reported"), Factory->Create(EO3DVideoCodec::AV1, EO3DVideoDecodeOutput::CpuI420).IsValid() == bAV1Backend);
 	TestFalse(TEXT("No GPU NV12 output yet"), Factory->Create(EO3DVideoCodec::H264, EO3DVideoDecodeOutput::GpuNv12).IsValid());
-	TestFalse(TEXT("No GPU NV12 output for AV1"), Factory->Create(EO3DVideoCodec::AV1, EO3DVideoDecodeOutput::GpuNv12).IsValid());
-	TestFalse(TEXT("No VP8 decoder"), Factory->Create(EO3DVideoCodec::VP8, EO3DVideoDecodeOutput::CpuI420).IsValid());
+	TestFalse(TEXT("Nor for VP8"), Factory->Create(EO3DVideoCodec::VP8, EO3DVideoDecodeOutput::GpuNv12).IsValid());
+	TestFalse(TEXT("Nor for AV1"), Factory->Create(EO3DVideoCodec::AV1, EO3DVideoDecodeOutput::GpuNv12).IsValid());
 	return true;
 }
 

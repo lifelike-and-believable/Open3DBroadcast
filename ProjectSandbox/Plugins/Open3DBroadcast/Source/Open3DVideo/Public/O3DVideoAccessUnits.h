@@ -34,6 +34,27 @@ namespace O3DVideo
 	OPEN3DVIDEO_API uint32 KeyframeIntervalFrames(double IntervalSec, double FrameRate);
 
 	/**
+	 * The frames an encoder forces as keyframes when it repeats the codec configuration only on
+	 * keyframes it is asked for (AMF, ADR 0016 item 3): the first frame, each frame a keyframe was
+	 * requested for, and every IntervalFrames frames after the last keyframe (never when 0).
+	 */
+	class FKeyframeSchedule
+	{
+	public:
+		explicit FKeyframeSchedule(uint32 InIntervalFrames = 0) : IntervalFrames(InIntervalFrames) {}
+
+		void SetIntervalFrames(uint32 InIntervalFrames) { IntervalFrames = InIntervalFrames; }
+
+		/** Whether the next frame is a keyframe, bRequested when one was asked for it; counts the frame. */
+		OPEN3DVIDEO_API bool Next(bool bRequested);
+
+	private:
+		uint32 IntervalFrames = 0;
+		uint32 FramesSinceKeyframe = 0;
+		bool bStarted = false;
+	};
+
+	/**
 	 * The first SPS and the first PPS (NAL unit types 7 and 8) of an Annex B access unit, each
 	 * without its start code and without the zero bytes before the next start code. False, and
 	 * both outputs empty, unless both are there.
