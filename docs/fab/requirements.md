@@ -27,7 +27,7 @@ The live Fab Technical Requirements page (`https://www.fab.com/technical-require
 | 10 | `FabURL` (formerly `MarketplaceURL`) set once the listing exists (TR 4.3.6.c) | S | open, maintainer | `MarketplaceURL` is empty. Fill it after the first submission creates the listing; check whether the key is now `FabURL` |
 | 11 | Works when installed to `Engine/Plugins/Marketplace` (TR 4.3.6.3.a) | S | not verified | WP-F10 dry run, at the desk |
 | 12 | Dependencies on Experimental or Beta engine plugins declared (TR 4.3.1.d); no dependency on another seller's plugin | S | pass | Only LiveLink, which ships with the engine. The WebRTC add-on depends on this plugin, but it is not on Fab |
-| 13 | Third-party software declared, with licences (TR 4.2.5) | S | open | `THIRD_PARTY_LICENSES.md` covers the shipped binaries. MoQ gate G3 is open: the OpenSSL/SSLeay acknowledgement placement is a counsel question (L2), and the ICU/`ring` notices (L3) and crypto export (L4) too (ADR 0002). Opus comes from the engine's `libOpus` module (#479), so the plugin ships no Opus code |
+| 13 | Third-party software declared, with licences (TR 4.2.5) | S | open | `THIRD_PARTY_LICENSES.md` covers the shipped binaries. MoQ gate G3 is open: the OpenSSL/SSLeay acknowledgement placement is a counsel question (L2), and the ICU/`ring` notices (L3) too (ADR 0002). Crypto export (L4) is settled: mass market, ECCN 5D992.c (maintainer, 2026-12-01). Opus comes from the engine's `libOpus` module (#479), so the plugin ships no Opus code |
 | 14 | Required dependencies and external services named in the description | F (Unity section; assumed for Unreal) | open, listing text | The listing must say that MoQ needs a draft-18 relay, and that WebRTC is a separate free add-on |
 | 15 | "Created with AI" / generative-AI field answered correctly | F (May 2025) | decided | Maintainer, 2026-12-01: the code was written with AI coding assistance and the product contains no generative-AI content (no generated images, models, audio or text assets). Answer the field accordingly; Epic's May 2025 announcement concerns generated content, and has not ruled on AI-assisted code |
 | 16 | Free English documentation covering use and setup | F | pass, URL to fix | `README.md`, `USER_GUIDE.md` ship in the zip. `DocsURL` points at a `develop` blob, not a versioned page (FAB-13) |
@@ -38,11 +38,7 @@ The live Fab Technical Requirements page (`https://www.fab.com/technical-require
 
 ## Work left before submission
 
-Agent work in the repository (each its own PR):
-
-- **MoQ "Experimental" label** in the transport picker and a one-time Warning naming draft-18 (ADR 0002 §4 and its draft-18 note; FAB-12's code half).
-- **CHANGELOG in the Fab zip** (ADR 0009 item 5) and the **licence-index check** in `fab-package.py` (ADR 0002 §5, WP-F5 acceptance).
-- **Bookkeeping:** `Status:` markers for findings fixed by later PRs (FAB-10/SHR-23 partly, FAB-13, UX-5 partly, RCV-8, SHR-38 and others the 2026-12-01 audit listed); HANDOFF §0a for #471 to #474 and §5's stale branch-protection line; draft-07 leftovers in `.gitmodules` (moq-rs `branch`) and `docs/dev/Open3DTransportMoQ/`.
+Agent work in the repository: done. #476 (MoQ "Experimental" label and one-time draft-18 Warning), #477 (CHANGELOG in the Fab zip, licence-index check), #478 (findings markers, draft-07 leftovers), #479 (engine `libOpus`) and #480 (`LICENSE`) merged on 2026-12-01. #481 (site URLs) waits for the pages.
 
 Decided by the maintainer (2026-12-01):
 
@@ -53,9 +49,8 @@ Decided by the maintainer (2026-12-01):
 
 Still open:
 
-- **`LICENSE`.** It is MIT, "Copyright (c) 2020-2024 Alastair Macleod" only, while the rights holder is Lifelike & Believable. Fab sells under its own Standard License; decide what licence text ships in the Fab package and whose notice it carries.
 - **The LiveLink source name** (UX-5).
-- **Counsel questions L2–L4** (MoQ gate G3), and the mlkem-native licence to elect (`Apache-2.0 OR ISC OR MIT`).
+- **Counsel questions L2 and L3** (MoQ gate G3). L4 is settled (mass market, maintainer, 2026-12-01), and mlkem-native is under its MIT option (#477).
 
 At the desk:
 
