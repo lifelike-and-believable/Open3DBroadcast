@@ -100,8 +100,8 @@ bool FO3DVideoEncoderFactoryAutoOrderTest::RunTest(const FString& Parameters)
 	TooLarge.Width = 8193;
 	TestFalse(TEXT("The size limit holds whatever the backend (ADR 0016 item 3)"), Factory->Create(TooLarge).IsValid());
 
-	TestEqual(TEXT("The module's table is NVENC, then LibVpx"), FO3DVideoEncoderFactoryTestAccess::DefaultBackendOrder(),
-		TArray<EO3DVideoEncoderBackend>{ EO3DVideoEncoderBackend::NVENC, EO3DVideoEncoderBackend::LibVpx });
+	TestEqual(TEXT("The module's table is NVENC, AMF, then LibVpx"), FO3DVideoEncoderFactoryTestAccess::DefaultBackendOrder(),
+		TArray<EO3DVideoEncoderBackend>{ EO3DVideoEncoderBackend::NVENC, EO3DVideoEncoderBackend::AMF, EO3DVideoEncoderBackend::LibVpx });
 	return true;
 }
 

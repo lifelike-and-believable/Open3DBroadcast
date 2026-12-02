@@ -12,9 +12,10 @@ them with Electra or libvpx and shows the newest frame in a texture (WP-V4).
 | `UO3DSenderVideoCaptureComponent` | Copies a Media Texture or Texture Render Target 2D at **Target Frame Rate** into a pooled `PF_B8G8R8A8` texture and writes a GPU fence; at most 3 frames in flight, a newer one is dropped. Binds to the Open3DBroadcast sender on the same actor. | Game thread enqueues from the core ticker; the copy runs on the render thread. |
 | `FO3DVideoEncodingSink` | The sink the capture feeds when the transport takes encoded access units (MoQ). Picks its codec when created: the capture's, or VP8 when the factory has no encoder for it; asks for CPU frames when that codec's first backend is LibVpx, GPU frames otherwise. Queues 2 frames (drop newest), polls the oldest frame's fence, encodes, and submits access units; on `DroppedBackpressure` it asks for a keyframe, on `NotRunning` it stops and the capture binds the next session. | `SubmitFrame` never blocks; its own encode worker. |
 | `FO3DVideoEncoderNVENC` | `IO3DVideoEncoder` over the engine's AVCodecs (NVCodecs): H.264 High, and AV1 where the GPU reports it. SPS/PPS or the AV1 sequence header repeat on every keyframe. | Encode worker. |
+| `FO3DVideoEncoderAMF` | `IO3DVideoEncoder` over the engine's AVCodecs (AMFCodecs) on an AMD GPU: H.264 High only, low-latency usage, no B-frames. AMF's own IDR period is off; the encoder forces every keyframe itself (`O3DVideo::FKeyframeSchedule`), so SPS/PPS repeat on each one. Shares the config mapping and the encode call with NVENC (`Private/AVCodecs/O3DAVCodecsEncoding.h`). | Encode worker. |
 | `FO3DVideoEncoderLibVpx` | `IO3DVideoEncoder` over the engine's AVCodecs (LibVpxCodecs): VP8 and VP9 in software from CPU frames, converted to packed I420 (`O3DVideo::BgraToI420`); realtime CBR with no lag, keyframes at the interval and on request. | Encode worker. |
-| `FO3DVideoEncoderFactory` | `IO3DVideoEncoderFactory`, registered on the default `FO3DRuntimeContext` in `StartupModule`. An ordered table of backends (`DefaultBackends`, rows of `FO3DVideoEncoderBackendEntry`): `Create` takes the first row that encodes the codec, or only `FO3DVideoEncoderConfig::PreferredBackend` when it is set (no fallback; one warning per backend and codec). The rows: NVENC (H.264, AV1; none without an NVIDIA GPU or a D3D RHI), then LibVpx (VP8, VP9). The first call asks NVENC, which opens a short session per codec. A new backend is one line in `DefaultBackends` and an enumerator in `EO3DVideoCaptureEncoderBackend`. | Any thread. |
-| `O3DVideoAccessUnits.h` | Pure helpers: config-included detection, access-unit flags, keyframe interval in frames; on the receive side the H.264 SPS and PPS and the `avc1.` codec string. | Any thread. |
+| `FO3DVideoEncoderFactory` | `IO3DVideoEncoderFactory`, registered on the default `FO3DRuntimeContext` in `StartupModule`. An ordered table of backends (`DefaultBackends`, rows of `FO3DVideoEncoderBackendEntry`): `Create` takes the first row that encodes the codec, or only `FO3DVideoEncoderConfig::PreferredBackend` when it is set (no fallback; one warning per backend and codec). The rows: NVENC (H.264, AV1; none without an NVIDIA GPU or a D3D RHI), then AMF (H.264; none without an AMD GPU or a D3D RHI), then LibVpx (VP8, VP9). The first call asks NVENC, which opens a short session per codec. A new backend is one line in `DefaultBackends` and an enumerator in `EO3DVideoCaptureEncoderBackend`. | Any thread. |
+| `O3DVideoAccessUnits.h` | Pure helpers: config-included detection, access-unit flags, keyframe interval in frames, the keyframe schedule an encoder forces; on the receive side the H.264 SPS and PPS and the `avc1.` codec string. | Any thread. |
 
 ### Receive side
 
@@ -41,8 +42,9 @@ for `CpuBgra` (`GetFrameStorage`).
 
 ## Codecs and licensing
 
-No codec code ships with the plugin. NVENC is part of the NVIDIA driver; the module reaches it
-through the engine's AVCodecsCore and NVCodecs plugins, which the `.uplugin` enables on Win64.
+No codec code ships with the plugin. NVENC is part of the NVIDIA driver and AMF of the AMD
+driver; the module reaches them through the engine's AVCodecsCore, NVCodecs and AMFCodecs
+plugins, which the `.uplugin` enables on Win64.
 VP8 and VP9 go through the engine's LibVpxCodecs plugin (libvpx, part of the engine), also
 enabled on Win64; the module depends on it.
 Decoding goes through the engine's Electra plugins (ElectraCodecs and ElectraUtil, enabled on
@@ -53,7 +55,7 @@ output is GPU-only, which this module does not read yet.
 
 ## Not yet
 
-- Other encoder backends: AMD AMF, the Windows Media Foundation H.264 MFT.
+- Other encoder backends: the Windows Media Foundation H.264 MFT.
 - The CPU cost of LibVpx at 1080p30 is not measured (ADR 0016 V4); VP8 as the fallback rather
   than VP9 waits on that measurement.
 - AV1 decode, and a `GpuNv12` decode output (an RHI texture from Electra's D3D12 output) with
@@ -62,5 +64,5 @@ output is GPU-only, which this module does not read yet.
 - Per-stream video metrics in `FO3DPerformanceMetrics`; the sinks keep their own counters.
 
 Tests: `Open3DBroadcast.Video.*` in `Open3DBroadcastTests/Private/Video/`. They run without a
-GPU; nothing here has been run against NVENC or Electra by the test suite. The
+GPU; nothing here has been run against NVENC, AMF or Electra by the test suite. The
 `Open3DBroadcast.Video.LibVpx.*` tests encode and decode real VP8 and VP9 with libvpx.

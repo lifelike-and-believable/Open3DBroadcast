@@ -20,7 +20,7 @@ class FO3DVideoCaptureRenderState;
 UENUM(BlueprintType)
 enum class EO3DVideoCaptureCodec : uint8
 {
-	/** Every NVENC GPU. */
+	/** NVIDIA GPUs (NVENC) and AMD GPUs (AMF). */
 	H264 UMETA(DisplayName = "H.264"),
 	/** NVIDIA GPUs whose NVENC reports AV1. */
 	AV1 UMETA(DisplayName = "AV1"),
@@ -43,6 +43,8 @@ enum class EO3DVideoCaptureEncoderBackend : uint8
 	NVENC UMETA(DisplayName = "NVIDIA NVENC"),
 	/** Software VP8 and VP9 through the engine's LibVpxCodecs, on any machine. */
 	LibVpx UMETA(DisplayName = "libvpx (software)"),
+	/** AMD's hardware encoder (AMF): H.264 only. */
+	AMF UMETA(DisplayName = "AMD AMF"),
 };
 
 /** How the encoder spends bits. */
@@ -84,13 +86,14 @@ struct OPEN3DVIDEO_API FO3DVideoCaptureStats
 /**
  * Sends a texture as a video stream through the Open3DBroadcast sender on the same actor
  * (ADR 0016 item 8). Experimental and off unless this component is added: video needs the
- * engine's AVCodecs plugins and, for H.264 and AV1, an NVIDIA GPU (NVENC); VP8 and VP9 are
- * encoded in software (LibVpx), and VP8 stands in when the machine cannot encode the chosen codec.
+ * engine's AVCodecs plugins and, for H.264, an NVIDIA (NVENC) or AMD (AMF) GPU; for AV1, NVENC. VP8
+ * and VP9 are encoded in software (LibVpx), and VP8 stands in when the machine cannot encode the
+ * chosen codec.
  *
  * Threading (ADR 0016 item 9): the game thread only enqueues. From the core ticker, which runs
  * after the engine tick and so after a Media Texture's conversion to BGRA has been enqueued, it
  * enqueues a render command that copies the source into a pooled PF_B8G8R8A8 texture created
- * RenderTargetable and Shared (the only input NVENC takes under D3D12) and writes a GPU fence; the
+ * RenderTargetable and Shared (the only input NVENC takes under D3D12; AMF takes BGRA too) and writes a GPU fence; the
  * frame goes to the sink from the render thread, and the sink waits for the fence and encodes on
  * its own worker. A sink that asks for CPU frames (GetFrameStorage: WebRTC Path A, or the encoding
  * sink in front of LibVpx) gets the copy
