@@ -580,7 +580,7 @@ implements the video seams of WP-V2 and changes none of them.
   H.264 without a D3D RHI, and one encode of synthetic frames through a hardware MFT that
   reports itself skipped on a machine without one. `.EncoderFactory.AutoPicksFirstSupporting`
   now expects the table NVENC, AMF, MediaFoundation, LibVpx. The `plugin` test floor rises by
-  7, to 680.
+  7, to 683.
   Not run on Intel hardware.
 
 ### Core library (`src/o3ds`)
