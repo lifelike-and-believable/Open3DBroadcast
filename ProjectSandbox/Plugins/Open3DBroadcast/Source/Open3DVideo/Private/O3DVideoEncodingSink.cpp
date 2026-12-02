@@ -54,6 +54,44 @@ FO3DVideoEncodingSink::FO3DVideoEncodingSink(TSharedRef<IO3DSenderEncodedVideoSi
 	, Factory(MoveTemp(InFactory))
 	, Settings(InSettings)
 {
+	const TArray<FO3DVideoEncoderCapability> Capabilities = Factory->GetCapabilities();
+	Codec = ChooseCodec(Capabilities, Settings.Codec, Settings.PreferredBackend);
+	FrameStorage = FrameStorageFor(Capabilities, Codec, Settings.PreferredBackend);
+}
+
+EO3DVideoCodec FO3DVideoEncodingSink::ChooseCodec(const TArray<FO3DVideoEncoderCapability>& Capabilities, EO3DVideoCodec Requested,
+	const TOptional<EO3DVideoEncoderBackend>& PreferredBackend)
+{
+	// A forced backend gets exactly the codec asked for: the factory then gives nullptr and warns
+	// when that backend cannot encode it, rather than another backend sending another codec.
+	if (PreferredBackend.IsSet())
+	{
+		return Requested;
+	}
+	const auto Lists = [&Capabilities](EO3DVideoCodec Listed)
+	{
+		return Capabilities.ContainsByPredicate([Listed](const FO3DVideoEncoderCapability& Capability) { return Capability.Codec == Listed; });
+	};
+	if (!Lists(Requested) && Lists(EO3DVideoCodec::VP8))
+	{
+		return EO3DVideoCodec::VP8;
+	}
+	return Requested;
+}
+
+EO3DVideoFrameStorage FO3DVideoEncodingSink::FrameStorageFor(const TArray<FO3DVideoEncoderCapability>& Capabilities, EO3DVideoCodec EncodedCodec,
+	const TOptional<EO3DVideoEncoderBackend>& PreferredBackend)
+{
+	if (PreferredBackend.IsSet())
+	{
+		return PreferredBackend.GetValue() == EO3DVideoEncoderBackend::LibVpx ? EO3DVideoFrameStorage::CpuBgra : EO3DVideoFrameStorage::GpuTexture;
+	}
+	const FO3DVideoEncoderCapability* Capability = Capabilities.FindByPredicate([EncodedCodec](const FO3DVideoEncoderCapability& Entry) { return Entry.Codec == EncodedCodec; });
+	if (Capability && Capability->Backends.Num() > 0 && Capability->Backends[0] == EO3DVideoEncoderBackend::LibVpx)
+	{
+		return EO3DVideoFrameStorage::CpuBgra;
+	}
+	return EO3DVideoFrameStorage::GpuTexture;
 }
 
 FO3DVideoEncodingSink::~FO3DVideoEncodingSink()
@@ -152,7 +190,7 @@ void FO3DVideoEncodingSink::EncodeOne(FO3DVideoQueuedFrame& Item)
 	{
 		EncodeErrors.fetch_add(1, std::memory_order_relaxed);
 		O3D_CLOG(!bLoggedEncodeError, LogO3DVideo, Error, "Video encoder failed to encode a %ls frame of stream '%ls'; later failures are counted, not logged",
-			O3DVideo::CodecName(Settings.Codec), *Item.StreamLabel);
+			O3DVideo::CodecName(Codec), *Item.StreamLabel);
 		bLoggedEncodeError = true;
 		return;
 	}
@@ -201,7 +239,7 @@ bool FO3DVideoEncodingSink::EnsureEncoder(int32 Width, int32 Height)
 	Encoder.Reset();
 	ActiveBackend.store(INDEX_NONE, std::memory_order_relaxed);
 	FO3DVideoEncoderConfig Config;
-	Config.Codec = Settings.Codec;
+	Config.Codec = Codec;
 	Config.Width = Width;
 	Config.Height = Height;
 	Config.FrameRate = Settings.FrameRate;
@@ -215,7 +253,7 @@ bool FO3DVideoEncodingSink::EnsureEncoder(int32 Width, int32 Height)
 	{
 		FailedSize = FIntPoint(Width, Height);
 		O3D_LOG(LogO3DVideo, Error, "No video encoder for %ls at %dx%d on this machine; video is not sent",
-			O3DVideo::CodecName(Settings.Codec), Width, Height);
+			O3DVideo::CodecName(Codec), Width, Height);
 		return false;
 	}
 
@@ -226,6 +264,6 @@ bool FO3DVideoEncodingSink::EnsureEncoder(int32 Width, int32 Height)
 	FailedSize = FIntPoint::ZeroValue;
 	bLoggedEncodeError = false;
 	O3D_LOG(LogO3DVideo, Log, "Video encoder ready: %ls %ls %dx%d, %.0f fps, %lld kbit/s, a keyframe every %.2f s",
-		O3DVideo::EncoderBackendName(Encoder->GetBackend()), O3DVideo::CodecName(Settings.Codec), Width, Height, Settings.FrameRate, Settings.BitrateBps / 1000, Settings.KeyframeIntervalSec);
+		O3DVideo::EncoderBackendName(Encoder->GetBackend()), O3DVideo::CodecName(Codec), Width, Height, Settings.FrameRate, Settings.BitrateBps / 1000, Settings.KeyframeIntervalSec);
 	return true;
 }
