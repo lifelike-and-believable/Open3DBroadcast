@@ -138,7 +138,9 @@ Status in `livekit_ffi` v0.2.7 (unchanged up to 50e6663), from the source:
 - `lk_refresh_token` returns 501 (`:541-548`).
 - When the SDK gives up, `LkConnDisconnected` fires twice (`:828-847`) and the client keeps its `room`, so `lk_client_is_ready` stays 1 and a new connect on the same client returns 104 until `lk_disconnect`. Requests: fire it once per drop; clear `room` (or report the real state) when the SDK disconnects.
 - `lk_client_is_ready` returns 1 from connect until `lk_disconnect`, including while reconnecting, and takes the client mutex, which a send holds for a whole reconnect (section 12). Request: document what "ready" means and that it locks, or report the connection state without the lock.
-- Open3DBroadcast does not call either function; it reconnects with its own backoff after `LkConnDisconnected` (ADR 0015).
+- Open3DBroadcast does not call `lk_set_reconnect_backoff`; it reconnects with its own backoff after `LkConnDisconnected` (ADR 0015). Both transports call `lk_refresh_token` when a fetched token is renewed, log the 501 as a warning and use the new token on the next connect.
+
+Status in `livekit_ffi` v0.4.0 (e2f21ef), from the source: unchanged. `lk_set_reconnect_backoff` still ignores its arguments and returns ok (`backend_livekit.rs:654-669`), and `lk_refresh_token` still returns 501 (`:672-680`). When the SDK gives up, both `RoomEvent::Disconnected` and `ConnectionStateChanged(Disconnected)` are still reported as `LkConnDisconnected` (`:891-898`), and the client keeps its `room` until `lk_disconnect` (`:1082`), so `lk_client_is_ready` (still under the client lock, `:1107-1114`) stays 1. Sends no longer hold that lock (section 12). `lk_disconnect` now reports `LkConnDisconnected` "ClientInitiated" on the calling thread (`:1095-1103`).
 
 ### 7) Role Management (Optional)
 Goal: Allow role changes without full reconnect (if SDK supports).
@@ -170,7 +172,10 @@ Requests:
 - Keep existing functions/behavior intact.
 - All new APIs are optional; defaults leave current behavior unchanged.
 
-### 11) Participant Events (requested 2026-10)
+### 11) Participant Events (requested 2026-10; delivered in v0.4.0)
+
+**Delivered in `livekit_ffi` v0.4.0 (e2f21ef)** as proposed: `lk_set_participant_callback` with `LkParticipantJoined`/`LkParticipantLeft` (`backend_livekit.rs:548-559`). Participants already in the room are announced right after `LkConnConnected`, each identity alternates strictly Joined/Left, and a full reconnect reports every remote participant Left then Joined (`:785-791`, `:828-863`). Open3DBroadcast's WebRTC sender uses it for ADR 0005 (vi) since WR-0.
+
 Goal: let a sender react when a receiver joins the room. Open3DBroadcast sends a full pose descriptor ("full sync") immediately when a new peer appears, so a late joiner does not wait up to a second for the periodic one (ADR 0005, item (vi)). The TCP and NNG transports already do this; WebRTC cannot, because `livekit_ffi.h` exposes connection-state, data and audio callbacks but no participant events.
 
 Checked against `livekit_ffi` `main` (50e6663, 0.3.0) and the pinned SDK `livekit` 0.7.24:
@@ -194,7 +199,10 @@ Notes:
 - `identity` and `name` are valid only during the callback (the caller copies them); `name` may be empty.
 - Same threading rules as the other callbacks (section 9): may fire on a background thread, never blocks, and does not fire after `lk_disconnect()` returns.
 
-### 12) Data Delivery Contract (documentation, and two fixes)
+### 12) Data Delivery Contract (documentation, and two fixes; delivered in v0.4.0)
+
+**Delivered in `livekit_ffi` v0.4.0 (e2f21ef):** `livekit_ffi.h` now has a "Data delivery contract" section (request 1). `LkLossy` stays reliable by default and becomes unreliable data packets with `lk_set_lossy_unreliable(client, 1)`; receivers older than 0.4 do not deliver those (request 2; `backend_livekit.rs:563-574`, `:1515`, `:1545-1553`). Sends release the client lock before sending, return 204 at once while reconnecting, and are bounded by `lk_set_send_timeout_ms` (default 1000 ms, then 205, outcome unknown) (request 3; `:1474-1493`, `:1576-1600`). One exception to "reaches each receiver once, in send order": a byte stream that arrives incomplete or does not finish within 2 s is dropped at the receiver and neither side is told (`:864-881`). Open3DBroadcast maps the new codes since WR-0.
+
 Goal: confirm the delivery contract our residual (delta) coding relies on. We only send frames that depend on earlier frames over a channel that is reliable *and* ordered.
 
 What the source shows (`livekit_ffi` 50e6663, `livekit` 0.7.24):
@@ -207,7 +215,10 @@ Requests:
 2. **Honor `LkLossy`** (send unreliable data packets with `publish_data` instead of a byte stream) or document that it is reliable. Today a "lossy" sender pays reliable-channel latency under loss.
 3. **Don't block the caller during reconnects:** return an error (for example a new 2xx code, "reconnecting") instead of waiting inside `lk_send_data_ex` while holding the client lock. A game-thread caller freezes for the length of the reconnect, and every other FFI call on that client waits for the lock.
 
-### 13) Bug: the async connect path never calls the extended data callback
+### 13) Bug: the async connect path never calls the extended data callback (fixed in v0.4.0)
+
+**Fixed in `livekit_ffi` v0.4.0 (e2f21ef):** both connect paths run one event loop (`spawn_event_loop`, `backend_livekit.rs:828`, started at `:971` and `:1054`) that calls the extended callback when it is set and the plain one otherwise, never both (`:723-736`). Open3DBroadcast's receiver registers only the extended callback since WR-0.
+
 `lk_connect_async`/`lk_connect_with_role_async` start an event loop that delivers data only to the plain `data_cb` (`backend_livekit.rs:818-826`); the sync loop prefers `data_cb_ex` and falls back to `data_cb` (`:642-655`). The async loop has done this since it was added (3a0a610, 2025-11-05); `data_cb_ex` was added to the sync loop only (da50d08, 2025-11-19). A client that connects asynchronously and registers only `lk_client_set_data_callback_ex` receives no data at all. Open3DBroadcast's receiver does exactly that (it connects with `lk_connect_with_role_async`).
 
 Request: make the async loop identical to the sync one (extended callback with the topic as the label, falling back to the plain callback), ideally by sharing one event-loop function between both connect paths so they cannot drift again; the async loop also lacks the sync loop's topic label and logging.

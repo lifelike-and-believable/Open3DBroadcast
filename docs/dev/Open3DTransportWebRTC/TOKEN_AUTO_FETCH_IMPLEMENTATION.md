@@ -6,7 +6,7 @@
 > - There is no `TokenApiKey` or `ApiSecret` config field (Overview list, component diagram). The plugin authenticates to the token endpoint with the `webrtc.tokenEndpointAuth` secret, sent as `Authorization: Bearer <value>`. The "Optional API key authentication" of the mock token server (`Tests/mock-token-server.py`, `API_KEY`) is that check on the server side.
 > - "Callbacks execute on HTTP module's thread": the completion delegate may run on the game thread or the HTTP thread, depending on the HTTP module's configuration (`Private/Shared/WebRTCTokenFetcher.h`).
 >
-> Current behaviour: the add-on's `USER_GUIDE.md` (Automatic Token Fetch, Credentials).
+> Current behaviour: the plugin's `USER_GUIDE.md`, WebRTC Transport (Automatic Token Fetch, WebRTC: Credentials).
 
 
 **Status:** ✅ Core Implementation Complete  
@@ -646,7 +646,7 @@ ProjectSandbox/Plugins/Open3DBroadcast/Source/
 
 ### Internal Documentation
 
-- [WebRTC User Guide](../../../ProjectSandbox/Plugins/Open3DBroadcastWebRTC/USER_GUIDE.md)
+- [WebRTC User Guide](../../../ProjectSandbox/Plugins/Open3DBroadcast/USER_GUIDE.md#automatic-token-fetch)
 - [Agent Instructions](../../../AGENTS.md)
 
 ### External Resources

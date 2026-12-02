@@ -4,9 +4,9 @@
 
 // Test-only helpers for the WP-S5 lifetime stress tests. Compiled only with dev automation
 // tests. Header-only. It lives in Open3DShared, not in Open3DBroadcastTests, because the WebRTC
-// add-on's tests (Open3DBroadcastWebRTC plugin, WP-F11) live in its Runtime module and include
-// it, and the Fab package has no Open3DBroadcastTests to depend on (ADR 0006). It uses only
-// Open3DShared types; WP-A1 PR 5a moved it here from Open3DSender, so the add-on needs no
+// tests live in that transport's Runtime module and include it, and a Runtime module cannot
+// depend on the editor module Open3DBroadcastTests (ADR 0006, WP-T2e). It uses only
+// Open3DShared types; WP-A1 PR 5a moved it here from Open3DSender, so the WebRTC module needs no
 // Open3DSender dependency.
 #if WITH_DEV_AUTOMATION_TESTS
 

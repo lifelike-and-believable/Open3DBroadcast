@@ -5,17 +5,16 @@ name: Open3DBroadcast Plugin Release
 #   1. Release gate (GitHub-hosted, a minute): Build/Scripts/release-version.py takes X.Y.Z from
 #      the tag and requires CHANGELOG.md's "## [X.Y.Z]" section, which names the protocol,
 #      transport API and core versions the release carries. It then stamps VersionName X.Y.Z and
-#      Version X*10000 + Y*100 + Z into both .uplugin files and uploads them for the next jobs.
+#      Version X*10000 + Y*100 + Z into the .uplugin file and uploads it for the next jobs.
 #   2. Fab source zip and UE build and tests: the workflows PR CI runs
 #      (open3dbroadcast-fab-package.yml, open3dbroadcast-ue-build-test.yml), on the stamped
 #      files, once per supported engine (ADR 0014, WP-V5): build with warnings as errors, the
-#      automation tests alone and with the WebRTC add-on (each at its floor), the strict build,
+#      automation tests (at their floor), the strict build,
 #      and BuildPlugin on that engine's Fab zip. Every engine runs the full job.
 #   3. Publish (GitHub-hosted, tag pushes only, after 1 and 2 passed): the GitHub release, with one
 #      zip per engine holding the package the tests ran against, as
-#      UE_<engine>/Plugins/Open3DBroadcast, and the CHANGELOG section as notes. The WebRTC add-on
-#      zips are attached only when the repository variable O3D_PUBLISH_WEBRTC_ADDON is 'true'
-#      (WP-F11, ADR 0002: it waits on counsel question L1). The Fab zips (one per engine) are kept
+#      UE_<engine>/Plugins/Open3DBroadcast (WebRTC included, WP-F12), and the CHANGELOG section as
+#      notes. The Fab zips (one per engine) are kept
 #      as a 90-day run artifact, to upload to Fab by hand; they are not attached.
 #
 # Run by hand (Actions > Run workflow) for a dry run: every job but Publish, on the chosen
@@ -65,19 +64,17 @@ jobs:
               --notes-out "$RUNNER_TEMP/notes.md" --github-output "$GITHUB_OUTPUT"
           fi
 
-      - name: Stamp the version into both .uplugin files
+      - name: Stamp the version into the .uplugin file
         run: |
           python3 Build/Scripts/release-version.py stamp --version "${{ steps.check.outputs.version }}" \
-            ProjectSandbox/Plugins/Open3DBroadcast/Open3DBroadcast.uplugin \
-            ProjectSandbox/Plugins/Open3DBroadcastWebRTC/Open3DBroadcastWebRTC.uplugin
+            ProjectSandbox/Plugins/Open3DBroadcast/Open3DBroadcast.uplugin
 
-      - name: Upload the stamped .uplugin files
+      - name: Upload the stamped .uplugin file
         uses: actions/upload-artifact@v7
         with:
           name: Open3DBroadcast-Release-Descriptors-${{ github.sha }}
           path: |
             ProjectSandbox/Plugins/Open3DBroadcast/Open3DBroadcast.uplugin
-            ProjectSandbox/Plugins/Open3DBroadcastWebRTC/Open3DBroadcastWebRTC.uplugin
           if-no-files-found: error
           retention-days: 7
 
@@ -140,7 +137,6 @@ jobs:
       contents: write
     env:
       VERSION: ${{ needs.gate.outputs.version }}
-      PUBLISH_WEBRTC_ADDON: ${{ vars.O3D_PUBLISH_WEBRTC_ADDON == 'true' && 'true' || 'false' }}
       # The engines of the build-and-test matrix, oldest first.
       RELEASE_ENGINES: '5.7 5.8'
     steps:
@@ -154,12 +150,6 @@ jobs:
           pattern: Open3DBroadcast-Win64-${{ github.sha }}*
           path: ${{ runner.temp }}/PluginPackages
 
-      - name: Download the WebRTC add-ons
-        uses: actions/download-artifact@v8
-        with:
-          pattern: Open3DBroadcastWebRTC-Win64-${{ github.sha }}*
-          path: ${{ runner.temp }}/AddOnPackages
-
       - name: Download the Fab source zips
         uses: actions/download-artifact@v8
         with:
@@ -172,14 +162,14 @@ jobs:
           name: Open3DBroadcast-Release-Notes-${{ github.sha }}
           path: ${{ runner.temp }}/Notes
 
-      # One zip per engine for each plugin (ADR 0014). The script checks that every package carries
+      # One zip per engine (ADR 0014). The script checks that every package carries
       # the release's version and that there is exactly one per engine.
       - name: Archives and notes
         run: |
           python3 Build/Scripts/release-version.py archives \
             --version "$VERSION" --engines "$RELEASE_ENGINES" --sha "$GITHUB_SHA" \
-            --plugin-packages "$RUNNER_TEMP/PluginPackages" --addon-packages "$RUNNER_TEMP/AddOnPackages" \
-            --notes "$RUNNER_TEMP/Notes/notes.md" --publish-addon "$PUBLISH_WEBRTC_ADDON" \
+            --plugin-packages "$RUNNER_TEMP/PluginPackages" \
+            --notes "$RUNNER_TEMP/Notes/notes.md" \
             --out-dir "$RUNNER_TEMP/Release"
 
       - name: Keep the release files
@@ -200,7 +190,6 @@ jobs:
           body_path: ${{ runner.temp }}/Release/release_notes.md
           files: |
             ${{ runner.temp }}/Release/Open3DBroadcast-Plugin-*.zip
-            ${{ env.PUBLISH_WEBRTC_ADDON == 'true' && format('{0}/Release/Open3DBroadcastWebRTC-Plugin-*.zip', runner.temp) || '' }}
           draft: false
           prerelease: false
         env:

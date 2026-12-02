@@ -25,8 +25,7 @@ Not checked:
     code outside a ThirdParty/ directory). Each entry needs a reason, and an
     entry for a file git does not track in any checked plugin is an error.
 
-Plugins checked by default: ProjectSandbox/Plugins/Open3DBroadcast and the
-WebRTC add-on ProjectSandbox/Plugins/Open3DBroadcastWebRTC (WP-F11). Pass
+Plugin checked by default: ProjectSandbox/Plugins/Open3DBroadcast. Pass
 --plugin-dir (repeatable) to check others.
 
 Python 3.8 or later, standard library only. Exit codes: 0 every checked file
@@ -48,7 +47,6 @@ PORTIONS_LINE = "// Portions Copyright (c) Open3DStream Contributors"
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DEFAULT_PLUGIN_DIRS = [
     os.path.join(REPO_ROOT, "ProjectSandbox", "Plugins", "Open3DBroadcast"),
-    os.path.join(REPO_ROOT, "ProjectSandbox", "Plugins", "Open3DBroadcastWebRTC"),
 ]
 DEFAULT_ALLOWLIST = os.path.join(REPO_ROOT, "Build", "Fab", "copyright-allowlist.txt")
 
@@ -128,7 +126,7 @@ def header_problem(data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--plugin-dir", action="append", dest="plugin_dirs",
-                        help="plugin root to check; repeatable (default: Open3DBroadcast and Open3DBroadcastWebRTC)")
+                        help="plugin root to check; repeatable (default: Open3DBroadcast)")
     parser.add_argument("--allowlist", default=DEFAULT_ALLOWLIST)
     parser.add_argument("-v", "--verbose", action="store_true", help="list every skipped file")
     args = parser.parse_args()

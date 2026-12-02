@@ -33,8 +33,8 @@ env:
   PLUGIN_NAME: 'Open3DBroadcast'
   PLUGIN_PATH: 'ProjectSandbox/Plugins/Open3DBroadcast'
 
-# ADR 0014 (WP-V5): every supported engine gets the Shipping BuildPlugin, the tests alone and with
-# the WebRTC add-on, the strict build and the Fab zip build. The flag-combination builds, the Linux
+# ADR 0014 (WP-V5): every supported engine gets the Shipping BuildPlugin, the tests, the strict
+# build and the Fab zip build. The flag-combination builds, the Linux
 # check and the Shipping game run on UE 5.7 only (extras), as engine-independent checks of the
 # source. The two engines queue on the one runner.
 jobs:
@@ -69,8 +69,7 @@ jobs:
             artifact-suffix: '-UE5.8'
             extras: false
     runs-on: [ self-hosted, ue5, windows ]
-    # 120 minutes plus the flag-combination builds (WP-F2), the Shipping game package (WP-F7) and
-    # the WebRTC add-on build and tests (WP-F11).
+    # 120 minutes plus the flag-combination builds (WP-F2) and the Shipping game package (WP-F7).
     timeout-minutes: 300
     env:
       UE_ROOT: 'C:\Program Files\Epic Games\UE_${{ matrix.ue-version }}'
@@ -161,47 +160,6 @@ jobs:
         with:
           name: Open3DBroadcast-NightlyTests-${{ github.sha }}${{ matrix.artifact-suffix }}
           path: Artifacts/NightlyAutomation
-          if-no-files-found: ignore
-          retention-days: 21
-
-      # WP-F11: the Open3DBroadcastWebRTC add-on built against tonight's package, and every test
-      # again with both plugins enabled.
-      - name: Build WebRTC add-on against the package
-        id: addon
-        if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.run_editor_tests) }}
-        shell: powershell
-        run: |
-          & .\Build\Scripts\Build-WebRTCAddOn.ps1 `
-            -UEPath "$env:UE_ROOT" `
-            -HostPluginPackageDir (Join-Path $env:RUNNER_TEMP 'PluginPackage') `
-            -HostProjectDir (Join-Path $env:RUNNER_TEMP 'AddOnHost') `
-            -OutDir (Join-Path $env:RUNNER_TEMP 'AddOnPackage\Open3DBroadcastWebRTC') `
-            -FailOnWarnings
-
-      - name: Run Unreal automation tests with the WebRTC add-on
-        id: addon-tests
-        if: ${{ !cancelled() && steps.addon.outcome == 'success' }}
-        timeout-minutes: 30
-        shell: powershell
-        env:
-          O3DB_NETWORK_TESTS: ${{ secrets.O3D_MOQ_RELAY_URL != '' && '1' || '0' }}
-          O3D_MOQ_RELAY_URL: ${{ secrets.O3D_MOQ_RELAY_URL }}
-          O3D_MOQ_RELAY_TOKEN: ${{ secrets.O3D_MOQ_RELAY_TOKEN }}
-          O3DB_LIVEKIT_URL: ${{ secrets.O3DB_LIVEKIT_URL }}
-        run: |
-          & .\Build\Scripts\Run-AutomationTests.ps1 `
-            -UEPath "$env:UE_ROOT" `
-            -ProjectFile (Join-Path $env:RUNNER_TEMP 'AddOnHost\O3DWebRTCHost.uproject') `
-            -ResultsDir "$PWD\Artifacts\NightlyAutomationWithAddOn" `
-            -TestFilter "Open3DBroadcast" `
-            -MinTestsKey "plugin-with-webrtc"
-
-      - name: Upload automation artifacts (with add-on)
-        if: ${{ !cancelled() && steps.addon-tests.outcome != 'skipped' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: Open3DBroadcast-NightlyTestsWithAddOn-${{ github.sha }}${{ matrix.artifact-suffix }}
-          path: Artifacts/NightlyAutomationWithAddOn
           if-no-files-found: ignore
           retention-days: 21
 

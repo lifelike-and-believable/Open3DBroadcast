@@ -110,12 +110,11 @@ if (Test-Path -LiteralPath $excludeList) {
     }
   }
 }
-# WebRTC is the separate Open3DBroadcastWebRTC add-on (ADR 0002, WP-F11); nothing of it may be in
-# the main plugin's package.
-$livekit = @(Get-ChildItem -LiteralPath $package -Recurse -File -Filter "*livekit*" -ErrorAction SilentlyContinue)
-$webrtc = @(Get-ChildItem -LiteralPath $package -Recurse -File -Filter "*Open3DTransportWebRTC*" -ErrorAction SilentlyContinue)
-if ($livekit.Count -gt 0 -or $webrtc.Count -gt 0) {
-  $problems += "WebRTC add-on files in the BuildPlugin output: $((@($livekit) + @($webrtc) | Select-Object -First 5 | ForEach-Object { $_.Name }) -join ', ')"
+# WebRTC is a module of the plugin (WP-F12, ADR 0018): its delay-loaded livekit_ffi.dll must be
+# staged next to the module's binary, as RuntimeDependencies asks.
+$livekit = @(Get-ChildItem -LiteralPath $package -Recurse -File -Filter "livekit_ffi.dll" -ErrorAction SilentlyContinue)
+if ($livekit.Count -eq 0) {
+  $problems += "livekit_ffi.dll is not in the BuildPlugin output (Open3DTransportWebRTC RuntimeDependencies)."
 }
 
 if ($problems.Count -gt 0) {
