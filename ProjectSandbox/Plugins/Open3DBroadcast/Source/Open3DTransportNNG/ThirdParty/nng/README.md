@@ -6,19 +6,17 @@ Static library for the NNG transport (`Open3DTransportNNG`). The licence is `LIC
 
 Built by `.github/workflows/build-nng.yml`, which fetches the tag, checks that it resolves to the commit below, builds, and uploads the library, the headers and a `build-info.json` with these values.
 
-**Pending rebuild.** The headers and `LICENSE.txt` here are NNG `v1.12.5`, copied from the tag (identical to what its `cmake --install` installs). `lib/Win64/nng.lib` is still the `v1.3.2` build below until `.github/workflows/build-nng.yml` has run for `v1.12.5` and its artifact replaces it; the rows marked "pending" and the SHA256 in the inventory are filled in from that run's `build-info.json`.
-
 | Item | Value |
 | --- | --- |
 | Upstream | https://github.com/nanomsg/nng |
 | Version | 1.12.5 (tag `v1.12.5`) |
 | Commit | `437a5f746722dee04020dc8869894c1f1f02b177` |
-| Built | Pending the `build-nng.yml` run for `v1.12.5`. The tracked `nng.lib` is the `v1.3.2` build (commit `32b12a311e1f490f0d5c629ce887edfbf18f2d2c`) of 2026-11-30T15:15:58Z, [workflow run 46448257288](https://github.com/lifelike-and-believable/Open3DBroadcast/actions/runs/46448257288) at repository commit `769d516f9281a1113d9b63cd7a7449c719664fd1` |
-| Compiler | Pending. The `v1.3.2` build used MSVC 19.44.35230 for x64 (toolset 14.44.35207, the Visual Studio 2022 toolset, installed in the runner's Visual Studio 2026 Build Tools and selected by `NNG_MSVC_TOOLSET` in the workflow), Windows SDK 10.0.26100.0 |
-| Build tools | Pending. The `v1.3.2` build used CMake 4.4.0, Ninja 1.13.2 |
-| CMake flags | `-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DNNG_ENABLE_TLS=OFF -DNNG_TESTS=OFF -DNNG_TOOLS=OFF -DNNG_ENABLE_NNGCAT=OFF` (the `v1.3.2` build also passed `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`; NNG 1.12 requires CMake 3.15 and no longer needs it) |
-| Compiler flags | Pending. The `v1.3.2` build used `/DWIN32 /D_WINDOWS /W3 /MD /O2 /Ob2 /DNDEBUG` (CMake's Release defaults; no `/GL`) |
-| TLS | Off (`NNG_ENABLE_TLS=OFF`, so NNG 1.12.5 selects TLS engine `none` and its `nng_tls_*` functions return `NNG_ENOTSUP`). The `mbedtls_` symbol scan is pending the new library; the `v1.3.2` library held none |
+| Built | 2026-12-02T11:19:19Z, [workflow run 46866863648](https://github.com/lifelike-and-believable/Open3DBroadcast/actions/runs/46866863648) at repository commit `0a91ba6eebad900486d23e95a8b7cbd86309c296`, self-hosted runner (Windows X64, Windows 10.0.26300.0) |
+| Compiler | MSVC 19.44.35230 for x64 (toolset 14.44.35207, the Visual Studio 2022 toolset, installed in the runner's Visual Studio 2026 Build Tools and selected by `NNG_MSVC_TOOLSET` in the workflow), Windows SDK 10.0.26100.0 |
+| Build tools | CMake 4.4.0, Ninja 1.13.2 |
+| CMake flags | `-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DNNG_ENABLE_TLS=OFF -DNNG_TESTS=OFF -DNNG_TOOLS=OFF -DNNG_ENABLE_NNGCAT=OFF` |
+| Compiler flags | `/DWIN32 /D_WINDOWS /O2 /Ob2 /DNDEBUG` (CMake's Release defaults, as `build-info.json` records them; no `/GL`) |
+| TLS | Off (`NNG_ENABLE_TLS=OFF`, so NNG 1.12.5 selects TLS engine `none` and its `nng_tls_*` functions return `NNG_ENOTSUP`). The library holds no `mbedtls_` symbol (`strings -a nng.lib \| grep -c mbedtls_` gives 0) |
 
 Why `v1.12.5`: the latest 1.x release (2.x changes the API). Within 1.x the core and the plugin needed one change: `nng_setopt`, deprecated, is replaced by `nng_socket_set`. The `thirdparty/nng` submodule points at the same commit, so the core tests, the Repeater and the plugin use one NNG source; move the two together.
 
@@ -34,7 +32,7 @@ The file this replaced was an NNG 1.3.0 Release build from the Open3DStream repo
 
 | Relative Path | Description | SHA256 |
 | --- | --- | --- |
-| `lib/Win64/nng.lib` | Static library linked by `Open3DTransportNNG.Build.cs` (still the `v1.3.2` build; the `v1.12.5` build and its hash are pending) | `41E55947070E6551F0C3D878E669EFE801F1B3BC0BB6F89ABA9288E55C30370B` |
+| `lib/Win64/nng.lib` | Static library linked by `Open3DTransportNNG.Build.cs` | `DF164EFF435A02FC2E5647A5C588FA74A9C350E2980158E7005839B4C8C3F961` |
 | `include/nng/` | NNG `v1.12.5` headers (the tag's `include/`, which its install copies unchanged) | (text files, not hashed) |
 
 `Build/Scripts/check-third-party-binaries.py` (run in CI) fails when the hash above differs from the tracked file.
