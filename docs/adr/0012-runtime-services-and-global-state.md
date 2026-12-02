@@ -1,6 +1,7 @@
 # 0012: Runtime services and global state
 
 - **Status:** Accepted (maintainer sign-off 2026-10-03)
+- **Note (2026-12-01):** since WP-F12 (ADR 0018) WebRTC is part of the main plugin, not an add-on. Read "the WebRTC add-on" below as the `Open3DTransportWebRTC` module of Open3DBroadcast, and `Open3DBroadcastWebRTC/` paths as `Open3DBroadcast/`.
 - **Accepted with defaults:** the open questions below are accepted with the default given next to each. The needs-verification item stays open and is resolved in the implementing PR; a result that invalidates the decision is handled by a superseding ADR.
 - **Revised before acceptance (2026-10-03):** the first draft deferred the runtime context (stage 2) until a multi-world trigger. The maintainer asked what argued against doing it now. Deferring it would turn a free transport API change into a breaking one after the first release, rewrite the stage 1 call sites, and ship two overlapping ways to scope audio, so both stages are done in one series.
 - **Date:** 2026-10-03

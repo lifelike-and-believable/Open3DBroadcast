@@ -1,6 +1,7 @@
 # 0011: Control channel for events and values
 
 - **Status:** Accepted (maintainer sign-off 2026-10-01)
+- **Note (2026-12-01):** since WP-F12 (ADR 0018) WebRTC is part of the main plugin, not an add-on. Read "the WebRTC add-on" below as the `Open3DTransportWebRTC` module of Open3DBroadcast, and `Open3DBroadcastWebRTC/` paths as `Open3DBroadcast/`.
 - **Accepted with defaults:** every open question below that was not already answered was accepted with the recommended default given next to it. Needs-verification items stay open and are resolved in the implementing WPs; a result that invalidates a default is handled by a superseding ADR.
 - **Date:** 2026-09-30
 - **Plan decision:** D11 in [`plugin-hardening-and-fab-readiness.md`](../roadmap/plugin-hardening-and-fab-readiness.md) §3; work package **WP-CTL** (§ Implementation outline).

@@ -7,7 +7,7 @@ An Unreal Engine plugin that streams skeletal animation, curves, audio and contr
 - **Unreal Engine:** 5.7. Other engine versions are not supported.
 - **Platform:** Win64 (Windows 64-bit) only, for editor and game targets. Server and Program targets are not supported.
 - **Status:** Beta. The MoQ transport (`Open3DTransportMoQ`) is Experimental: it implements draft-ietf-moq-transport-18, MoQ relays must speak draft-18, and its options and behaviour can change between releases.
-- **WebRTC (LiveKit):** part of this plugin (`Open3DTransportWebRTC`). It needs a LiveKit server. Until WP-F12 it was a separate add-on plugin, Open3DBroadcastWebRTC; remove that plugin's folder if you installed it.
+- **WebRTC (LiveKit):** part of this plugin (`Open3DTransportWebRTC`). It needs a LiveKit server.
 - **Support:** [GitHub Issues](https://github.com/lifelike-and-believable/Open3DBroadcast/issues)
 
 ## Documentation
