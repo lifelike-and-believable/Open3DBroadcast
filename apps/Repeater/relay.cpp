@@ -131,10 +131,11 @@ namespace Repeater
 	{
 		std::lock_guard<std::mutex> lock(mRunLock);
 		mStop.store(true);
-		// While Run receives, it closes the sockets itself once the receive returns. NNG 1.3.2
-		// breaks when another thread closes a socket during a receive on it: a timed receive that
-		// expires as the socket closes locks the freed queue (panic "pthread_mutex_lock: Invalid
-		// argument", or a hang), and a receive queued just after the close never returns.
+		// While Run receives, it closes the sockets itself once the receive returns, so no socket
+		// closes under a receive on another thread, whatever the NNG version. NNG 1.3.2 broke
+		// there: a timed receive that expired as the socket closed locked the freed queue (panic
+		// "pthread_mutex_lock: Invalid argument", or a hang), and a receive queued just after the
+		// close never returned.
 		if (!mRunning)
 			CloseSockets();
 	}

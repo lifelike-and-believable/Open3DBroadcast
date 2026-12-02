@@ -254,7 +254,7 @@ O3DS_TEST(Repeater_OversizeMessageClosesOnlyThatSender)
 	Socket subscriber;
 	O3DS_CHECK(OpenSubscriber(subscriber, r.relay.PublishPort()));
 	// The oversize sender sees its connection dropped. The relay's sender count is no witness: NNG
-	// redials after a random delay from 0 (1.3.2: up to NNG_OPT_RECONNMINT, 1 s), so the count can
+	// redials after a random delay from 0 up to NNG_OPT_RECONNMINT (1 s by default), so the count can
 	// be back to 2 before a poll sees it fall. Declared before the socket, whose close calls back.
 	std::atomic<int> bigDisconnects{0};
 	Socket big;
@@ -318,8 +318,8 @@ O3DS_TEST(Repeater_StartFailsCleanlyOnABadUrl)
 	relay.Stop();
 }
 
-// NNG 1.3.2 panics ("pthread_mutex_lock: Invalid argument") or hangs when a socket closes at the
-// moment a timed receive on it expires: its timeout thread then locks the freed socket's queue.
+// NNG 1.3.2 panicked ("pthread_mutex_lock: Invalid argument") or hung when a socket closed at the
+// moment a timed receive on it expired: its timeout thread then locked the freed socket's queue.
 // Stop races Run's receive here many times over.
 O3DS_TEST(Repeater_StopRacesReceiveRepeatedly)
 {

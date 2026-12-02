@@ -38,7 +38,7 @@ bool Subscriber::start(const char *url)
 	ret = nng_dial(mSocket, url, NULL, 0);
 	if (ret != 0) { return false; }
 
-	ret = nng_setopt(mSocket, NNG_OPT_SUB_SUBSCRIBE, "", 0);
+	ret = nng_socket_set(mSocket, NNG_OPT_SUB_SUBSCRIBE, "", 0);
 	if (ret != 0) { return false; }
 
 	return true;
