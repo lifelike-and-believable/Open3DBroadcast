@@ -138,4 +138,38 @@ bool FO3DVideoH264CodecStringTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoAV1CodecStringTest, "Open3DBroadcast.Video.AccessUnits.AV1CodecString", O3DB_TEST_FLAGS)
+bool FO3DVideoAV1CodecStringTest::RunTest(const FString& Parameters)
+{
+	// Sequence header OBUs written by real encoders (ffmpeg's libaom-av1 and librav1e); ffprobe
+	// reads the same profile, level and size from each.
+	const TArray<uint8> Main8Bit = { 0x12, 0x00, 0x0A, 0x0A, 0x00, 0x00, 0x00, 0x02, 0xAF, 0xF7, 0x9B, 0x5F, 0x20, 0x08, 0x32, 0x01, 0x10 };
+	TestEqual(TEXT("Main, level 2.0, 8-bit, after a temporal delimiter"), O3DVideo::AV1CodecString(Main8Bit), FString(TEXT("av01.0.00M.08")));
+	const TArray<uint8> Main10Bit = { 0x0A, 0x0A, 0x00, 0x00, 0x00, 0x02, 0xAF, 0xF7, 0x9B, 0x5F, 0x28, 0x08 };
+	TestEqual(TEXT("Main, 10-bit"), O3DVideo::AV1CodecString(Main10Bit), FString(TEXT("av01.0.00M.10")));
+	const TArray<uint8> High444 = { 0x0A, 0x0A, 0x20, 0x00, 0x00, 0x02, 0xAF, 0xF7, 0x9B, 0x5F, 0x20, 0x40 };
+	TestEqual(TEXT("High profile"), O3DVideo::AV1CodecString(High444), FString(TEXT("av01.1.00M.08")));
+	const TArray<uint8> Professional12Bit = { 0x0A, 0x0A, 0x40, 0x00, 0x00, 0x02, 0xAF, 0xF7, 0x9B, 0x5F, 0x2C, 0x44 };
+	TestEqual(TEXT("Professional profile, 12-bit"), O3DVideo::AV1CodecString(Professional12Bit), FString(TEXT("av01.2.00M.12")));
+	const TArray<uint8> Main1080p = { 0x0A, 0x0B, 0x00, 0x00, 0x00, 0x42, 0xAB, 0xBF, 0xC3, 0x73, 0x2B, 0xE4, 0x01 };
+	TestEqual(TEXT("Level 4.0 reads the tier bit"), O3DVideo::AV1CodecString(Main1080p), FString(TEXT("av01.0.08M.08")));
+	// The same header with seq_tier[0] set.
+	const TArray<uint8> HighTier = { 0x0A, 0x0B, 0x00, 0x00, 0x00, 0x46, 0xAB, 0xBF, 0xC3, 0x73, 0x2B, 0xE4, 0x01 };
+	TestEqual(TEXT("High tier"), O3DVideo::AV1CodecString(HighTier), FString(TEXT("av01.0.08H.08")));
+	const TArray<uint8> Level31 = { 0x0A, 0x0E, 0x00, 0x00, 0x00, 0xFA, 0xAB, 0xBF, 0xC3, 0x71, 0x08, 0x56, 0x40, 0x80, 0x80, 0x85 };
+	TestEqual(TEXT("Level 31 (no level), rav1e"), O3DVideo::AV1CodecString(Level31), FString(TEXT("av01.0.31M.08")));
+	// libaom with timing-info=model: timing info, a decoder model and its operating parameters.
+	const TArray<uint8> DecoderModel = { 0x0A, 0x1D, 0x04, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x79, 0x78, 0x00, 0x00, 0x00, 0x0A,
+		0x53, 0x00, 0x00, 0x03, 0x5F, 0x91, 0x5F, 0x90, 0xBA, 0xAF, 0xF7, 0x9B, 0x5F, 0x20, 0x08 };
+	TestEqual(TEXT("Timing info and decoder model skipped"), O3DVideo::AV1CodecString(DecoderModel), FString(TEXT("av01.0.00M.08")));
+
+	using namespace O3DVideoAccessUnitTests;
+	TestTrue(TEXT("No sequence header"), O3DVideo::AV1CodecString(AV1DeltaFrame).IsEmpty());
+	TestTrue(TEXT("A sequence header too short for its fields"), O3DVideo::AV1CodecString(AV1Keyframe).IsEmpty());
+	const TArray<uint8> Truncated = { 0x0A, 0x03, 0x00, 0x00, 0x00 };
+	TestTrue(TEXT("Fields past the end of the OBU"), O3DVideo::AV1CodecString(Truncated).IsEmpty());
+	TestTrue(TEXT("Empty data"), O3DVideo::AV1CodecString(TConstArrayView<uint8>()).IsEmpty());
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
