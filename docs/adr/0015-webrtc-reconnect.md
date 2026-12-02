@@ -1,6 +1,7 @@
 # 0015: WebRTC reconnect
 
 - **Status:** Accepted (maintainer sign-off 2026-10-07: "take your recommendations")
+- **Note (2026-12-01):** since WP-F12 (ADR 0018) WebRTC is part of the main plugin, not an add-on. Read "the WebRTC add-on" below as the `Open3DTransportWebRTC` module of Open3DBroadcast, and `Open3DBroadcastWebRTC/` paths as `Open3DBroadcast/`.
 - **Date:** 2026-10-07
 - **Findings:** TRF-6, TRF-26 (`docs/review/2026-09-plugin-review/transports-webrtc-moq.md`); related TRF-7, TRF-33
 - **Supersedes:** the "Reconnect" bullet of [ADR 0007](0007-transport-abstraction-and-registry.md)'s PR 4f addendum, which kept `FO3DReconnectPolicy` out of WebRTC.

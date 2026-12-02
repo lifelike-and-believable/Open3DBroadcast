@@ -33,14 +33,14 @@ The **Open3DBroadcast Plugin** is a comprehensive Unreal Engine plugin for strea
 - **Unreal Engine:** 5.7. Other engine versions are not supported.
 - **Platform:** Win64 (Windows 64-bit) only, for editor and game targets. Server and Program targets are not supported.
 - **Status:** Beta. The MoQ transport (`Open3DTransportMoQ`) is Experimental: it implements draft-ietf-moq-transport-18, MoQ relays must speak draft-18, and its options and behaviour can change between releases.
-- **WebRTC (LiveKit):** not part of this plugin. It is available as a free add-on plugin, **Open3DBroadcastWebRTC**, that you install next to Open3DBroadcast. Download: **[DOWNLOAD LINK PLACEHOLDER: support-site URL for Open3DBroadcastWebRTC, to be added before release]**. See [WebRTC Transport (free add-on)](#webrtc-transport-free-add-on).
+- **WebRTC (LiveKit):** part of this plugin; it needs a LiveKit server. See [WebRTC Transport](#webrtc-transport).
 - **Support:** [GitHub Issues](https://github.com/lifelike-and-believable/Open3DBroadcast/issues)
 
 ### Key Features
 
 - **Real-time skeletal animation streaming** at configurable frame rates
 - **Audio capture and streaming** from game audio or microphone
-- **Several transports**: Loopback (in-process), TCP, UDP, NNG and MoQ (Experimental); WebRTC with the free Open3DBroadcastWebRTC add-on
+- **Several transports**: Loopback (in-process), TCP, UDP, NNG, MoQ (Experimental) and WebRTC (LiveKit)
 - **LiveLink integration**: received subjects drive animation through LiveLink
 - **Curve and morph target support** for facial animation
 - **Control channel** for cues and parameters sent with the animation
@@ -150,7 +150,7 @@ Each sender broadcasts data for a **subject** - a named stream of animation data
 
 ### Transports at a Glance
 
-The plugin provides these transports. WebRTC comes from the free Open3DBroadcastWebRTC add-on plugin. Every transport carries mocap, audio and control.
+The plugin provides these transports. Every transport carries mocap, audio and control.
 
 | Transport | Best for | Network | Mocap delivery | Available in |
 |-----------|----------|---------|----------------|--------------|
@@ -159,7 +159,7 @@ The plugin provides these transports. WebRTC comes from the free Open3DBroadcast
 | **UDP** | Lowest latency on a LAN; several receivers by multicast or broadcast | UDP, receiver listens | Unreliable | Open3DBroadcast |
 | **NNG** | Several receivers on a LAN (Pub/Sub) | TCP | Pub/Sub unreliable; Pair, Push/Pull reliable, ordered | Open3DBroadcast |
 | **MoQ** (Experimental) | Streaming through a relay (draft-18) | QUIC, outbound to the relay | Unreliable | Open3DBroadcast |
-| **WebRTC** | Internet, NAT traversal, LiveKit rooms | WebRTC through a LiveKit server | Reliable, ordered | Open3DBroadcastWebRTC add-on |
+| **WebRTC** | Internet, NAT traversal, LiveKit rooms | WebRTC through a LiveKit server | Reliable, ordered | Open3DBroadcast |
 
 See [Transport Modules](#transport-modules) for setup, ports and firewalls.
 
@@ -190,7 +190,7 @@ UO3DSenderComponent* Sender = CreateDefaultSubobject<UO3DSenderComponent>(TEXT("
 #### Required Settings
 
 - **Subject Name**: Unique identifier for this animation stream (e.g., "MainCharacter", "Player1")
-- **Transport Name**: Which transport to use: **Loopback**, **TCP**, **UDP**, **NNG**, **MoQ (Experimental)**, or **WebRTC** with the add-on. It is greyed out until **Auto Create Transport** is ticked (see [Transport Configuration](#transport-configuration))
+- **Transport Name**: Which transport to use: **Loopback**, **TCP**, **UDP**, **NNG**, **MoQ (Experimental)** or **WebRTC**. It is greyed out until **Auto Create Transport** is ticked (see [Transport Configuration](#transport-configuration))
 
 #### Capture Settings
 
@@ -289,6 +289,19 @@ void AMyActor::OnPoseReady(const FString& Subject, const FO3DSPoseFrame& PoseFra
 
 Bind the Blueprint events from C++ with `AddDynamic` and a `UFUNCTION` handler, for example `Sender->OnSenderError.AddDynamic(this, &AMyActor::HandleSenderError)` with `void HandleSenderError(const FString& Message)`.
 
+### Sending Video (Experimental)
+
+The **O3D Sender Video Capture (Experimental)** component sends a texture as video through the sender on the same actor. It is Experimental: its settings and behaviour can change between releases. To show the video on the receiving side, see [Receiving Video](#receiving-video-experimental).
+
+It needs an NVIDIA GPU and a D3D12 or D3D11 RHI: it encodes with the GPU's NVENC encoder through the engine's AVCodecs plugins (AVCodecsCore and NVCodecs), which Open3DBroadcast enables. No codec ships with the plugin. Of the transports in this plugin, only MoQ carries video.
+
+1. Add an **O3D Sender** to the actor and set it up as in [Adding the Sender Component](#adding-the-sender-component), with **MoQ (Experimental)** as the transport.
+2. Add **O3D Sender Video Capture (Experimental)** to the same actor.
+3. Set **Source Texture** to a Media Texture (the output of a Media Player) or a Texture Render Target 2D.
+4. Optionally set **Stream Label** (default `video`), **Target Frame Rate** (default 30), and under **Encoding**: **Codec** (H.264 or AV1), **Rate Control** (CBR by default), **Bitrate Kbps** (default 6000) and **Keyframe Interval Seconds** (default 1; a receiver that joins or loses a frame waits up to this long for a picture).
+
+The component starts with Play and binds to the sender once its transport runs; until then the Output Log shows one warning. If the GPU cannot encode the chosen codec (for example AV1 on a GPU without it, or any codec without an NVIDIA GPU), the Output Log shows an error and no video is sent. **Get Capture Stats** returns the frames captured and dropped; frames are dropped, newest first, when the encoder or the network falls behind.
+
 ---
 
 ## Receiver Setup
@@ -305,6 +318,7 @@ The receiver is implemented as a **LiveLink Source** and configured through Unre
    - **Transport**: the same transport as the sender, for example **UDP**.
    - **Enable Audio**: tick it to play the audio the stream carries (see [Audio Playback](#audio-playback-receiver)).
    - **Audio Codec**: available while **Enable Audio** is ticked. **Transport Default** (the default), **PCM16** or **Opus** (Opus only in builds with Opus). Leave it at **Transport Default** unless you have a reason.
+   - **Enable Video (Experimental)**: tick it to receive the video the stream carries (see [Receiving Video](#receiving-video-experimental)). Off by default.
    - **Context Name** (advanced): see [Separate Receivers](#separate-receivers-runtime-contexts).
    - Below these, one row per option the transport declares, for example **Remote Host** and **Port** for TCP. Empty rows use the project default or the transport's default, shown as grey hint text. The rows behave as on the sender; see [Transport Configuration](#transport-configuration).
 4. Click **Create Source**. It is disabled, with the reason shown above it, while the selected transport has no receiver or the transport refuses an option.
@@ -351,7 +365,7 @@ What to set in the source panel for each transport. The sender's side is in [Tra
 | **UDP** | **Port**: the port the sender sends to if it is not 17800. **Multicast Group** if the sender sends to one. **Bind Address** `0.0.0.0` when the sender is on another machine | **Bind Address** (`127.0.0.1`, this machine only) |
 | **NNG** | **Mode**: **Subscriber**, **Pair** or **Pull**, matching the sender. **Host**: the sender's IP address when this end dials | **Role**, **Port** |
 | **MoQ (Experimental)** | **Relay URL**, **Track Namespace (optional)** and **Track Name (optional)**, the same as on the sender | |
-| **WebRTC** | See the Open3DBroadcastWebRTC add-on's USER_GUIDE | |
+| **WebRTC** | **LiveKit Host** and a token, or the token endpoint and **Room**; see [WebRTC Transport](#webrtc-transport) | |
 
 ### Applying Animation to Characters
 
@@ -363,6 +377,21 @@ Once the source receives data, its subjects appear in the Live Link panel. To dr
 4. Set the mesh's **Anim Class** to this Animation Blueprint.
 
 When the sender's and the receiver's skeletons differ, see [Retargeting Animation](#retargeting-animation).
+
+### Receiving Video (Experimental)
+
+The **O3D Remote Video (Experimental)** component shows the video a sender's [video capture](#sending-video-experimental) sends, in a texture you can use in a material. It is Experimental: its settings and behaviour can change between releases.
+
+It decodes H.264 with the engine's Electra media plugins (ElectraCodecs, which uses the Windows Media Foundation H.264 decoder), which Open3DBroadcast enables. No codec ships with the plugin. AV1 video is not decoded yet, and of the transports in this plugin only MoQ carries video.
+
+1. Create the LiveLink source as in [Creating a LiveLink Source](#creating-a-livelink-source), with **MoQ (Experimental)** as the transport, and tick **Enable Video (Experimental)**. Without it the source does not subscribe to the video track, which saves the stream's bandwidth.
+2. Add **O3D Remote Video (Experimental)** to any actor in the level.
+3. Optionally set **Stream Label Filter** to the sender's **Stream Label** (empty: the first stream that arrives) and **Subject Name Filter** to its subject. If the source has a **Context Name**, set the same **Context Name** on the component.
+4. In a material, add a **Texture Sample** parameter, and at runtime set it to the component's **Get Video Texture** in the **On Video Texture Changed** event (a Dynamic Material Instance's **Set Texture Parameter Value**). The texture is created when the first frame arrives and again when the video size changes, so set the parameter in that event rather than once at Begin Play.
+
+Video starts at the sender's next keyframe, at most the sender's **Keyframe Interval Seconds** after the source starts. When frames are lost the picture holds until the next keyframe. The component shows only the newest frame: when the game runs slower than the video, frames are skipped rather than delayed. **Get Video Stats** returns the frames shown, the frames skipped, and the frames dropped waiting for a keyframe, lost or put back in order.
+
+If no decoder can be created for the stream (for example on a Windows edition without Media Foundation, such as an N edition without the Media Feature Pack), the Output Log shows one error and no video is shown. The texture is sRGB `B8G8R8A8`, converted from the decoder's output on the CPU with the BT.709 matrix.
 
 ---
 
@@ -376,7 +405,7 @@ A transport moves frames, audio and control between a sender component and a Liv
 | **TCP**, **UDP** | `Open3DTransportSockets` | Open3DBroadcast |
 | **NNG** | `Open3DTransportNNG` | Open3DBroadcast |
 | **MoQ** (Experimental) | `Open3DTransportMoQ` | Open3DBroadcast |
-| **WebRTC** | `Open3DTransportWebRTC` | Open3DBroadcastWebRTC add-on |
+| **WebRTC** | `Open3DTransportWebRTC` | Open3DBroadcast |
 
 The sender and the receiver must use the same transport, and their options must point at each other. Every transport carries mocap, audio and control. The option keys, their panel names and defaults are in the [Transport Options Reference](#transport-options-reference).
 
@@ -402,7 +431,7 @@ Residual coding needs a reliable, ordered transport. On any other transport the 
 | UDP | Inbound UDP on the receiver's machine; the sender sends to it | port 17800 |
 | NNG | Inbound TCP on the end that listens: the sender for Pub/Sub and Pair, the receiver for Push/Pull (with the default roles) | 6000 Pub/Sub, 7000 Pair, 8000 Push/Pull |
 | MoQ | Outbound UDP from both machines to the relay's host and port (QUIC). Nothing listens locally | the port in **Relay URL** |
-| WebRTC | Outbound to the LiveKit server URL (`wss://`, usually port 443, sometimes a custom port such as 7880), the ports your LiveKit server uses for WebRTC media (see its configuration), and HTTPS to the token endpoint if you use one | see the add-on's USER_GUIDE |
+| WebRTC | Outbound to the LiveKit server URL (`wss://`, usually port 443, sometimes a custom port such as 7880), the ports your LiveKit server uses for WebRTC media (see its configuration), and HTTPS to the token endpoint if you use one | see [WebRTC Transport](#webrtc-transport) |
 
 TCP, UDP and NNG use the one port shown: audio and control travel on the same socket as the frames.
 
@@ -542,18 +571,11 @@ MoQ is rated unreliable in both delivery modes (ADR 0005). In stream mode, what 
 - **Audio** packets are played in the order they arrive. In stream mode, packets less than 20 ms apart keep their order; a pair swapped across a group's end is heard as a short click.
 - **Control** values and clears carry a version, so an older one is ignored; events fire in the order they arrive, which in stream mode is the order they were sent when they were sent within 20 ms of each other (see [Alignment with Mocap](#alignment-with-mocap)).
 
-### WebRTC Transport (free add-on)
+### WebRTC Transport
 
 **Purpose:** Cloud-ready streaming through a LiveKit server, with NAT traversal and audio support.
 
-WebRTC is **not included in Open3DBroadcast**. It is a separate, free add-on plugin, **Open3DBroadcastWebRTC**, which adds "WebRTC" to the sender and receiver transport pickers.
-
-- **Download:** **[DOWNLOAD LINK PLACEHOLDER: support-site URL for Open3DBroadcastWebRTC, to be added before release]**
-- **Install:** copy the `Open3DBroadcastWebRTC` folder into your project's `Plugins/` folder, next to (or in addition to) your Open3DBroadcast install, enable **Open3DBroadcast WebRTC** in **Edit → Plugins**, and restart the editor. Nothing inside the Open3DBroadcast folder changes, so updating Open3DBroadcast does not remove it.
-- **Versions must match:** each add-on build works only with the Open3DBroadcast release it was built for. With another release it registers nothing and logs `WebRTC transport not registered: Open3DBroadcastWebRTC was built for Open3DBroadcast transport API version N, ...`. Download the add-on build for your Open3DBroadcast version.
-- **Removing it:** disable the add-on (or delete its folder) and restart. Every other transport keeps working. Components and LiveLink sources set to WebRTC keep their settings and report that the transport is not registered.
-
-The add-on's own [USER_GUIDE](https://github.com/lifelike-and-believable/Open3DBroadcast/blob/develop/ProjectSandbox/Plugins/Open3DBroadcastWebRTC/USER_GUIDE.md) (also in the add-on's folder) covers LiveKit setup, credentials and automatic token fetch, audio, and WebRTC troubleshooting.
+WebRTC (`Open3DTransportWebRTC`) is part of Open3DBroadcast. It uses the LiveKit client library `livekit_ffi.dll`, which ships in the plugin. If that DLL is missing or fails to load, only WebRTC is unavailable: the Output Log says `WebRTC transport not registered: ...` and every other transport works.
 
 **Characteristics:** reliable and ordered (unreliable with `webrtc.prefer_lossy`). Carries audio and control. Both ends connect out to the LiveKit server.
 
@@ -562,6 +584,356 @@ The add-on's own [USER_GUIDE](https://github.com/lifelike-and-believable/Open3DB
 - NAT traversal required
 - Audio streaming needed
 - Multiple participants in a room
+
+#### WebRTC Quick Start
+
+The WebRTC transport streams motion capture data, audio and control through a LiveKit server, so senders and receivers on different networks can share one room.
+
+##### Basic Setup
+
+1. **Get a LiveKit server.** Use a hosted service or run your own. Its URL looks like `wss://your-server.com`; a local development server is usually `ws://127.0.0.1:7880`.
+
+2. **Get access tokens.** A token is a JWT that names the room, the participant identity and the participant's permissions. Create one for the sender and one for the receiver (see [Access Token](#access-token-jwt)), or let the plugin fetch them ([Automatic Token Fetch](#automatic-token-fetch)).
+
+3. **Configure the transport** on the sender component and on the LiveLink source:
+   ```
+   LiveKit Host: wss://your-server.com
+   Access Token: <token from step 2>
+   ```
+   The token is a credential. It is kept out of the level, the Blueprint, the ini files and LiveLink presets; see [Credentials](#webrtc-credentials).
+
+4. **Audio (optional).** On the sender component, tick **Enable Audio** and set the audio options (see [Audio Configuration](#webrtc-audio-configuration)). On the LiveLink source, tick **Enable Audio** to play what arrives.
+
+---
+
+#### WebRTC Configuration Guide
+
+##### Server URL
+
+**LiveKit Host** (`webrtc.url`) is the server's WebSocket URL:
+- `wss://livekit.example.com` or `wss://livekit.example.com:7880`: an encrypted connection.
+- `ws://127.0.0.1:7880`: an unencrypted connection, for a local development server.
+- Without a scheme, the transport adds one: `ws://` for `127.0.0.1`, `0.0.0.0`, `localhost` and `[::1]` (with or without a port), and `wss://` for every other host.
+- An explicit `ws://` or `wss://` is kept as written. Do not use `https://`: the transport would add `wss://` in front of it.
+
+##### WebRTC Transport Options
+
+The panel of the sender component and of the LiveLink source shows the same options for WebRTC. Options without a **Shown as** entry are not in the panel. Set them with **Set Transport Option** on the sender component, or in the options map of **Create Open3DStream LiveLink Source**.
+
+| Key | Shown as | Default | Notes |
+|---|---|---|---|
+| `webrtc.url` | **LiveKit Host** | none | Required. See [Server URL](#server-url). |
+| `webrtc.useAutoTokenFetch` | **Use Auto Token Fetch** | false | Fetch tokens from your token endpoint instead of using **Access Token**. |
+| `webrtc.credentialProfile` | **Credential Profile** | `default` | Which stored credentials to use. Saved with the component or source. |
+| `webrtc.token` | **Access Token** | none | Secret. Shown when Auto Token Fetch is off. Environment variable `O3DB_WEBRTC_TOKEN`. |
+| `webrtc.tokenEndpointUrl` | **Token Endpoint URL** | none | Shown when Auto Token Fetch is on. Plain `http://` only for `localhost`, `127.0.0.1` and `::1`. |
+| `webrtc.tokenEndpointAuth` | **Token Endpoint Credential** | none | Secret. Shown when Auto Token Fetch is on. Sent as `Authorization: Bearer <value>`. Environment variable `O3DB_WEBRTC_TOKEN_ENDPOINT_AUTH`. |
+| `webrtc.room` | **Room** | none | Shown when Auto Token Fetch is on, and required then. Use the same room on the sender and the receiver. |
+| `webrtc.tokenRefreshLeadTimeSec` | **Token Refresh Lead Time (seconds)** | 300 | Shown when Auto Token Fetch is on. Seconds before expiry to fetch the next token. The panel takes 60 to 3600. |
+| `webrtc.prefer_lossy` | | false | Sender only. Send frames of up to 1300 bytes as unreliable, unordered packets that are never resent. Receivers built with livekit_ffi older than 0.4 do not get them, so turn it on only when every receiver is up to date. See [Frames Being Dropped](#frames-being-dropped). |
+| `webrtc.video_codec` | **Video Codec** | auto | Sender only. The codec of video tracks: `auto`, `h264`, `vp8`, `vp9` or `av1`. `auto` uses H.264 when a hardware H.264 encoder is available, otherwise VP8. H.264 is sent only through a hardware encoder; without one, `h264` sends VP8 and logs a warning. Video needs livekit_ffi 0.6.0 or later; with an older `livekit_ffi.dll` WebRTC sends and receives no video. |
+| `webrtc.reconnect_timeout` | | 0 (off) | Receiver only. Seconds without data, while LiveKit reports the room connected, before the receiver reconnects. 0 turns it off. Clamped to 0 to 300. |
+
+Secrets are never saved with the component or source; see [Credentials](#webrtc-credentials).
+
+##### Access Token (JWT)
+
+A LiveKit access token authenticates a participant to the server. It names the room and the identity, and grants permissions such as publishing and subscribing.
+
+**Creating tokens**
+- Use the LiveKit CLI, a LiveKit server SDK, or your LiveKit provider's console. See the LiveKit documentation: https://docs.livekit.io
+- With the LiveKit CLI (`lk`), for example:
+  ```bash
+  lk token create --api-key <api-key> --api-secret <api-secret> --join --room MyRoom --identity Sender1 --valid-for 1h
+  ```
+  Give the sender and the receiver different identities.
+
+**Token expiration**
+- A token stops working when it expires; the server sets or accepts its lifetime.
+- With a manual token, create a new one and set it before the old one expires. Automatic token fetch refreshes tokens for you.
+
+##### WebRTC: Credentials
+
+The access token (`webrtc.token`) and the token endpoint credential (`webrtc.tokenEndpointAuth`) are secret options. The plugin never writes them to a level, a Blueprint, `GameUserSettings.ini`, a LiveLink connection string or preset, or a log.
+
+**Where the value comes from**, in this order:
+1. **This session:** the value typed into the password field in the editor, or set at runtime with the Blueprint node **Set Transport Secret** (`UO3DCredentialLibrary::SetTransportSecret`). It is gone after a restart.
+2. **Environment variable:** `O3DB_WEBRTC_TOKEN` for the token, `O3DB_WEBRTC_TOKEN_ENDPOINT_AUTH` for the endpoint credential. With a credential profile other than `default`, `<NAME>__<PROFILE>` is tried first (for profile `stage`: `O3DB_WEBRTC_TOKEN__STAGE`). This works in packaged games and on render nodes.
+3. **Remembered on this machine** (editor only): tick **Remember on this machine** next to the field. The value is stored in your per-user editor settings under `Saved/Config` (Base64-encoded, not encrypted), never in the project's `Config/` folder.
+
+**In the editor panel**, each secret field opens empty. The line below it says where the current value comes from: "Not set", "Set for this session", "Remembered on this machine" or "From environment variable ...". **Clear** forgets the session value and the remembered copy; an environment variable still applies. With Auto Token Fetch off, a warning appears when no token is available.
+
+**Credential Profile** (`webrtc.credentialProfile`, default `default`) is saved with the component or source. It names which stored credentials to use, so two senders can use different tokens without either token being saved.
+
+**Upgrading older projects:** a level, Blueprint, `GameUserSettings.ini` or LiveLink preset saved by an older version may still contain a token. When it is loaded, the token is moved into this session's store and removed from the loaded data, and one warning names the asset or source (never the value). Resave the asset, or recreate the LiveLink source, so the token is removed from disk.
+
+##### Automatic Token Fetch
+
+The plugin can fetch LiveKit tokens from your own token endpoint instead of using a token you paste in. It fetches a new token before the current one expires, and your LiveKit API secret stays on your server.
+
+**Setup:**
+
+1. **Deploy a token endpoint**
+   - A service of yours that creates and signs LiveKit tokens.
+   - It accepts POST requests, for example at `https://your-server.com/token`.
+   - `docs/dev/Open3DTransportWebRTC/Tests/mock-token-server.py` in the Open3DBroadcast repository is a reference implementation for local testing.
+
+2. **Configure in the Unreal Editor**
+   - Select your Open3D sender component, or open the LiveLink source settings.
+   - Choose "WebRTC" as the transport.
+   - Tick **Use Auto Token Fetch**.
+   - Enter the **Token Endpoint URL**: `https://your-server.com/token`, or set it once for the whole project as `webrtc.tokenEndpointUrl` in **Project Settings > Plugins > Open3DBroadcast** (Sender Defaults and Receiver Defaults, transport `webrtc`); a component or source that leaves it empty uses that value. The endpoint credential is never set there.
+   - Enter the **Token Endpoint Credential** your endpoint expects, or set `O3DB_WEBRTC_TOKEN_ENDPOINT_AUTH` (see [Credentials](#webrtc-credentials)).
+   - Set **Room** to the same value on the sender and the receiver.
+   - **Token Refresh Lead Time (seconds)** defaults to 300.
+
+3. **How it works**
+   - On start, the transport requests a token from your endpoint.
+   - The request carries the room, the identity, the role (`publisher` for a sender, `subscriber` for a receiver), and `Authorization: Bearer <endpoint credential>` when one is set.
+   - The request carries no grants; your endpoint decides them.
+   - Your endpoint creates and signs the token with your LiveKit API key and secret.
+   - The transport fetches the next token the lead time before the current one expires.
+
+**Token endpoint requirements:**
+
+The endpoint described here is a reference contract. `docs/dev/Open3DTransportWebRTC/Tests/mock-token-server.py` in the Open3DBroadcast repository implements it for local testing only. A real endpoint holds your LiveKit API secret, so anyone who can call it can join your rooms. It must:
+- **Authenticate every caller.** The plugin sends `Authorization: Bearer <value>` from the `webrtc.tokenEndpointAuth` secret. An endpoint that answers without checking the caller hands out LiveKit tokens to anyone who can reach it.
+- **Decide the grants itself** from the authenticated caller. The client sends room, identity and role as a request only; it does not send grants, and the endpoint must not accept grants from a client (a client that picks its own grants can publish).
+- **Use HTTPS.** The plugin refuses a plain `http://` endpoint unless the host is `localhost`, `127.0.0.1` or `::1`.
+- Keep the LiveKit API key and secret on the server.
+- Accept POST with JSON: `{room, identity, role}`
+- Return JSON: `{token, expiresAt}` or `{token, ttl}`
+
+**Example token endpoint request and response:**
+```json
+// Request
+POST https://your-server.com/token
+Content-Type: application/json
+Authorization: Bearer <endpoint credential>
+{
+  "room": "MyRoom",
+  "identity": "sender-12345",
+  "role": "publisher"
+}
+
+// Response
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "expiresAt": 1700000000,
+  "ttl": 3600
+}
+```
+
+**Troubleshooting Auto Fetch:**
+- Check the log category `LogO3DWebRTCTokenManager` for the fetch status. Logs show the endpoint without its query string and never show the response body or the token.
+- "refused: use https://": the endpoint is plain `http://` on a host other than localhost.
+- HTTP 401 or 403: the endpoint rejected the credential; check the **Token Endpoint Credential** or `O3DB_WEBRTC_TOKEN_ENDPOINT_AUTH`.
+- "Token fetch timed out after 30.0 seconds": no token arrived in time. Check the endpoint URL and that the endpoint is reachable.
+- Make sure the endpoint returns JSON with a `token` field.
+- Failed fetches are retried; the retries show in the log.
+
+##### Room Configuration
+
+**Room name**
+- Manual token mode: the room is part of the token.
+- Auto Token Fetch: set the **Room** field (transport option `webrtc.room`) to the same value on the sender and the receiver. It is required; the transport does not start without it.
+- Several senders and receivers can join the same room.
+
+**Identity**
+- Each participant in a room needs its own identity.
+- Auto Token Fetch generates one per sender or receiver instance (`sender-<pid>-<id>`, `receiver-<pid>-<id>`), so several in one editor do not replace each other.
+
+---
+
+#### WebRTC Audio Configuration
+
+Audio is set on the sender component, under **Audio**: tick **Enable Audio**, then set the capture options. The WebRTC transport publishes the audio as a LiveKit audio track.
+
+| Setting | Default | Notes |
+|---|---|---|
+| **Sample Rate** | 48000 Hz | 8000 to 48000 Hz. |
+| **Num Channels** | 1 | 1 for mono, 2 for stereo. |
+| **Bitrate Kbps** | 64 | The WebRTC transport passes it to LiveKit clamped to 16 to 128 kbps; 0 becomes 16. |
+
+The receiver plays the audio when **Enable Audio** is ticked on the LiveLink source.
+
+##### Audio Quality Troubleshooting
+
+**Audio too quiet**
+- Raise the gain at the microphone or capture device, or the sender's **Game Gain** or **Mic Gain**.
+- Check the speaker volume.
+
+**Audio distorted or clipping**
+- Lower the input gain.
+- The transport clamps float samples at ±1.0; it does not reduce gain automatically.
+
+**Audio drops out or is silent**
+- Check the bitrate against the available bandwidth.
+- Check that **Enable Audio** is ticked on the receiving LiveLink source. Without it, the receiver discards audio frames; with `LogO3DWebRTCReceiver` set to Verbose it logs "WebRTC audio frame discarded (no sink)".
+- Audio is sent only while the sender is connected.
+
+---
+
+#### WebRTC Control Channel
+
+Control events and values (`Fire Control Event`, `Set Control Value` on the sender component; `UO3DRemoteControlComponent` on the receiving side) work over WebRTC like over the other transports. Receiving control is off by default; a project turns it on itself, with **Accept Control** under Project Settings › Plugins › Open3DBroadcast Control or with `Set Control Receive Enabled` at runtime.
+
+- Control travels on its own reliable, ordered LiveKit data channel labelled `__o3d.ctl`, next to the per-subject mocap channels. It is never counted as a frame, so frame, byte and drop statistics show mocap only.
+- Each control message is at most 1,100 bytes; larger ones are refused by the sender (the control publisher splits snapshots to fit).
+- Several senders can share one room: each sender's control carries its own source id, so receivers keep their events and values apart.
+- A subject literally named `__o3d.ctl` still streams as mocap; the receiver recognises control by its contents, not by the channel name. Avoid the name anyway, to keep logs readable.
+- **Update WebRTC receivers first.** A receiver built before control support (CTL-6) treats control messages as malformed mocap frames and logs warnings for them. Mocap is unaffected.
+
+---
+
+#### WebRTC Platform Support
+
+##### Current Status
+- **Windows 64-bit:** supported.
+- Linux and macOS: not supported. `livekit_ffi` exists for Win64 only, and the module is limited to Win64 (`PlatformAllowList`), so targets for other platforms leave it out.
+
+---
+
+#### WebRTC Troubleshooting
+
+##### WebRTC Is Missing From the Transport List
+
+Search the Output Log for `WebRTC transport not registered`:
+- **"LiveKit FFI: library not found at ..."** or **"failed to load ..."**: `livekit_ffi.dll` is missing from `Open3DBroadcast/Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/bin/Win64/`. Reinstall the plugin folder unchanged. Every other transport keeps working.
+- **No such line**: a developer build made with `O3D_WITH_TRANSPORT_WEBRTC=0` logs `Open3D WebRTC transport is not available in this build` instead.
+
+Log categories for this transport: `LogO3DWebRTCSender`, `LogO3DWebRTCReceiver` and `LogO3DWebRTCTokenManager` (for example `log LogO3DWebRTCSender Verbose`).
+
+##### Connection Failures
+
+###### "WebRTC connection failed (code=N): ..."
+
+LiveKit refused or lost the connection. The text after the code is LiveKit's own message. Check:
+1. The **LiveKit Host**: see [Server URL](#server-url).
+2. That the server is running and reachable from this machine, and that a firewall lets the port through (443 for `wss://` without a port).
+3. The token: not expired, for the right room, and with the right permissions (publish for a sender, subscribe for a receiver).
+4. That the sender and the receiver use different identities.
+
+###### "Failed to connect (code=N): ..."
+
+The connect call itself failed before LiveKit reported a state. Check the same points as above.
+
+##### Data Transfer Issues
+
+###### Frames Being Dropped
+
+**Symptoms:** the sender's `DroppedFrames` counter rises (**Get Transport Stats** on the sender component).
+
+**Cause 1: not connected**
+- While the sender is connecting or reconnecting, frames are dropped and counted.
+- **Get Connection State** on the sender component returns **Connected** once frames can be sent.
+
+**Cause 2: payload too large**
+- Frames go on LiveKit's reliable data channel, which takes up to 15,000 bytes per frame.
+- A larger frame is refused, and the log shows "Subject '...' payload size (N bytes) exceeds maximum (15000 bytes), consider simplifying skeleton". The message is throttled and reports how many similar ones it skipped.
+- With `webrtc.prefer_lossy=true`, frames of up to 1,300 bytes go as unreliable packets and larger ones on the reliable channel; the 15,000-byte limit still applies. Full frames (full syncs) always go on the reliable channel.
+- **Solution:** send fewer bones or curves for that subject.
+
+**Cause 3: LiveKit is full**
+- Frames wait in a short queue for the sender's own thread, which hands them to LiveKit, so a slow LiveKit never holds up the animation. When more than 16 frames wait, the oldest are dropped; when 32 wait, new frames are refused. Both count in `DroppedFrames`, and the sender then sends full frames.
+- When LiveKit cannot take a frame within one second, or the send fails, the frame is counted in `SendErrors` and `DroppedFrames`, and the next frames are full ones. Lower the frame rate (see [Data Send Rate](#data-send-rate)).
+
+**Cause 4: receiver falling behind**
+- On the receiver, frames wait for the next LiveLink update. When more than 16 MiB is waiting, new frames are refused and counted in the receiver's `DroppedFrames`.
+- **Solutions:** keep the receiving editor or game ticking (a stalled game thread stops LiveLink updates), or lower the send rate.
+
+###### Latency Higher Than Expected
+
+Latency is mostly network time to and from the LiveKit server.
+
+**Solutions:**
+1. Use a wired network rather than Wi-Fi.
+2. Use a LiveKit server close to both ends.
+3. Lower the frame rate if you do not need it.
+
+###### Reconnecting
+
+LiveKit recovers from a network drop on its own: both ends show **Reconnecting** and then **Connected**, and the sender's audio continues. If LiveKit gives up (after about 45 seconds), or a connect fails, the sender and the receiver connect again themselves, waiting 1 second, then 2, 4 and so on up to 30 seconds between attempts, for as long as they run. A manual token that has expired keeps failing; use auto token fetch, or set a new token.
+
+The receiver does not reconnect a room that is merely quiet, such as one whose sender is idle. To make it reconnect after some seconds without data while the room looks connected, set `webrtc.reconnect_timeout`.
+
+##### Audio Issues
+
+###### "Failed to publish audio to track ..." Warning
+LiveKit refused an audio frame. The message after the frame details is LiveKit's own reason. The warning is throttled. Audio submitted while the sender is not connected is dropped without a warning.
+
+###### Audio Frame Discarded (No Sink)
+**Message:** "WebRTC audio frame discarded (no sink)" (Verbose, `LogO3DWebRTCReceiver`)
+**Cause:** the receiver has no audio output.
+**Solution:** tick **Enable Audio** on the LiveLink source.
+
+---
+
+#### WebRTC Performance Tuning
+
+##### Data Send Rate
+
+The sender component's **Capture Rate Hz** sets how often it captures and sends a pose (default 60). At most one capture happens per tick, so the frame rate also limits it.
+
+**For heavy scenes (many bones):**
+- Lower **Capture Rate Hz** to 30. That halves the frame data rate.
+- Send fewer bones or curves.
+
+##### WebRTC: Bandwidth Estimation
+
+**Frame data per second:**
+```
+Data rate = payload size in bytes × capture rate in Hz
+
+Example:
+  Payload = 5,000 bytes
+  Capture rate = 60 Hz
+  Data rate = 5,000 × 60 = 300,000 bytes/s = 2.4 Mbit/s
+```
+
+**Plus audio:**
+```
+Audio rate = bitrate in kbit/s ÷ 8, in kB/s
+Example: 64 kbit/s = 8 kB/s
+
+Total = data rate + audio rate
+```
+
+**To use less bandwidth:**
+- Send fewer bones.
+- Lower **Capture Rate Hz** (for example 60 to 30).
+- Lower **Bitrate Kbps** (for example 64 to 32).
+
+---
+
+#### WebRTC FAQ
+
+##### Q: Can I use WebRTC on Linux?
+**A:** No. WebRTC supports Windows 64-bit only, because the LiveKit FFI library exists for Win64 only. Use the NNG, TCP or UDP transports instead.
+
+##### Q: How long are tokens valid?
+**A:** As long as the server or token issuer allows; each token carries its expiry. With Automatic Token Fetch, the plugin fetches a new token before the current one expires.
+
+##### Q: Can several senders use the same room?
+**A:** Yes. Senders with publish permission in the same room send at the same time, and receivers subscribe to all of them.
+
+##### Q: What if I can't reach the server?
+**A:**
+1. Check that the server is running.
+2. Check the **LiveKit Host** (see [Server URL](#server-url)).
+3. Check that a firewall lets WebSocket connections through.
+4. Check that the host name resolves.
+
+##### Q: Can I switch transports at runtime?
+**A:** Yes. Call **Set Transport Name** on the sender component (for example `webrtc` or `udp`). The change applies the next time capture starts, so call **Stop Capture** and **Start Capture** after it. Each transport keeps its own options.
+
+##### Q: How do I monitor the sender?
+**A:** Call **Get Transport Stats** on the Open3D sender component. It returns the connection state and the counters `FramesSent`, `BytesSent`, `DroppedFrames`, `SendErrors` and `PendingFrames`. **Get Connection State** returns the state alone.
+
+The WebRTC receiver also measures `AverageLatencyMs` and `MaxLatencyMs`: the time from a frame's arrival at the receiver until the receiver hands it to LiveLink. It is not network round-trip time, and the sender does not fill these fields. The receiver has no Blueprint node for its counters.
+
+##### Q: Can I rate-limit data sending?
+**A:** Yes. Lower the sender component's **Capture Rate Hz** (for example from 60 to 30).
 
 ---
 
@@ -932,7 +1304,7 @@ A single value or event that cannot fit one control envelope is refused at the A
 | NNG | Yes | Same socket as frames. Pair and push/pull are reliable; pub/sub is treated as unreliable |
 | Loopback | Yes | Its own queue (up to 1,024 messages), independent of the frame and audio queues |
 | MoQ | Yes | Its own `control/<session>` track with stream delivery, announced on every connect. Not ordered against mocap |
-| WebRTC (add-on) | Yes | Reliable, ordered LiveKit data on the `__o3d.ctl` label. Refused while the sender is not connected (before Start, after Stop, while reconnecting); the publisher retries. Avoid a subject named `__o3d.ctl` |
+| WebRTC | Yes | Reliable, ordered LiveKit data on the `__o3d.ctl` label. Refused while the sender is not connected (before Start, after Stop, while reconnecting); the publisher retries. Avoid a subject named `__o3d.ctl` |
 
 See the Control row in [Transport_Module_Comparison.md](Transport_Module_Comparison.md#4-functional-parity-matrix) for details. Event redundancy is 3 on every transport today, including the reliable ones; the extra copies are a few dozen bytes each.
 
@@ -1307,7 +1679,7 @@ Not shown in the panel: `connect_timeout` (sender and receiver; seconds before a
 
 #### WebRTC
 
-Provided by the Open3DBroadcastWebRTC add-on; its USER_GUIDE lists the `webrtc.*` options. See [WebRTC Transport (free add-on)](#webrtc-transport-free-add-on).
+The `webrtc.*` options are listed in [WebRTC Transport Options](#webrtc-transport-options).
 
 ---
 
@@ -1536,7 +1908,7 @@ UE_LOG(LogTemp, Log, TEXT("Sent %lld frames, %lld bytes, dropped %lld"),
 
 3. **Check network connectivity:**
    - TCP, UDP, NNG: the listening machine's firewall allows the port; see [Ports and Firewalls](#ports-and-firewalls)
-   - WebRTC: the server URL and the token; see the add-on's USER_GUIDE
+   - WebRTC: the server URL and the token; see [WebRTC Troubleshooting](#webrtc-troubleshooting)
    - Test with Loopback first to isolate network issues
 
 4. **Check the LiveLink source status:**
@@ -1594,7 +1966,7 @@ UE_LOG(LogTemp, Log, TEXT("Sent %lld frames, %lld bytes, dropped %lld"),
 
 4. **Transport selection:**
    - LAN: TCP or UDP (UDP has the lowest latency)
-   - Internet: WebRTC (add-on) or MoQ (Experimental, needs a relay); expect more latency than on a LAN
+   - Internet: WebRTC or MoQ (Experimental, needs a relay); expect more latency than on a LAN
 
 #### "Frames dropping / choppy animation"
 
@@ -1634,7 +2006,7 @@ The frame does not fit the transport's send queue, or is larger than the largest
 - Raise the queue capacity: `tcp.maxqueue` (TCP), **Queue Capacity (MiB)** (NNG, MoQ). See [Memory Optimization](#memory-optimization).
 - Make frames smaller: capture a mesh with fewer bones, or leave curves out with **Exclude Curve Patterns**.
 - On the receiver, TCP accepts frames up to `tcp.maxframe` (4194304 bytes) and UDP reassembles messages up to `udp.maxframe` (4194304 bytes).
-- WebRTC sends a frame of at most 15,000 bytes, and its own log says `payload size (N bytes) exceeds maximum (15000 bytes)`. See "Payload Too Large" in the add-on's USER_GUIDE.
+- WebRTC sends a frame of at most 15,000 bytes, and its own log says `payload size (N bytes) exceeds maximum (15000 bytes)`. See [Frames Being Dropped](#frames-being-dropped).
 
 #### "Invalid options" or InvalidConfig
 
@@ -1650,9 +2022,8 @@ Open the port on the machine that listens: the sender for TCP (17700), the recei
 
 #### "WebRTC is not in the transport list" or "WebRTC connection fails"
 
-1. **Is the add-on installed and enabled?** WebRTC comes from the free Open3DBroadcastWebRTC add-on ([WebRTC Transport (free add-on)](#webrtc-transport-free-add-on)). Without it, "WebRTC" is not in the transport pickers.
-2. **Does the add-on match your Open3DBroadcast release?** Search the Output Log for `WebRTC transport not registered`. The message says whether the transport API version differs (install the matching add-on build) or `livekit_ffi.dll` could not be loaded.
-3. **Connection problems** (server URL, tokens, TURN): see the troubleshooting section of the add-on's USER_GUIDE.
+1. **Did the transport register?** Search the Output Log for `WebRTC transport not registered`; the message says why, for example that `livekit_ffi.dll` could not be loaded ([WebRTC Is Missing From the Transport List](#webrtc-is-missing-from-the-transport-list)).
+2. **Connection problems** (server URL, tokens, TURN): see [WebRTC Troubleshooting](#webrtc-troubleshooting).
 
 ### Debug Logging
 
@@ -1666,10 +2037,8 @@ Enable verbose logging for troubleshooting with the `log` console command, for e
 | TCP and UDP | `LogSocketsTcpSender`, `LogSocketsTcpReceiver`, `LogSocketsUdpSender`, `LogSocketsUdpReceiver`, `LogOpen3DTransportSocketsModule` |
 | NNG | `LogO3DNngSender`, `LogO3DNngReceiver`, `LogOpen3DTransportNNGModule` |
 | MoQ | `LogO3DMoQSender`, `LogO3DMoQReceiver`, `LogOpen3DTransportMoQModule` |
-| WebRTC (add-on) | `LogO3DWebRTCSender`, `LogO3DWebRTCReceiver`, `LogO3DWebRTCTokenManager`, `LogOpen3DTransportWebRTCModule` |
+| WebRTC | `LogO3DWebRTCSender`, `LogO3DWebRTCReceiver`, `LogO3DWebRTCTokenManager`, `LogOpen3DTransportWebRTCModule` |
 | Metrics | `LogO3DPerformanceMetrics` |
-
-The WebRTC categories exist only when the Open3DBroadcastWebRTC add-on is installed.
 
 **In DefaultEngine.ini:**
 ```ini
@@ -1727,7 +2096,7 @@ Set a variable in the console (for example `o3ds.Receiver.DebugParse 1`), or in 
 - **Unreal Engine 5.7 and 5.8, Win64 only**, for editor and game targets. Server and Program targets are not supported.
 - **No sample content.** No map or assets ship with the plugin; the [Quick Start](#quick-start) builds a working setup from the Third Person template.
 - **MoQ is Experimental.** It implements draft-ietf-moq-transport-18 and needs a relay that speaks draft-18; draft-07 relays no longer work. The plugin has not yet been run against Cloudflare's hosted relay (the moq-ffi library it uses has). Frames more than 20 ms apart can arrive out of order in stream mode, and any frames in datagram mode (see [Ordering over MoQ](#ordering-over-moq)). A payload over 16 MiB is dropped by the receiving side. Its options and behaviour can change between releases.
-- **WebRTC is a separate add-on**, and each add-on build works only with the Open3DBroadcast release it was built for.
+- **Video is Experimental** (see [Sending Video](#sending-video-experimental) and [Receiving Video](#receiving-video-experimental)). Sending needs an NVIDIA GPU with a D3D12 or D3D11 RHI, and MoQ and WebRTC carry it. The MoQ receiver decodes only H.264 (not AV1), converting each frame on the CPU.
 - **Residual coding needs a reliable, ordered transport** (Loopback, TCP, NNG Pair or Push/Pull, WebRTC by default). On UDP, NNG Pub/Sub, MoQ, or WebRTC with `webrtc.prefer_lossy`, the sender sends without it and logs a warning.
 - **UDP multicast is IPv4 only**, and crosses routers only where they forward multicast. Many Wi-Fi networks and managed switches drop or rate-limit it.
 - **TCP serves one receiver at a time** per sender.
@@ -1746,8 +2115,8 @@ If your project captures players' or performers' voices, tell them, and follow t
 
 ## Updating and Removing the Plugin
 
-- **Updating:** close the editor and replace the plugin: through the launcher for an engine install, or by replacing the `Plugins/Open3DBroadcast` folder. If you use the WebRTC add-on, update it to the same version; it only works with the matching Open3DBroadcast release, and logs `WebRTC transport not registered: ...` otherwise.
-- **Removing:** remove Open3DBroadcast components and LiveLink sources from your assets first, or they load as missing. Then disable the plugin in **Edit → Plugins**, close the editor, and delete the folder (or uninstall it from the engine in the launcher). Remove the WebRTC add-on too: it depends on Open3DBroadcast.
+- **Updating:** close the editor and replace the plugin: through the launcher for an engine install, or by replacing the `Plugins/Open3DBroadcast` folder.
+- **Removing:** remove Open3DBroadcast components and LiveLink sources from your assets first, or they load as missing. Then disable the plugin in **Edit → Plugins**, close the editor, and delete the folder (or uninstall it from the engine in the launcher).
 - **Project settings** you set under **Project Settings > Plugins** (**Open3DBroadcast**, **Open3DBroadcast Control**) stay in your project's `Config/DefaultGame.ini` until you delete those sections.
 
 ---
@@ -1888,7 +2257,7 @@ Before deploying to production:
 No. Follow the [Quick Start](#quick-start); it needs only the Third Person template.
 
 **Which transport should I use?**
-Loopback to test in one editor. TCP for one receiver on a LAN, UDP for the lowest latency or multicast to several receivers, NNG Pub/Sub for several receivers on a LAN. Across networks, WebRTC (free add-on) or MoQ (Experimental, needs a relay). See [Transports at a Glance](#transports-at-a-glance).
+Loopback to test in one editor. TCP for one receiver on a LAN, UDP for the lowest latency or multicast to several receivers, NNG Pub/Sub for several receivers on a LAN. Across networks, WebRTC or MoQ (Experimental, needs a relay). See [Transports at a Glance](#transports-at-a-glance).
 
 **Can the sender and the receiver run in the same editor?**
 Yes. Use Loopback, as in the Quick Start, or TCP or UDP with the default host `127.0.0.1`.
@@ -1926,7 +2295,7 @@ The stream uses the Open3DStream protocol; its byte layout is in [docs/wire-form
 - **Plugin README**: [README.md](README.md) - requirements, installation, ports and known limitations
 - **Transport Comparison**: [Transport_Module_Comparison.md](Transport_Module_Comparison.md) - how the transports differ, for integrators
 - **Transport READMEs** (in the GitHub repository, not in the Fab package): [Loopback](https://github.com/lifelike-and-believable/Open3DBroadcast/blob/develop/ProjectSandbox/Plugins/Open3DBroadcast/Source/Open3DTransportLoopback/README.md), [TCP and UDP](https://github.com/lifelike-and-believable/Open3DBroadcast/blob/develop/ProjectSandbox/Plugins/Open3DBroadcast/Source/Open3DTransportSockets/README.md), [NNG](https://github.com/lifelike-and-believable/Open3DBroadcast/blob/develop/ProjectSandbox/Plugins/Open3DBroadcast/Source/Open3DTransportNNG/README.md), [MoQ](https://github.com/lifelike-and-believable/Open3DBroadcast/blob/develop/ProjectSandbox/Plugins/Open3DBroadcast/Source/Open3DTransportMoQ/README.md)
-- **WebRTC Guide**: [Open3DBroadcastWebRTC USER_GUIDE](https://github.com/lifelike-and-believable/Open3DBroadcast/blob/develop/ProjectSandbox/Plugins/Open3DBroadcastWebRTC/USER_GUIDE.md) - setup of the free WebRTC add-on
+- **LiveKit Documentation**: https://docs.livekit.io
 - **Wire format**: [docs/wire-format.md](https://github.com/lifelike-and-believable/Open3DBroadcast/blob/develop/docs/wire-format.md)
 
 ### Support
@@ -1939,7 +2308,7 @@ The stream uses the Open3DStream protocol; its byte layout is in [docs/wire-form
 1. **Start simple**: Use Loopback transport for learning
 2. **Experiment**: Try different transports and settings
 3. **Optimize**: Tune for your specific use case
-4. **Scale**: Move to WebRTC (add-on) or MoQ (Experimental) for streams between networks
+4. **Scale**: Move to WebRTC or MoQ (Experimental) for streams between networks
 5. **Customize**: Implement custom transports if needed
 
 ---

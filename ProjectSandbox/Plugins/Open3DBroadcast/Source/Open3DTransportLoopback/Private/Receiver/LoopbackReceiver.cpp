@@ -107,6 +107,9 @@ int32 FO3DLoopbackReceiver::Poll()
 			// ADR 0011: to the control sink; not counted as a frame.
 			Demux.ProcessMessage(Item.Bytes.GetData(), Item.Bytes.Num(), NowSeconds);
 			break;
+
+		case EO3DSendItemKind::Video:
+			break; // Loopback carries no video (ADR 0016 item 4): nothing enqueues it.
 		}
 	}
 	return Processed;

@@ -1,8 +1,8 @@
 # Open3DBroadcast
 
 Unreal Engine 5.7 plugins that stream skeletal animation, curves, audio and control data between
-engines and tools (Open3DStream protocol): the `Open3DBroadcast` plugin (WebRTC included, ADR 0018)
-and the engine-agnostic core library in `src/o3ds`. This file is
+engines and tools (Open3DStream protocol): the `Open3DBroadcast` plugin
+(WebRTC included since WP-F12) and the engine-agnostic core library in `src/o3ds`. This file is
 the one instruction file for coding agents (Claude Code reads it through `CLAUDE.md`, Copilot
 reads it directly). Rules for Claude Code are in `.claude/rules/` (rules-for-robots core and
 `unreal-plugin` packs, plus project rules prefixed `O3D-`).
@@ -25,7 +25,7 @@ reads it directly). Rules for Claude Code are in `.claude/rules/` (rules-for-rob
 
 ## Project decisions
 
-- Unreal Engine 5.7 and 5.8 (ADR 0014), Win64 only (ADR 0001). The main plugin is published on Fab. Fab 1.0 includes WebRTC inside the main plugin and video over MoQ and WebRTC (ADR 0018, maintainer 2026-12-01). There is no separate WebRTC add-on (folded in by WP-F12). Target.cs files pick the building engine's settings: `BuildSettingsVersion.V9` and `EngineIncludeOrderVersion.Unreal6_0` under `#if UE_6_0_OR_LATER` (so the project builds on the UE 6 preview; UE 6 is not yet a supported engine), `BuildSettingsVersion.V7` and `Unreal5_8` under `#elif UE_5_8_OR_LATER`, otherwise V6 and `Unreal5_7` (rule O3D-001). The source `.uplugin` files carry no `EngineVersion`; packaging stamps it (rule O3D-005).
+- Unreal Engine 5.7 and 5.8 (ADR 0014), Win64 only (ADR 0001). The main plugin is published on Fab; the WebRTC add-on is distributed from the Open3DBroadcast website to registered plugin users, not through Fab, so Fab's rules (no dependency on user-made plugins) do not apply to it (maintainer, 2026-10-05). Target.cs files pick the building engine's settings: `BuildSettingsVersion.V9` and `EngineIncludeOrderVersion.Unreal6_0` under `#if UE_6_0_OR_LATER` (so the project builds on the UE 6 preview; UE 6 is not yet a supported engine), `BuildSettingsVersion.V7` and `Unreal5_8` under `#elif UE_5_8_OR_LATER`, otherwise V6 and `Unreal5_7` (rule O3D-001). The source `.uplugin` files carry no `EngineVersion`; packaging stamps it (rule O3D-005).
 - Copyright: new plugin source files under `Source/` (outside `ThirdParty/`, not generated) start with `// Copyright <year> Lifelike & Believable. All Rights Reserved.` (the current year; Fab TR 4.3.6.1.b wants publisher and year) and a blank line. Files that came from Open3DStream carry `// Portions Copyright (c) Open3DStream Contributors` as the second line instead of the blank line; don't add it to new files (rule O3D-002).
 - Schema: `src/o3ds.fbs` and `src/o3ds_control.fbs` are authoritative. Never reorder or delete fields. After a change, regenerate with `flatc --cpp -o src src/o3ds.fbs` and `flatc --cpp -o src src/o3ds_control.fbs` using flatc from the `thirdparty/flatbuffers` pin, then run `python3 Build/Scripts/sync_o3ds_core.py`.
 - Core mirror (ADR 0003): the plugin compiles a generated copy of the core in `Source/ThirdParty/Open3DStreamCore/`. After changing `src/o3ds`, the generated headers or the flatbuffers/crccpp pins, run `sync_o3ds_core.py` and commit the result in the same PR; never edit the copy. A new core header the plugin includes goes in `Build/o3ds-core-manifest.txt`. The copy builds without exceptions or RTTI; an out-of-line class or function the plugin uses needs `O3DS_API`.
@@ -35,7 +35,7 @@ reads it directly). Rules for Claude Code are in `.claude/rules/` (rules-for-rob
 - Threads: nothing blocks the game thread; network I/O and encoding run asynchronously. Capture happens on the game thread after animation evaluation.
 - No hard-coded credentials, ports or absolute paths in source control. Hot paths stay quiet in logs: state changes and errors only.
 - Plugin code logs with `O3D_LOG` and `O3D_CLOG` (`O3DEngineCompat.h`), not `UE_LOG`/`UE_CLOG`, which UE 6.0 deprecates. The format is a plain `"..."` literal with `%ls` for `TCHAR*` (`*FString`) and `%hs` for `char*`, never a bare `%s`. `python3 Build/Scripts/migrate-ue-log.py` converts `UE_LOG` calls; `--check` reports any left.
-- Tests (ADR 0006): the main plugin's UE tests live in the editor-only `Source/Open3DBroadcastTests/Private/<Area>/` (WebRTC's in `Source/Open3DTransportWebRTC/Private/Tests/` until WP-T2e), named `Open3DBroadcast.<Area>.<Unit>.<Case>`, wrapped in `#if WITH_DEV_AUTOMATION_TESTS`, with white-box access through the owning module's `Public/Testing/*.h`. A new transport registers a conformance profile. Internet tests register only with `O3DB_NETWORK_TESTS=1` (rule O3D-003).
+- Tests (ADR 0006): the main plugin's UE tests live in the editor-only `Source/Open3DBroadcastTests/Private/<Area>/` (WebRTC's still in `Source/Open3DTransportWebRTC/Private/Tests/` until WP-T2e), named `Open3DBroadcast.<Area>.<Unit>.<Case>`, wrapped in `#if WITH_DEV_AUTOMATION_TESTS`, with white-box access through the owning module's `Public/Testing/*.h`. A new transport registers a conformance profile. Internet tests register only with `O3DB_NETWORK_TESTS=1` (rule O3D-003).
 - Docs describe the intended behaviour. When code and docs disagree, fix the code unless the docs are demonstrably wrong; then fix the docs and say why in the commit.
 - Rename or move files with `git mv`; don't delete and recreate them.
 

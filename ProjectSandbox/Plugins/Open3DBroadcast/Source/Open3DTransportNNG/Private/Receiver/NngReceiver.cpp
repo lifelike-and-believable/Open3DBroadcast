@@ -367,7 +367,7 @@ bool FO3DNngReceiver::OpenSocket(int32* OutNngError)
         Ret = nng_sub0_open(&NewSocket->Socket);
         if (Ret == 0)
         {
-            Ret = nng_setopt(NewSocket->Socket, NNG_OPT_SUB_SUBSCRIBE, "", 0);
+            Ret = nng_socket_set(NewSocket->Socket, NNG_OPT_SUB_SUBSCRIBE, "", 0);
         }
         if (Ret == 0)
         {

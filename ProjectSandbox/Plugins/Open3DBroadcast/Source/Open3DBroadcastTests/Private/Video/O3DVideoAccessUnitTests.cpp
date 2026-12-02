@@ -1,0 +1,141 @@
+// Copyright 2026 Lifelike & Believable. All Rights Reserved.
+
+// How Open3DVideo turns an encoder's packet into an access unit (WP-V3): the keyframe and
+// config-included flags (ADR 0016 item 3) and the keyframe interval in frames NVENC takes; and
+// what the receive side reads from one (WP-V4): the SPS and PPS and the codec string Electra's
+// decoder is chosen by.
+
+#include "O3DTestHarness.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Misc/AutomationTest.h"
+#include "O3DVideoAccessUnits.h"
+
+#include <limits>
+
+namespace O3DVideoAccessUnitTests
+{
+	// Annex B NAL units (ITU-T H.264 7.4.1.2): 0x67 SPS, 0x68 PPS, 0x65 IDR slice, 0x41 non-IDR slice.
+	const TArray<uint8> H264Idr = { 0, 0, 0, 1, 0x67, 0x64, 0x00, 0x1F, 0, 0, 0, 1, 0x68, 0xEE, 0x3C, 0x80, 0, 0, 1, 0x65, 0x88, 0x84 };
+	const TArray<uint8> H264IdrNoParameterSets = { 0, 0, 0, 1, 0x65, 0x88, 0x84, 0x21 };
+	const TArray<uint8> H264SpsOnly = { 0, 0, 0, 1, 0x67, 0x64, 0x00, 0x1F, 0, 0, 0, 1, 0x65, 0x88 };
+
+	// AV1 OBUs (AV1 spec 5.3.2): header byte type << 3 | has_size_field (0x02), then a leb128 size.
+	// 0x12 temporal delimiter, 0x0A sequence header, 0x32 frame.
+	const TArray<uint8> AV1Keyframe = { 0x12, 0x00, 0x0A, 0x02, 0xAA, 0xBB, 0x32, 0x01, 0x10 };
+	const TArray<uint8> AV1DeltaFrame = { 0x12, 0x00, 0x32, 0x02, 0x30, 0x00 };
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoH264ConfigTest, "Open3DBroadcast.Video.AccessUnits.H264ParameterSets", O3DB_TEST_FLAGS)
+bool FO3DVideoH264ConfigTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DVideoAccessUnitTests;
+	TestTrue(TEXT("SPS and PPS before the IDR slice"), O3DVideo::HasCodecConfig(EO3DVideoCodec::H264, H264Idr));
+	TestFalse(TEXT("An IDR slice alone"), O3DVideo::HasCodecConfig(EO3DVideoCodec::H264, H264IdrNoParameterSets));
+	TestFalse(TEXT("An SPS without a PPS"), O3DVideo::HasCodecConfig(EO3DVideoCodec::H264, H264SpsOnly));
+	TestFalse(TEXT("Empty data"), O3DVideo::HasCodecConfig(EO3DVideoCodec::H264, TConstArrayView<uint8>()));
+	TestFalse(TEXT("H.264 bytes read as VP8 carry no config"), O3DVideo::HasCodecConfig(EO3DVideoCodec::VP8, H264Idr));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoAV1ConfigTest, "Open3DBroadcast.Video.AccessUnits.AV1SequenceHeader", O3DB_TEST_FLAGS)
+bool FO3DVideoAV1ConfigTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DVideoAccessUnitTests;
+	TestTrue(TEXT("A sequence header after the temporal delimiter"), O3DVideo::HasCodecConfig(EO3DVideoCodec::AV1, AV1Keyframe));
+	TestFalse(TEXT("A frame without a sequence header"), O3DVideo::HasCodecConfig(EO3DVideoCodec::AV1, AV1DeltaFrame));
+	const TArray<uint8> Forbidden = { 0x8A, 0x00 };
+	TestFalse(TEXT("The forbidden bit set"), O3DVideo::HasCodecConfig(EO3DVideoCodec::AV1, Forbidden));
+	const TArray<uint8> Truncated = { 0x12, 0x05, 0x00 };
+	TestFalse(TEXT("An OBU size past the end"), O3DVideo::HasCodecConfig(EO3DVideoCodec::AV1, Truncated));
+	const TArray<uint8> NoSizeField = { 0x30, 0x0A };
+	TestFalse(TEXT("An OBU without a size field ends the walk"), O3DVideo::HasCodecConfig(EO3DVideoCodec::AV1, NoSizeField));
+	// The extension byte (0x04) is skipped before the size.
+	const TArray<uint8> WithExtension = { 0x16, 0x00, 0x00, 0x0A, 0x00 };
+	TestTrue(TEXT("A sequence header after an OBU with an extension byte"), O3DVideo::HasCodecConfig(EO3DVideoCodec::AV1, WithExtension));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoMakeAccessUnitTest, "Open3DBroadcast.Video.AccessUnits.FlagsFromPacket", O3DB_TEST_FLAGS)
+bool FO3DVideoMakeAccessUnitTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DVideoAccessUnitTests;
+	const FO3DVideoAccessUnit Key = O3DVideo::MakeAccessUnit(EO3DVideoCodec::H264, true, H264Idr, 1920, 1080, 12.5);
+	TestTrue(TEXT("Codec"), Key.Codec == EO3DVideoCodec::H264);
+	TestTrue(TEXT("Keyframe"), Key.bKeyframe);
+	TestTrue(TEXT("Config included"), Key.bConfigIncluded);
+	TestEqual(TEXT("Width"), Key.Width, 1920);
+	TestEqual(TEXT("Height"), Key.Height, 1080);
+	TestEqual(TEXT("Capture time"), Key.CaptureTimeSec, 12.5);
+	TestTrue(TEXT("Data byte-exact"), Key.Data == H264Idr);
+
+	const FO3DVideoAccessUnit KeyWithoutConfig = O3DVideo::MakeAccessUnit(EO3DVideoCodec::H264, true, H264IdrNoParameterSets, 64, 64, 0.0);
+	TestTrue(TEXT("A keyframe without parameter sets is still a keyframe"), KeyWithoutConfig.bKeyframe);
+	TestFalse(TEXT("but does not claim its config"), KeyWithoutConfig.bConfigIncluded);
+
+	const FO3DVideoAccessUnit Delta = O3DVideo::MakeAccessUnit(EO3DVideoCodec::H264, false, H264Idr, 64, 64, 0.0);
+	TestFalse(TEXT("Not a keyframe"), Delta.bKeyframe);
+	TestFalse(TEXT("Config is claimed only on keyframes"), Delta.bConfigIncluded);
+
+	const FO3DVideoAccessUnit AV1Key = O3DVideo::MakeAccessUnit(EO3DVideoCodec::AV1, true, AV1Keyframe, 64, 64, 0.0);
+	TestTrue(TEXT("AV1 codec"), AV1Key.Codec == EO3DVideoCodec::AV1);
+	TestTrue(TEXT("AV1 keyframe carries its sequence header"), AV1Key.bConfigIncluded);
+	TestTrue(TEXT("Stream label and subject are the caller's"), AV1Key.StreamLabel.IsEmpty() && AV1Key.SubjectName.IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoKeyframeIntervalTest, "Open3DBroadcast.Video.AccessUnits.KeyframeIntervalFrames", O3DB_TEST_FLAGS)
+bool FO3DVideoKeyframeIntervalTest::RunTest(const FString& Parameters)
+{
+	TestEqual(TEXT("1 s at 30 fps"), O3DVideo::KeyframeIntervalFrames(1.0, 30.0), 30u);
+	TestEqual(TEXT("1 s at 29.97 fps rounds"), O3DVideo::KeyframeIntervalFrames(1.0, 29.97), 30u);
+	TestEqual(TEXT("2 s at 60 fps"), O3DVideo::KeyframeIntervalFrames(2.0, 60.0), 120u);
+	TestEqual(TEXT("Never below one frame"), O3DVideo::KeyframeIntervalFrames(0.001, 30.0), 1u);
+	TestEqual(TEXT("0 s: the encoder's own default"), O3DVideo::KeyframeIntervalFrames(0.0, 30.0), 0u);
+	TestEqual(TEXT("No frame rate: the encoder's own default"), O3DVideo::KeyframeIntervalFrames(1.0, 0.0), 0u);
+	TestEqual(TEXT("NaN: the encoder's own default"), O3DVideo::KeyframeIntervalFrames(std::numeric_limits<double>::quiet_NaN(), 30.0), 0u);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoExtractParameterSetsTest, "Open3DBroadcast.Video.AccessUnits.ExtractH264ParameterSets", O3DB_TEST_FLAGS)
+bool FO3DVideoExtractParameterSetsTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DVideoAccessUnitTests;
+	TArray<uint8> Sps;
+	TArray<uint8> Pps;
+	TestTrue(TEXT("Both found"), O3DVideo::ExtractH264ParameterSets(H264Idr, Sps, Pps));
+	TestTrue(TEXT("The SPS without its start code or the next one's leading zero"), Sps == TArray<uint8>({ 0x67, 0x64, 0x00, 0x1F }));
+	TestTrue(TEXT("The PPS"), Pps == TArray<uint8>({ 0x68, 0xEE, 0x3C, 0x80 }));
+
+	// Three-byte start codes, trailing_zero_8bits after the SPS, and a second SPS that is ignored.
+	const TArray<uint8> Padded = { 0, 0, 1, 0x67, 0x42, 0xC0, 0x1E, 0, 0, 0, 0, 1, 0x68, 0xCE, 0x38, 0x80, 0, 0, 1, 0x67, 0x4D, 0x00, 0x28, 0, 0, 1, 0x65, 0x88 };
+	TestTrue(TEXT("Found with padding"), O3DVideo::ExtractH264ParameterSets(Padded, Sps, Pps));
+	TestTrue(TEXT("The first SPS, zeros trimmed"), Sps == TArray<uint8>({ 0x67, 0x42, 0xC0, 0x1E }));
+	TestTrue(TEXT("Its PPS"), Pps == TArray<uint8>({ 0x68, 0xCE, 0x38, 0x80 }));
+
+	TestFalse(TEXT("An IDR slice alone"), O3DVideo::ExtractH264ParameterSets(H264IdrNoParameterSets, Sps, Pps));
+	TestTrue(TEXT("Both outputs emptied"), Sps.Num() == 0 && Pps.Num() == 0);
+	TestFalse(TEXT("An SPS without a PPS"), O3DVideo::ExtractH264ParameterSets(H264SpsOnly, Sps, Pps));
+	TestTrue(TEXT("The SPS is not handed out alone"), Sps.Num() == 0 && Pps.Num() == 0);
+	TestFalse(TEXT("Empty data"), O3DVideo::ExtractH264ParameterSets(TConstArrayView<uint8>(), Sps, Pps));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoH264CodecStringTest, "Open3DBroadcast.Video.AccessUnits.H264CodecString", O3DB_TEST_FLAGS)
+bool FO3DVideoH264CodecStringTest::RunTest(const FString& Parameters)
+{
+	// profile_idc, constraint flags and level_idc in lowercase hex, as Electra's own demuxers
+	// write it (ElectraPlayerRuntime ParserISO13818-1.cpp:2408).
+	const TArray<uint8> High40 = { 0x67, 0x64, 0x00, 0x28, 0xAC };
+	TestEqual(TEXT("High profile, level 4.0"), O3DVideo::H264CodecString(High40), FString(TEXT("avc1.640028")));
+	const TArray<uint8> ConstrainedBaseline = { 0x67, 0x42, 0xC0, 0x1E };
+	TestEqual(TEXT("Constrained Baseline, level 3.0"), O3DVideo::H264CodecString(ConstrainedBaseline), FString(TEXT("avc1.42c01e")));
+	const TArray<uint8> Pps = { 0x68, 0x64, 0x00, 0x28 };
+	TestTrue(TEXT("Not an SPS"), O3DVideo::H264CodecString(Pps).IsEmpty());
+	const TArray<uint8> TooShort = { 0x67, 0x64, 0x00 };
+	TestTrue(TEXT("Too short"), O3DVideo::H264CodecString(TooShort).IsEmpty());
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

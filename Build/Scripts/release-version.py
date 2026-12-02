@@ -20,14 +20,13 @@ checks what the release needs before the UE runner is used.
          keeps its layout, encoding and line endings. Each key must appear
          exactly once.
   archives
-         The Publish job's files (ADR 0014: one zip per engine for each
-         plugin). Reads the tested packages the release's build-and-test
-         matrix uploaded, one folder per engine, and checks that each carries
-         --version, that the add-on was built for the same engine, and that
+         The Publish job's files (ADR 0014: one zip per engine). Reads the
+         tested packages the release's build-and-test matrix uploaded, one
+         folder per engine, and checks that each carries --version and that
          there is exactly one package for each engine in --engines. Writes
          Open3DBroadcast-Plugin-X.Y.Z-UE<engine>-Win64.zip (laid out as
-         UE_<engine>/Plugins/Open3DBroadcast), the add-on's zip the same way,
-         and release_notes.md (the CHANGELOG section and install steps).
+         UE_<engine>/Plugins/Open3DBroadcast) and release_notes.md (the
+         CHANGELOG section and install steps).
 
 Y and Z must be 0..99 so the integer is unique and grows with the version.
 
@@ -188,19 +187,15 @@ def cmd_archives(args):
             continue
         suffix = artifact[len(prefix):]
         plugin = os.path.join(args.plugin_packages, artifact)
-        addon = os.path.join(args.addon_packages, f"Open3DBroadcastWebRTC-Win64-{args.sha}{suffix}", "Open3DBroadcastWebRTC")
         engine, version = read_descriptor(os.path.join(plugin, "Open3DBroadcast.uplugin"))
-        addon_engine, addon_version = read_descriptor(os.path.join(addon, "Open3DBroadcastWebRTC.uplugin"))
         # The packages are what the tests ran against, so they must carry the release's version.
-        if version != args.version or addon_version != args.version:
-            errors.append(f"{artifact}: the packages have VersionName '{version}' and '{addon_version}', not '{args.version}'")
-        if addon_engine != engine:
-            errors.append(f"{artifact}: the add-on was built for UE {addon_engine}, the plugin for UE {engine}")
+        if version != args.version:
+            errors.append(f"{artifact}: the package has VersionName '{version}', not '{args.version}'")
         if engine not in engines:
             errors.append(f"{artifact}: UE {engine} is not one of the released engines ({args.engines})")
         elif engine in found:
             errors.append(f"{artifact}: a second package for UE {engine}")
-        found[engine] = (plugin, addon)
+        found[engine] = plugin
     errors += [f"no tested package for UE {engine}" for engine in engines if engine not in found]
     if errors:
         for error in errors:
@@ -208,14 +203,11 @@ def cmd_archives(args):
         return 1
 
     os.makedirs(args.out_dir, exist_ok=True)
-    plugin_zips, addon_zips = [], []
+    plugin_zips = []
     for engine in engines:
-        plugin, addon = found[engine]
         plugin_zips.append(f"Open3DBroadcast-Plugin-{args.version}-UE{engine}-Win64.zip")
-        addon_zips.append(f"Open3DBroadcastWebRTC-Plugin-{args.version}-UE{engine}-Win64.zip")
-        zip_tree(plugin, os.path.join(args.out_dir, plugin_zips[-1]), f"UE_{engine}/Plugins/Open3DBroadcast")
-        zip_tree(addon, os.path.join(args.out_dir, addon_zips[-1]), f"UE_{engine}/Plugins/Open3DBroadcastWebRTC")
-        print(f"UE {engine}: {plugin_zips[-1]}, {addon_zips[-1]}")
+        zip_tree(found[engine], os.path.join(args.out_dir, plugin_zips[-1]), f"UE_{engine}/Plugins/Open3DBroadcast")
+        print(f"UE {engine}: {plugin_zips[-1]}")
 
     listed = " and ".join(f"Unreal Engine {engine}" for engine in engines)
     notes = [read_text(args.notes).rstrip("\n"), "", "### Installation", "",
@@ -224,9 +216,6 @@ def cmd_archives(args):
     notes += ["2. Copy its `UE_<engine>/Plugins/Open3DBroadcast` folder into your project's `Plugins` folder.",
               "3. Restart Unreal Editor and enable **Open3DBroadcast**.", "",
               f"{listed}, Windows (Win64) only. This is the GitHub build, not the Fab package."]
-    if args.publish_addon == "true":
-        notes += ["", "WebRTC (LiveKit) is the separate add-on, one zip per engine: " + ", ".join(addon_zips) + ". "
-                  "Copy its `UE_<engine>/Plugins/Open3DBroadcastWebRTC` folder next to Open3DBroadcast."]
     write_text(os.path.join(args.out_dir, "release_notes.md"), "\n".join(notes) + "\n")
     return 0
 
@@ -293,52 +282,40 @@ def self_test():
     sha = "abc123"
 
     def package(root, artifact, plugin, engine, version):
-        folder = os.path.join(root, artifact, *([plugin] if plugin.endswith("WebRTC") else []))
+        folder = os.path.join(root, artifact)
         os.makedirs(os.path.join(folder, "Binaries", "Win64"))
         write_text(os.path.join(folder, f"{plugin}.uplugin"),
                    json.dumps({"EngineVersion": f"{engine}.0", "VersionName": version}))
         write_text(os.path.join(folder, "Binaries", "Win64", "a.dll"), engine)
 
-    def archives(tmp, engines="5.7 5.8", plugin_versions=None, addon_engines=None, publish_addon="false"):
-        plugins, addons = os.path.join(tmp, "Plugins"), os.path.join(tmp, "AddOns")
+    def archives(tmp, engines="5.7 5.8", plugin_versions=None):
+        plugins = os.path.join(tmp, "Plugins")
         for i, (engine, suffix) in enumerate((("5.7", ""), ("5.8", "-UE5.8"))):
             package(plugins, f"Open3DBroadcast-Win64-{sha}{suffix}", "Open3DBroadcast", engine,
                     (plugin_versions or ["1.2.3", "1.2.3"])[i])
-            package(addons, f"Open3DBroadcastWebRTC-Win64-{sha}{suffix}", "Open3DBroadcastWebRTC",
-                    (addon_engines or ["5.7", "5.8"])[i], "1.2.3")
         notes = os.path.join(tmp, "notes.md")
         write_text(notes, "- thing\n")
         out = os.path.join(tmp, "Release")
         rc = cmd_archives(build_parser().parse_args(
             ["archives", "--version", "1.2.3", "--engines", engines, "--sha", sha, "--plugin-packages", plugins,
-             "--addon-packages", addons, "--notes", notes, "--publish-addon", publish_addon, "--out-dir", out]))
+             "--notes", notes, "--out-dir", out]))
         return rc, out
 
     with tempfile.TemporaryDirectory() as tmp:
         rc, out = archives(tmp)
         names = sorted(os.listdir(out)) if os.path.isdir(out) else []
-        expect("archives: a zip per engine for each plugin, and the notes", rc == 0 and names == [
+        expect("archives: a zip per engine, and the notes", rc == 0 and names == [
             "Open3DBroadcast-Plugin-1.2.3-UE5.7-Win64.zip", "Open3DBroadcast-Plugin-1.2.3-UE5.8-Win64.zip",
-            "Open3DBroadcastWebRTC-Plugin-1.2.3-UE5.7-Win64.zip", "Open3DBroadcastWebRTC-Plugin-1.2.3-UE5.8-Win64.zip",
             "release_notes.md"])
-        if rc == 0 and len(names) == 5:
+        if rc == 0 and len(names) == 3:
             with zipfile.ZipFile(os.path.join(out, names[1])) as z:
                 expect("archives: the 5.8 zip holds the 5.8 package under UE_5.8/Plugins",
                        z.read("UE_5.8/Plugins/Open3DBroadcast/Binaries/Win64/a.dll") == b"5.8")
-            with zipfile.ZipFile(os.path.join(out, names[2])) as z:
-                expect("archives: the add-on zip is laid out the same way",
-                       "UE_5.7/Plugins/Open3DBroadcastWebRTC/Open3DBroadcastWebRTC.uplugin" in z.namelist())
             notes = read_text(os.path.join(out, "release_notes.md"))
             expect("archives: the notes keep the section and name each engine's zip",
                    notes.startswith("- thing") and "Open3DBroadcast-Plugin-1.2.3-UE5.7-Win64.zip" in notes
-                   and "Open3DBroadcast-Plugin-1.2.3-UE5.8-Win64.zip" in notes and "WebRTC" not in notes)
-    with tempfile.TemporaryDirectory() as tmp:
-        rc, out = archives(tmp, publish_addon="true")
-        notes = os.path.join(out, "release_notes.md")
-        expect("archives: the notes name the add-on when it is published", rc == 0 and os.path.isfile(notes)
-               and "Open3DBroadcastWebRTC-Plugin-1.2.3-UE5.8-Win64.zip" in read_text(notes))
+                   and "Open3DBroadcast-Plugin-1.2.3-UE5.8-Win64.zip" in notes)
     for name, kwargs in (("a package with another version", {"plugin_versions": ["1.2.3", "1.2.2"]}),
-                         ("an add-on built for another engine", {"addon_engines": ["5.7", "5.7"]}),
                          ("an engine with no package", {"engines": "5.7 5.8 5.9"}),
                          ("a package for an engine not released", {"engines": "5.7"})):
         with tempfile.TemporaryDirectory() as tmp:
@@ -370,9 +347,7 @@ def build_parser():
     arch.add_argument("--engines", required=True, help="the released engines, space-separated, e.g. '5.7 5.8'")
     arch.add_argument("--sha", required=True, help="the commit the artifact names carry")
     arch.add_argument("--plugin-packages", required=True, help="folder of Open3DBroadcast-Win64-<sha>* artifacts")
-    arch.add_argument("--addon-packages", required=True, help="folder of Open3DBroadcastWebRTC-Win64-<sha>* artifacts")
     arch.add_argument("--notes", required=True, help="the CHANGELOG section (check --notes-out)")
-    arch.add_argument("--publish-addon", choices=("true", "false"), default="false")
     arch.add_argument("--out-dir", required=True)
     return parser
 

@@ -6,9 +6,9 @@
 #include "CoreTypes.h"
 
 /**
- * Version of the transport interface that Open3DBroadcast exports to transport modules in other
- * plugins, such as the Open3DBroadcastWebRTC add-on (ADR 0007 item 2, ADR 0002, WP-F11; the
- * minimal form of SHR-14).
+ * Version of the transport interface that Open3DBroadcast exports to transport modules, including
+ * ones in other plugins (ADR 0007 item 2, WP-F11; the minimal form of SHR-14). The WebRTC
+ * transport was such an add-on until WP-F12 moved it back into this plugin.
  *
  * The interface is every exported type and function an add-on transport uses: IOpen3DSender and
  * IOpen3DReceiver (with their audio sinks), FO3DTransportRegistry and FO3DTransportDescriptor,
@@ -106,6 +106,22 @@
 // into FO3DTransportConfig::SenderMetrics, and count FramesSent when a frame is sent, not queued.
 // WP-R3 (TR-7) is part of 5 as well: FO3DSendQueue::Enqueue returns TooLarge for an item above its
 // kind's byte hard cap, so SendSerialized does too; the sender pipeline requests no full sync after it.
+// ADR 0016 and ADR 0017 (WP-V2) are part of 5 as well (still no tag after v0.9.6): the video seams.
+// FO3DTransportCapabilities gained bVideoSend and bVideoReceive; IOpen3DSender gained
+// CreateVideoSink and CreateEncodedVideoSink, IOpen3DReceiver SetVideoSink and SetEncodedVideoSink
+// (all defaulting to no video); IO3DSenderVideoSink, IO3DSenderEncodedVideoSink,
+// IO3DReceiverVideoSink, IO3DReceiverEncodedVideoSink and the types in Transport/O3DVideoTypes.h
+// are new. FO3DSendQueue gained the Video item kind (EO3DSendItemKind::Video, FO3DSendItem::bKeyframe
+// and MakeVideo) with Video limits and stats; FO3DQueuedSenderVideoSink and O3DVideoSerialization
+// are new.
+// IO3DVideoEncoder, IO3DVideoEncoderFactory, IO3DVideoDecoder and IO3DVideoDecoderFactory are new
+// in Open3DShared, and FO3DRuntimeContext gained the video factory setters and getters (and changed
+// layout), so a transport reaches the host's codecs without depending on Open3DVideo.
+// WP-V3 is part of 5 as well: IO3DSenderVideoSink gained GetFrameStorage (default GpuTexture), so
+// a sink that encodes from CPU memory (WebRTC Path A) asks the capture for read-back BGRA frames.
+// WP-V4 is part of 5 as well: IO3DVideoDecoderFactory::Create gained an EO3DVideoDecodeOutput
+// parameter (default GpuNv12, so callers compile unchanged; implementations must add it), and
+// FO3DRuntimeContext gained the video bus (FO3DVideoBus, GetVideoBus) and changed layout again.
 
 namespace O3DTransport
 {
@@ -120,7 +136,7 @@ namespace O3DTransport
 	 * The check an add-on transport runs in StartupModule before it registers anything. Inline, so
 	 * the logic is compiled into the add-on and does not depend on the host build it meets.
 	 *
-	 * @param AddOnName      Plugin name for the message, e.g. "Open3DBroadcastWebRTC".
+	 * @param AddOnName      Plugin name for the message, e.g. "MyTransportPlugin".
 	 * @param AddOnVersion   O3D_TRANSPORT_API_VERSION as the add-on saw it at compile time.
 	 * @param HostVersion    GetHostApiVersion() of the loaded Open3DBroadcast.
 	 * @param OutError       Empty on success; otherwise a message for an Error log line.

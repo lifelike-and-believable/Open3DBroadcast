@@ -1,0 +1,271 @@
+// Copyright 2026 Lifelike & Believable. All Rights Reserved.
+
+#include "Electra/O3DVideoDecoderElectra.h"
+
+#include "Electra/O3DElectraCompat.h"
+#include "IElectraDecoder.h"
+#include "IElectraDecoderOutputVideo.h"
+#include "Misc/ScopeExit.h"
+#include "Modules/ModuleManager.h"
+#include "O3DEngineCompat.h"
+#include "O3DVideoAccessUnits.h"
+#include "O3DVideoLogs.h"
+#include "O3DVideoPixels.h"
+
+#if PLATFORM_WINDOWS
+#include "Windows/AllowWindowsPlatformTypes.h"
+THIRD_PARTY_INCLUDES_START
+#include <mfobjects.h>
+THIRD_PARTY_INCLUDES_END
+#include "Windows/HideWindowsPlatformTypes.h"
+#endif
+
+namespace
+{
+	/** Access units Electra may hold at once; Media Foundation keeps a few for reordering. */
+	constexpr int32 MaxPicturesInFlight = 32;
+	/**
+	 * The time stamp step between access units. Media Foundation matches a picture to its input
+	 * by PTS (5.8 VideoDecoderH264_DX.cpp ConvertDecoderOutput), so PTS only has to rise; the
+	 * picture's real time travels in FPictureInfo.
+	 */
+	constexpr int64 PtsStepTicks = ETimespan::TicksPerSecond / 30;
+}
+
+FO3DVideoDecoderElectra::~FO3DVideoDecoderElectra()
+{
+	CloseSession();
+}
+
+bool FO3DVideoDecoderElectra::IsAvailable()
+{
+#if PLATFORM_WINDOWS
+	return FModuleManager::Get().IsModuleLoaded(TEXT("ElectraCodecFactory"));
+#else
+	return false;
+#endif
+}
+
+bool FO3DVideoDecoderElectra::Initialize()
+{
+	// The Electra decoder itself needs the SPS and PPS, so it is created at the first keyframe.
+	return IsAvailable();
+}
+
+bool FO3DVideoDecoderElectra::Decode(const FO3DVideoAccessUnit& AccessUnit, TArray<FO3DDecodedVideoFrame>& OutFrames)
+{
+	if (AccessUnit.Codec != EO3DVideoCodec::H264 || AccessUnit.Data.Num() == 0)
+	{
+		return false;
+	}
+	if (AccessUnit.bKeyframe && (!Decoder.IsValid() || SessionSize != FIntPoint(AccessUnit.Width, AccessUnit.Height)))
+	{
+		CloseSession();
+		if (!OpenSession(AccessUnit))
+		{
+			return false;
+		}
+	}
+	if (!Decoder.IsValid())
+	{
+		// Only a keyframe can open a session.
+		return false;
+	}
+
+	const uint64 UserValue = NextUserValue++;
+	FPictureInfo& Info = Pictures.Add(UserValue);
+	Info.StreamLabel = AccessUnit.StreamLabel;
+	Info.SubjectName = AccessUnit.SubjectName;
+	Info.SourceGuid = AccessUnit.SourceGuid;
+	Info.CaptureTimeSec = AccessUnit.CaptureTimeSec;
+	Info.Timecode = AccessUnit.Timecode;
+	while (Pictures.Num() > MaxPicturesInFlight)
+	{
+		// User values rise, so the smallest is the oldest: a picture Electra never returned.
+		uint64 Oldest = UserValue;
+		for (const TPair<uint64, FPictureInfo>& Pair : Pictures)
+		{
+			Oldest = FMath::Min(Oldest, Pair.Key);
+		}
+		Pictures.Remove(Oldest);
+	}
+
+	// NVENC's Annex B access units go in as they are (ADR 0016, "What the spike showed"), so no
+	// bitstream processor, which converts length-prefixed input (5.8 RtpDecoder.cpp:560-567).
+	IElectraDecoder::FInputAccessUnit Input;
+	Input.Data = AccessUnit.Data.GetData();
+	Input.DataSize = AccessUnit.Data.Num();
+	Input.PTS = FTimespan(NextPtsTicks);
+	Input.DTS = Input.PTS;
+	Input.Duration = FTimespan(PtsStepTicks);
+	Input.UserValue = UserValue;
+	Input.Flags = AccessUnit.bKeyframe ? EElectraDecoderFlags::IsSyncSample : EElectraDecoderFlags::None;
+	NextPtsTicks += PtsStepTicks;
+
+	for (int32 Attempt = 0;; ++Attempt)
+	{
+		const IElectraDecoder::EDecoderError Result = Decoder->DecodeAccessUnit(Input, DecodeOptions);
+		if (Result == IElectraDecoder::EDecoderError::None)
+		{
+			break;
+		}
+		// NoBuffer: a picture waits to be taken (IElectraDecoder.h:240-243); take it and retry once.
+		if (Result == IElectraDecoder::EDecoderError::NoBuffer && Attempt == 0)
+		{
+			if (!DrainOutput(OutFrames))
+			{
+				return false;
+			}
+			continue;
+		}
+		const IElectraDecoder::FError Error = Decoder->GetError();
+		O3D_LOG(LogO3DVideo, Verbose, "Electra decode failed (%d): %ls", static_cast<int32>(Result), *Error.GetMessage());
+		CloseSession();
+		return false;
+	}
+	return DrainOutput(OutFrames);
+}
+
+bool FO3DVideoDecoderElectra::PollFrames(TArray<FO3DDecodedVideoFrame>& OutFrames)
+{
+	return !Decoder.IsValid() || DrainOutput(OutFrames);
+}
+
+bool FO3DVideoDecoderElectra::OpenSession(const FO3DVideoAccessUnit& Keyframe)
+{
+	TArray<uint8> Sps;
+	TArray<uint8> Pps;
+	if (!O3DVideo::ExtractH264ParameterSets(Keyframe.Data, Sps, Pps))
+	{
+		O3D_LOG(LogO3DVideo, Warning, "H.264 keyframe of stream '%ls' carries no SPS and PPS; waiting for the next keyframe", *Keyframe.StreamLabel);
+		return false;
+	}
+	const FString CodecString = O3DVideo::H264CodecString(Sps);
+	FString Error;
+	Decoder = O3DElectraCompat::CreateH264Decoder(CodecString, Sps, Pps, Keyframe.Width, Keyframe.Height, DecodeOptions, Error);
+	if (!Decoder.IsValid())
+	{
+		O3D_LOG(LogO3DVideo, Warning, "No Electra decoder for stream '%ls' (%ls %dx%d): %ls", *Keyframe.StreamLabel, *CodecString, Keyframe.Width, Keyframe.Height, *Error);
+		return false;
+	}
+	SessionSize = FIntPoint(Keyframe.Width, Keyframe.Height);
+	O3D_LOG(LogO3DVideo, Log, "Electra decoder open for stream '%ls': %ls %dx%d", *Keyframe.StreamLabel, *CodecString, Keyframe.Width, Keyframe.Height);
+	return true;
+}
+
+void FO3DVideoDecoderElectra::CloseSession()
+{
+	if (Decoder.IsValid())
+	{
+		// Close before the last reference goes (IElectraDecoder.h:208-214).
+		Decoder->Close();
+		Decoder.Reset();
+	}
+	DecodeOptions.Reset();
+	Pictures.Reset();
+	SessionSize = FIntPoint::ZeroValue;
+}
+
+bool FO3DVideoDecoderElectra::DrainOutput(TArray<FO3DDecodedVideoFrame>& OutFrames)
+{
+	while (Decoder.IsValid())
+	{
+		const IElectraDecoder::EOutputStatus Status = Decoder->HaveOutput();
+		if (Status == IElectraDecoder::EOutputStatus::Error)
+		{
+			const IElectraDecoder::FError Error = Decoder->GetError();
+			O3D_LOG(LogO3DVideo, Verbose, "Electra output failed: %ls", *Error.GetMessage());
+			CloseSession();
+			return false;
+		}
+		if (Status != IElectraDecoder::EOutputStatus::Available)
+		{
+			// NeedInput, TryAgainLater, EndOfData: nothing more now; PollFrames asks again.
+			return true;
+		}
+
+		// The decoder keeps the picture's buffer until this reference goes (IElectraDecoder.h:303-309).
+		const TSharedPtr<IElectraDecoderOutput, ESPMode::ThreadSafe> Output = Decoder->GetOutput();
+		if (!Output.IsValid() || Output->GetType() != IElectraDecoderOutput::EType::Video)
+		{
+			continue;
+		}
+		FPictureInfo Info;
+		const bool bKnown = Pictures.RemoveAndCopyValue(Output->GetUserValue(), Info);
+		const IElectraDecoderVideoOutput& Picture = static_cast<const IElectraDecoderVideoOutput&>(*Output);
+		if (!bKnown || Picture.GetOutputType() == IElectraDecoderVideoOutput::EOutputType::DoNotOutput)
+		{
+			continue;
+		}
+
+		FO3DDecodedVideoFrame Frame;
+		if (!CopyPicture(Picture, Frame))
+		{
+			O3D_CLOG(!bLoggedCopyError, LogO3DVideo, Error, "Electra gave a picture with no CPU buffer to read (stream '%ls'); later failures are counted, not logged", *Info.StreamLabel);
+			bLoggedCopyError = true;
+			CloseSession();
+			return false;
+		}
+		Frame.StreamLabel = MoveTemp(Info.StreamLabel);
+		Frame.SubjectName = MoveTemp(Info.SubjectName);
+		Frame.SourceGuid = Info.SourceGuid;
+		Frame.CaptureTimeSec = Info.CaptureTimeSec;
+		Frame.Timecode = Info.Timecode;
+		OutFrames.Add(MoveTemp(Frame));
+	}
+	return true;
+}
+
+bool FO3DVideoDecoderElectra::CopyPicture(const IElectraDecoderVideoOutput& Picture, FO3DDecodedVideoFrame& OutFrame)
+{
+#if PLATFORM_WINDOWS
+	// With force_cpu_output the Media Foundation decoder keeps the IMFSample on every picture
+	// (5.8 VideoDecoderH264_DX.cpp:1227-1262), read as the engine's RTSP player reads it
+	// (5.8 RtpDecoderCpuBuffer_Windows.cpp:37-93). Lock2DSize gives the buffer's length, so the
+	// copy is bounded by what Media Foundation says it holds.
+	IMFSample* Sample = static_cast<IMFSample*>(Picture.GetPlatformOutputHandle(EElectraDecoderPlatformOutputHandleType::MFSample));
+	if (Sample == nullptr)
+	{
+		return false;
+	}
+	TRefCountPtr<IMFMediaBuffer> MediaBuffer;
+	if (FAILED(Sample->GetBufferByIndex(0, MediaBuffer.GetInitReference())))
+	{
+		return false;
+	}
+	TRefCountPtr<IMF2DBuffer2> Buffer2D;
+	if (FAILED(MediaBuffer->QueryInterface(__uuidof(IMF2DBuffer2), reinterpret_cast<void**>(Buffer2D.GetInitReference()))))
+	{
+		return false;
+	}
+	BYTE* Scanline0 = nullptr;
+	LONG Pitch = 0;
+	BYTE* BufferStart = nullptr;
+	DWORD BufferLength = 0;
+	if (FAILED(Buffer2D->Lock2DSize(MF2DBuffer_LockFlags_Read, &Scanline0, &Pitch, &BufferStart, &BufferLength)))
+	{
+		return false;
+	}
+	ON_SCOPE_EXIT
+	{
+		Buffer2D->Unlock2D();
+	};
+	if (Scanline0 == nullptr || BufferStart == nullptr || Scanline0 < BufferStart || Pitch <= 0)
+	{
+		return false;
+	}
+
+	// The decoder crops at the bottom and right (VideoDecoderH264_DX.cpp:1131-1135): a 1080p
+	// stream decodes to 1088 rows. GetDecodedHeight is not used: on the CPU path it is patched to
+	// 3/2 of the rows to describe both planes as one (VideoDecoderH264_DX.cpp:1121-1129).
+	const FElectraVideoDecoderOutputCropValues Crop = Picture.GetCropValues();
+	O3DVideo::FNv12Picture Nv12;
+	Nv12.Data = Scanline0;
+	Nv12.NumBytes = static_cast<int64>(BufferLength) - (Scanline0 - BufferStart);
+	Nv12.Pitch = static_cast<int32>(Pitch);
+	Nv12.PlaneHeight = Crop.Top + Picture.GetHeight() + Crop.Bottom;
+	return O3DVideo::Nv12ToI420(Nv12, Crop.Left, Crop.Top, Picture.GetWidth(), Picture.GetHeight(), OutFrame);
+#else
+	return false;
+#endif
+}

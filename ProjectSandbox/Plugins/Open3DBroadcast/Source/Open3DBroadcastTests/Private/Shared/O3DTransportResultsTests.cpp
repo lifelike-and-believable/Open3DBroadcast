@@ -85,9 +85,9 @@ namespace O3DTransportResultsTests
 
 	FString Describe(const FO3DTransportCapabilities& Caps)
 	{
-		return FString::Printf(TEXT("[audio=%d/%d control=%d bidir=%d peerJoin=%d delivery=%s max=%d]"),
+		return FString::Printf(TEXT("[audio=%d/%d control=%d bidir=%d peerJoin=%d video=%d/%d delivery=%s max=%d]"),
 			Caps.bAudioSend ? 1 : 0, Caps.bAudioReceive ? 1 : 0, Caps.bControl ? 1 : 0, Caps.bBidirectional ? 1 : 0,
-			Caps.bPeerJoinSignal ? 1 : 0, LexToString(Caps.Delivery), Caps.MaxPayloadBytes);
+			Caps.bPeerJoinSignal ? 1 : 0, Caps.bVideoSend ? 1 : 0, Caps.bVideoReceive ? 1 : 0, LexToString(Caps.Delivery), Caps.MaxPayloadBytes);
 	}
 
 	/** Checks the registered descriptor's answer for Config, if Name is registered. */
@@ -285,8 +285,12 @@ bool FO3DTransportCapabilitiesBuiltInTest::RunTest(const FString& Parameters)
 
 	FO3DTransportConfig Datagram;
 	Datagram.AdvancedParams.Add(TEXT("delivery_mode"), TEXT("datagram"));
-	ExpectRegisteredCaps(*this, TEXT("MoQ"), Empty, MakeCaps(EO3DDeliveryGuarantee::Unreliable, false, 0), TEXT("stream mode"));
-	ExpectRegisteredCaps(*this, TEXT("MoQ"), Datagram, MakeCaps(EO3DDeliveryGuarantee::Unreliable, false, 0), TEXT("datagram mode"));
+	// ADR 0016 item 5: MoQ carries video both ways, whatever the mocap delivery mode.
+	FO3DTransportCapabilities MoQCaps = MakeCaps(EO3DDeliveryGuarantee::Unreliable, false, 0);
+	MoQCaps.bVideoSend = true;
+	MoQCaps.bVideoReceive = true;
+	ExpectRegisteredCaps(*this, TEXT("MoQ"), Empty, MoQCaps, TEXT("stream mode"));
+	ExpectRegisteredCaps(*this, TEXT("MoQ"), Datagram, MoQCaps, TEXT("datagram mode"));
 
 	ExpectRegisteredCaps(*this, TEXT("NNG"), MakeNngConfig(TEXT("pub")), MakeCaps(EO3DDeliveryGuarantee::Unreliable, false, 0, /*bPeerJoinSignal*/ true), TEXT("pub"));
 	ExpectRegisteredCaps(*this, TEXT("NNG"), MakeNngConfig(TEXT("sub")), MakeCaps(EO3DDeliveryGuarantee::Unreliable, false, 0, /*bPeerJoinSignal*/ true), TEXT("sub"));

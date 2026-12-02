@@ -3,7 +3,7 @@
 - **Status:** Accepted for scope (maintainer, 2026-12-01: "1.0 will ship with them"). The implementation details are open below.
 - **Date:** 2026-12-01
 - **Supersedes:** Decision item 1 of [ADR 0002](0002-webrtc-and-moq-in-first-fab-release.md) (WebRTC left out of the Fab package and shipped as a separate add-on) and [WP-F11](../roadmap/plugin-hardening-and-fab-readiness.md). ADR 0002's MoQ decisions (items 3 to 5) still hold.
-- **Related:** ADR 0017 (WebRTC mocap, audio and video; Proposed, #483), ADR 0016 (video over MoQ, not yet written), [`docs/fab/requirements.md`](../fab/requirements.md)
+- **Related:** ADR 0017 (WebRTC mocap, audio and video; Proposed, #483), [ADR 0016](0016-video-over-moq.md) (video over MoQ, Proposed), [`docs/fab/requirements.md`](../fab/requirements.md)
 
 **In one line:** Fab 1.0 ships WebRTC inside the main `Open3DBroadcast` plugin, and video over both MoQ and WebRTC. There is no separate add-on. Submission now waits on the video work and on the gates below.
 

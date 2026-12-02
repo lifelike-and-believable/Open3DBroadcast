@@ -60,6 +60,7 @@ void FO3DSendQueue::SetLimits(const FO3DSendQueueLimits& InLimits)
 	Store(EO3DSendItemKind::Mocap, InLimits.Mocap);
 	Store(EO3DSendItemKind::Audio, InLimits.Audio);
 	Store(EO3DSendItemKind::Control, InLimits.Control);
+	Store(EO3DSendItemKind::Video, InLimits.Video);
 	MocapOverflow.store(static_cast<uint8>(InLimits.MocapOverflow), std::memory_order_relaxed);
 	MaxAgeSeconds.store(FMath::Max(0.0, InLimits.MaxAgeSeconds), std::memory_order_relaxed);
 }
@@ -78,6 +79,7 @@ FO3DSendQueueLimits FO3DSendQueue::GetLimits() const
 	Limits.Mocap = Load(EO3DSendItemKind::Mocap);
 	Limits.Audio = Load(EO3DSendItemKind::Audio);
 	Limits.Control = Load(EO3DSendItemKind::Control);
+	Limits.Video = Load(EO3DSendItemKind::Video);
 	Limits.MocapOverflow = static_cast<EO3DMocapOverflow>(MocapOverflow.load(std::memory_order_relaxed));
 	Limits.MaxAgeSeconds = MaxAgeSeconds.load(std::memory_order_relaxed);
 	return Limits;
@@ -126,7 +128,8 @@ EO3DSendResult FO3DSendQueue::Enqueue(FO3DSendItem&& Item)
 
 bool FO3DSendQueue::ShouldDiscard(const FO3DSendItem& Item, double NowSec) const
 {
-	if (Item.Kind == EO3DSendItemKind::Control)
+	// Control has its own staleness handling (ADR 0011); video is dropped only to a keyframe, by its sink.
+	if (Item.Kind == EO3DSendItemKind::Control || Item.Kind == EO3DSendItemKind::Video)
 	{
 		return false;
 	}
@@ -225,6 +228,7 @@ FO3DSendQueueStats FO3DSendQueue::GetStats() const
 	Stats.Mocap = Read(EO3DSendItemKind::Mocap);
 	Stats.Audio = Read(EO3DSendItemKind::Audio);
 	Stats.Control = Read(EO3DSendItemKind::Control);
+	Stats.Video = Read(EO3DSendItemKind::Video);
 	return Stats;
 }
 

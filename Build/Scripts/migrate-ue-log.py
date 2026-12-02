@@ -30,7 +30,7 @@ TCHAR argument would be cut to one byte by UE_LOGF), a %n or unknown
 conversion, or a number of arguments that does not match the conversions.
 
 Files: the .h, .cpp and .inl files git tracks under Source/ of
-ProjectSandbox/Plugins/Open3DBroadcast and Open3DBroadcastWebRTC, except
+ProjectSandbox/Plugins/Open3DBroadcast, except
 anything under a ThirdParty/ directory, generated files and O3DEngineCompat.h. The result is
 the same for the same input, and a second run changes nothing.
 
@@ -49,7 +49,6 @@ import sys
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DEFAULT_PLUGIN_DIRS = [
     os.path.join(REPO_ROOT, "ProjectSandbox", "Plugins", "Open3DBroadcast"),
-    os.path.join(REPO_ROOT, "ProjectSandbox", "Plugins", "Open3DBroadcastWebRTC"),
 ]
 EXTENSIONS = (".h", ".cpp", ".inl")
 GENERATED_SUFFIXES = (".generated.h", "_generated.h", ".gen.cpp")
