@@ -372,6 +372,53 @@ Not a wire change: the O3DS protocol and the transport API version (5) are uncha
 - Not verified: the UE build and the automation tests (no UE in the environment that made the
   change); BuildPlugin on the Fab zip with WebRTC in it.
 
+### WebRTC video (WR-5 sender, WR-6 receiver; ADR 0017)
+
+Not a wire change: the O3DS protocol is unchanged (WebRTC carries video as a WebRTC track,
+not in the video payload). The transport API version (5) is unchanged: the WebRTC transport
+implements the video seams of WP-V2 and changes none of them.
+
+- **Needs livekit_ffi ABI 1.1, and the plugin now ships it.** `ThirdParty/livekit_ffi` is
+  livekit_ffi v0.6.0 (release asset, commit ec1ebfe; ABI 1.1; DLL, import library and header
+  from the same release). The module resolves the video entry points from the loaded DLL at
+  runtime and uses them only when `lk_get_abi_version` reports 1.1 or a later minor of 1 and
+  every one is exported; this DLL does, so `bVideoSend` and `bVideoReceive` are true. With an
+  older DLL they stay false and mocap, audio and control work as before. The "Header ahead of
+  the DLL" section of `ThirdParty/livekit_ffi/README.md` is gone: the header and DLL match.
+- **livekit_ffi notices come from the release.** `NOTICE.md`,
+  `THIRD_PARTY_LICENSES_LIBWEBRTC.md` (was `LICENSE-libwebrtc.md`) and
+  `THIRD_PARTY_LICENSES_RUST.md` (generated at build time) replace the interim notices; the
+  hand-recovered `THIRD_PARTY_NOTICES.md` for livekit_ffi is removed. `fab-package.py` now
+  requires `LICENSE`, `NOTICE.md` and those two files. TLS uses the Windows certificate store
+  (rustls native roots), so `webpki-roots` (MPL-2.0) is no longer in the DLL and no MPL-2.0
+  code ships with it. `check-no-video-codecs.sh` passes on the new DLL. Not a wire change.
+- **Sender** (`CreateVideoSink`): `SubmitFrame` never blocks. It queues the frame (four frames,
+  DropOldest) for a video worker that publishes one track per stream label, at the frame's
+  size, with simulcast off. Host encoder path: when the runtime context's
+  `IO3DVideoEncoderFactory` offers H.264 or AV1 on a hardware backend (NVENC, AMF, Media
+  Foundation), that encoder is registered with livekit_ffi before the process's first connect,
+  frames go to it as native frames (a texture stays on the GPU), and its access units go back
+  through `lk_encoder_deliver`. Otherwise CPU BGRA frames go to libwebrtc's software encoders.
+- **`webrtc.video_codec`** (sender): `auto` (default), `h264`, `vp8`, `vp9`, `av1`. `auto` is
+  H.264 when a host H.264 encoder was registered, VP8 otherwise. `h264` without one logs a
+  warning and sends VP8; a codec this livekit_ffi build cannot send (602) logs a warning and
+  sends VP8.
+- **Receiver** (`SetVideoSink`): decoded pictures arrive as I420 on LiveKit's thread and go to
+  the sink, stream label and subject set to the track name. `CaptureTimeSec` is 0 because
+  livekit_ffi does not carry the sender's capture time (ADR 0017 V4). When the context's
+  `IO3DVideoDecoderFactory` decodes H.264, its decoder is registered for H.264 (libwebrtc has
+  none in this build). Each decoder runs on a worker of its own, so pictures that `PollFrames`
+  hands out later still reach libwebrtc. Only I420 output can go back; an NV12 texture is dropped
+  and logged once.
+- Host codecs are registered once per process, from the runtime context of the first WebRTC
+  sender or receiver with video that connects. livekit_ffi refuses registration after the first
+  connect (607).
+- Tests: the fake LiveKit moved to `Private/Tests/WebRTCFakeLiveKit.h` and models the ABI 1.1
+  calls (livekit-ffi ada6a65). 15 new tests, `Open3DBroadcast.Transport.WebRTC.Video.*`. The
+  `plugin` test floor rises from 608 to 623.
+- Not verified: the UE build and the automation tests (no UE in the environment that made the
+  change); a live room with livekit_ffi 0.6.0, NVENC or Media Foundation.
+
 ### Core library (`src/o3ds`)
 
 - `ConcealmentEngine` with a null predictor falls back to `HoldPredictor` (freeze on loss) instead of crashing on the first frame (WP-Q1; CORE-25, maintainer decision 2026-10-07). Every caller passes a predictor today. `src/o3ds/o3ds.h`, included by nothing since `o3ds.cpp` went in #440 and duplicating `o3ds_version.h`, is removed. Test: `core.concealment_tests` ConcealmentEngine_NullPredictor_HoldsLastRealPose.

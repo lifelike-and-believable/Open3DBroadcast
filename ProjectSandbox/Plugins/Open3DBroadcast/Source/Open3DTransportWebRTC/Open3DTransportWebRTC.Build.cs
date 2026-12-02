@@ -77,6 +77,7 @@ public class Open3DTransportWebRTC : ModuleRules
             "Json", // For JSON parsing
             "JsonUtilities", // For JSON serialization utilities
             "Projects", // IPluginManager: the tests check where livekit_ffi is found
+            "RHI", // FO3DVideoFrame holds an FTextureRHIRef; its destructor links against RHI
             // Open3DShared: send queue, receive demux, transport options and their view, the
             // registry. No Open3DSender or Open3DReceiver since WP-A1 PR 5a: the configure
             // functions take an options view, and the tests' lifetime helpers moved to

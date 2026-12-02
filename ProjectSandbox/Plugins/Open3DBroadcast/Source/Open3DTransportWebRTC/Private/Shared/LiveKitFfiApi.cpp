@@ -29,6 +29,20 @@ bool FLkFfiApi::IsComplete() const
 		&& lk_set_log_level;
 }
 
+bool FLkFfiApi::HasVideo() const
+{
+	return lk_get_abi_version
+		&& lk_video_track_create
+		&& lk_video_track_capture_bgra
+		&& lk_video_track_capture_native
+		&& lk_video_track_destroy
+		&& lk_client_set_video_callback
+		&& lk_register_video_encoder
+		&& lk_encoder_deliver
+		&& lk_register_video_decoder
+		&& lk_decoder_deliver;
+}
+
 FString FLkFfiApi::TakeMessage(const LkResult& Result) const
 {
 	if (!Result.message)
@@ -42,6 +56,77 @@ FString FLkFfiApi::TakeMessage(const LkResult& Result) const
 		lk_free_str(const_cast<char*>(Result.message));
 	}
 	return Message;
+}
+
+namespace
+{
+	void ClearVideoEntries(FLkFfiApi& Api)
+	{
+		Api.lk_get_abi_version = nullptr;
+		Api.lk_video_track_create = nullptr;
+		Api.lk_video_track_capture_bgra = nullptr;
+		Api.lk_video_track_capture_native = nullptr;
+		Api.lk_video_track_destroy = nullptr;
+		Api.lk_client_set_video_callback = nullptr;
+		Api.lk_register_video_encoder = nullptr;
+		Api.lk_encoder_deliver = nullptr;
+		Api.lk_register_video_decoder = nullptr;
+		Api.lk_decoder_deliver = nullptr;
+	}
+
+	/** Sets Target to the export named Name, cast to its own type; false when it is missing. */
+	template <typename FunctionType>
+	bool BindExport(FunctionType& Target, const TCHAR* Name, TFunctionRef<void*(const TCHAR*)> GetExport)
+	{
+		Target = reinterpret_cast<FunctionType>(GetExport(Name));
+		return Target != nullptr;
+	}
+}
+
+bool ResolveLkVideoExports(FLkFfiApi& Api, TFunctionRef<void*(const TCHAR* SymbolName)> GetExport)
+{
+	ClearVideoEntries(Api);
+
+	// livekit_ffi.h, "ABI Version": a host built against ABI 1.1 can use a DLL with the same major
+	// and an equal or later minor. DLLs before livekit_ffi 0.5.0 do not export the query at all.
+	decltype(Api.lk_get_abi_version) GetAbiVersion = nullptr;
+	if (!BindExport(GetAbiVersion, TEXT("lk_get_abi_version"), GetExport))
+	{
+		return false;
+	}
+	const uint32 Abi = GetAbiVersion();
+	if ((Abi >> 16) != LkVideoAbiMajor || (Abi & 0xFFFFu) < LkVideoAbiMinor)
+	{
+		return false;
+	}
+
+	FLkFfiApi Video;
+	Video.lk_get_abi_version = GetAbiVersion;
+	const bool bAll = BindExport(Video.lk_video_track_create, TEXT("lk_video_track_create"), GetExport)
+		&& BindExport(Video.lk_video_track_capture_bgra, TEXT("lk_video_track_capture_bgra"), GetExport)
+		&& BindExport(Video.lk_video_track_capture_native, TEXT("lk_video_track_capture_native"), GetExport)
+		&& BindExport(Video.lk_video_track_destroy, TEXT("lk_video_track_destroy"), GetExport)
+		&& BindExport(Video.lk_client_set_video_callback, TEXT("lk_client_set_video_callback"), GetExport)
+		&& BindExport(Video.lk_register_video_encoder, TEXT("lk_register_video_encoder"), GetExport)
+		&& BindExport(Video.lk_encoder_deliver, TEXT("lk_encoder_deliver"), GetExport)
+		&& BindExport(Video.lk_register_video_decoder, TEXT("lk_register_video_decoder"), GetExport)
+		&& BindExport(Video.lk_decoder_deliver, TEXT("lk_decoder_deliver"), GetExport);
+	if (!bAll)
+	{
+		return false;
+	}
+
+	Api.lk_get_abi_version = Video.lk_get_abi_version;
+	Api.lk_video_track_create = Video.lk_video_track_create;
+	Api.lk_video_track_capture_bgra = Video.lk_video_track_capture_bgra;
+	Api.lk_video_track_capture_native = Video.lk_video_track_capture_native;
+	Api.lk_video_track_destroy = Video.lk_video_track_destroy;
+	Api.lk_client_set_video_callback = Video.lk_client_set_video_callback;
+	Api.lk_register_video_encoder = Video.lk_register_video_encoder;
+	Api.lk_encoder_deliver = Video.lk_encoder_deliver;
+	Api.lk_register_video_decoder = Video.lk_register_video_decoder;
+	Api.lk_decoder_deliver = Video.lk_decoder_deliver;
+	return Api.HasVideo();
 }
 
 namespace
@@ -73,10 +158,23 @@ namespace
 	}
 }
 
+namespace
+{
+	FLkFfiApi& LinkedLkFfiApi()
+	{
+		static FLkFfiApi Api = BuildLinkedLkFfiApi();
+		return Api;
+	}
+}
+
 const FLkFfiApi& GetLinkedLkFfiApi()
 {
-	static const FLkFfiApi Api = BuildLinkedLkFfiApi();
-	return Api;
+	return LinkedLkFfiApi();
+}
+
+bool SetLinkedLkVideoExports(TFunctionRef<void*(const TCHAR* SymbolName)> GetExport)
+{
+	return ResolveLkVideoExports(LinkedLkFfiApi(), GetExport);
 }
 
 #endif // O3D_WITH_TRANSPORT_WEBRTC

@@ -20,6 +20,10 @@ THIRD_PARTY_INCLUDES_END
 // Per-instance LiveKit function table (ADR 0006 F2)
 #include "../Shared/LiveKitFfiApi.h"
 
+// Video (WR-6)
+#include "../Shared/WebRTCHostVideoCodecs.h"
+#include "O3DRuntimeContext.h"
+
 // Token management
 #include "../Shared/WebRTCTokenManager.h"
 #include "../Shared/WebRTCUtils.h"
@@ -96,6 +100,16 @@ struct FWebRTCReceiverLink
         return AudioSink;
     }
 
+    /** Written on the game thread, copied by the video callback (WR-6). Guarded by VideoSinkMutex only. */
+    FCriticalSection VideoSinkMutex;
+    TSharedPtr<IO3DReceiverVideoSink, ESPMode::ThreadSafe> VideoSink;
+
+    TSharedPtr<IO3DReceiverVideoSink, ESPMode::ThreadSafe> GetVideoSink()
+    {
+        FScopeLock Lock(&VideoSinkMutex);
+        return VideoSink;
+    }
+
     void EnqueueFrame(const FString& SubjectLabel, const uint8* Bytes, int32 Len);
     /**
      * Data callback classification (ADR 0011 item 7), run before EnqueueFrame whatever the label.
@@ -140,9 +154,12 @@ public:
     /**
      * Constructs a receiver that calls LiveKit through InFfi, and fetches tokens with fetchers
      * from InTokenFetcherFactory (null uses the HTTP fetcher). InClock replaces
-     * FPlatformTime::Seconds() for the reconnect timing, so tests need no sleeps. Used by tests.
+     * FPlatformTime::Seconds() for the reconnect timing, so tests need no sleeps.
+     * InHostVideoCodecs are registered before connecting (WR-6); null registers none, so a test's
+     * fake never reaches the process's instance, which the production constructor uses. Used by tests.
      */
-    explicit FO3DWebRTCReceiver(const FLkFfiApi& InFfi, FO3DTokenFetcherFactory InTokenFetcherFactory = nullptr, TFunction<double()> InClock = nullptr);
+    explicit FO3DWebRTCReceiver(const FLkFfiApi& InFfi, FO3DTokenFetcherFactory InTokenFetcherFactory = nullptr, TFunction<double()> InClock = nullptr,
+        FWebRTCHostVideoCodecsPtr InHostVideoCodecs = nullptr);
 
     virtual ~FO3DWebRTCReceiver() override;
 
@@ -157,7 +174,7 @@ public:
     virtual int32 Poll() override;
     virtual FO3DTransportStats GetStats() const override;
     /** WebRTCUtils::GetCapabilities; a receiver cannot tell whether the sender prefers lossy data, so it reports ReliableOrdered. */
-    virtual FO3DTransportCapabilities GetCapabilities() const override { return WebRTCUtils::GetCapabilities(FO3DTransportConfig()); }
+    virtual FO3DTransportCapabilities GetCapabilities() const override { return WebRTCUtils::GetCapabilities(FO3DTransportConfig(), Ffi.HasVideo()); }
     /**
      * Connecting until LiveKit connects, Connected, Reconnecting after a drop (the receiver
      * reconnects by itself). LiveKit reports on its own threads; Poll (game thread) applies the
@@ -168,10 +185,23 @@ public:
     virtual void SetAudioSink(const TSharedPtr<IO3DReceiverAudioSink, ESPMode::ThreadSafe>& Sink, const FO3DTransportAudioConfig& AudioConfig) override;
     /** Control channel (docs/adr/0011-control-channel.md, CTL-6). Game thread, before Start. Held strongly until Stop (or a later call) releases it. */
     virtual void SetControlSink(const TSharedPtr<IO3DReceiverControlSink, ESPMode::ThreadSafe>& Sink) override;
+    /**
+     * Video (WR-6, ADR 0017 item 5): livekit_ffi decodes every subscribed video track (libwebrtc's
+     * VP8, VP9 and AV1, or the host decoder, FWebRTCHostVideoCodecs) and its video callback hands
+     * each frame, I420, to Sink on LiveKit's thread, with the track name as stream label and
+     * subject. The callback is set only while there is a sink, so without one livekit_ffi drops
+     * frames before converting them. Ignored without livekit_ffi video. Game thread. Held strongly
+     * until Stop releases it.
+     */
+    virtual void SetVideoSink(const TSharedPtr<IO3DReceiverVideoSink, ESPMode::ThreadSafe>& Sink) override;
 
 private:
     /** Immutable after construction. */
     const FLkFfiApi Ffi;
+    /** Host video codecs registered before connecting (WR-6); null for none. */
+    const FWebRTCHostVideoCodecsPtr HostVideoCodecs;
+    /** The config's runtime context (ADR 0012 item 3), for its video decoder factory. Set by Initialize. */
+    FO3DRuntimeContextRef Context;
     FO3DTokenFetcherFactory TokenFetcherFactory;
     TFunction<double()> Clock;
     /** FPlatformTime::Seconds(), or the test's clock. */
@@ -241,7 +271,7 @@ private:
     int32 AppliedLkState = -1;
     bool bEverConnected = false;
     bool SetupClientHandle();
-    void DestroyClientHandle(const TCHAR* Context);
+    void DestroyClientHandle(const TCHAR* Operation);
     bool BeginConnect(const FString& InToken, uint64 TokenGeneration);
     void ApplyPendingAudioFormatIfNeeded();
     void ProcessReconnectIfNeeded();
@@ -254,5 +284,7 @@ private:
     static void OnConnectionState(void* user, LkConnectionState state, int32_t reason_code, const char* message);
     static void OnDataReceivedEx(void* user, const char* label, LkReliability reliability, const uint8_t* bytes, size_t len);
     // Per-subject audio callback with participant and track names from LiveKit FFI
+    /** WR-6: one decoded frame of a remote video track. */
+    static void OnVideoFrame(void* user, const char* participant, const char* track, const LkVideoFrameI420* frame);
     static void OnAudioReceivedEx(void* user, const int16_t* pcm_interleaved, size_t frames_per_channel, int32_t channels, int32_t sample_rate, const char* participant_name, const char* track_name);
 };

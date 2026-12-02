@@ -9,7 +9,9 @@
 #include "Sender/WebRTCSender.h"
 #include "Receiver/WebRTCReceiver.h"
 #include "Shared/WebRTCFfiLibrary.h"
+#include "Shared/LiveKitFfiApi.h"
 #include "Shared/WebRTCUtils.h"
+#include "Shared/WebRTCVideo.h"
 #include "O3DSecretStore.h"
 #include "O3DTransportOptionSchema.h"
 #include "Transport/O3DTransportOptions.h"
@@ -74,7 +76,7 @@ namespace WebRTCConfig
  */
 namespace WebRTCSchema
 {
-	static FO3DTransportOptionSchema Make()
+	static FO3DTransportOptionSchema Make(bool bSender)
 	{
 		const TFunction<bool(const TMap<FString, FString>&)> WhenAutoFetch = O3DTransportOptions::VisibleWhenBool(WebRTCConfig::UseAutoTokenFetchKey, true);
 		const TFunction<bool(const TMap<FString, FString>&)> WhenManualToken = O3DTransportOptions::VisibleWhenBool(WebRTCConfig::UseAutoTokenFetchKey, false);
@@ -146,6 +148,31 @@ namespace WebRTCSchema
 		LeadTime.Max = WebRTCConfig::MaxTokenRefreshLeadTimeSec;
 		LeadTime.VisibleWhen = WhenAutoFetch;
 
+		// Sender only: the receiver decodes whatever codec the track carries (WR-5).
+		FO3DTransportOptionField VideoCodec;
+		VideoCodec.Key = WebRTCVideo::CodecOptionKey;
+		VideoCodec.DisplayName = LOCTEXT("WebRTCVideoCodecLabel", "Video Codec");
+		VideoCodec.Tooltip = LOCTEXT("WebRTCVideoCodecTooltip", "Codec of the video tracks this sender publishes. Auto uses H.264 when a hardware H.264 encoder is available, otherwise VP8. H.264 needs a hardware encoder and falls back to VP8 without one; VP8, VP9 and AV1 without a hardware encoder are encoded in software by LiveKit's WebRTC library. Needs a LiveKit library with video.");
+		VideoCodec.Type = EO3DTransportOptionType::Enum;
+		VideoCodec.Default = TEXT("auto");
+		VideoCodec.bRestartOnChange = true;
+		{
+			const TPair<const TCHAR*, FText> Choices[] = {
+				{ TEXT("auto"), LOCTEXT("WebRTCVideoCodecAuto", "Auto") },
+				{ TEXT("h264"), LOCTEXT("WebRTCVideoCodecH264", "H.264 (hardware)") },
+				{ TEXT("vp8"), LOCTEXT("WebRTCVideoCodecVP8", "VP8") },
+				{ TEXT("vp9"), LOCTEXT("WebRTCVideoCodecVP9", "VP9") },
+				{ TEXT("av1"), LOCTEXT("WebRTCVideoCodecAV1", "AV1") },
+			};
+			for (const TPair<const TCHAR*, FText>& Choice : Choices)
+			{
+				FO3DTransportOptionEnumValue Value;
+				Value.Value = Choice.Key;
+				Value.DisplayName = Choice.Value;
+				VideoCodec.EnumValues.Add(MoveTemp(Value));
+			}
+		}
+
 		FO3DTransportOptionSchema Schema;
 		Schema.Add(MoveTemp(Url));
 		Schema.Add(MoveTemp(AutoFetch));
@@ -155,6 +182,10 @@ namespace WebRTCSchema
 		Schema.Add(MoveTemp(EndpointAuth));
 		Schema.Add(MoveTemp(Room));
 		Schema.Add(MoveTemp(LeadTime));
+		if (bSender)
+		{
+			Schema.Add(MoveTemp(VideoCodec));
+		}
 		return Schema;
 	}
 }
@@ -176,6 +207,18 @@ public:
 		}
 		Library = NewLibrary;
 
+		// The import library predates livekit_ffi's video API, so it is looked up in the loaded DLL
+		// (WR-5, WR-6); without it the transport has no video and works as before.
+		if (SetLinkedLkVideoExports([&NewLibrary](const TCHAR* SymbolName) { return NewLibrary->GetExport(SymbolName); }))
+		{
+			const uint32 Abi = GetLinkedLkFfiApi().lk_get_abi_version();
+			O3D_LOG(LogO3DWebRTCSender, Log, "LiveKit FFI video available (ABI %u.%u)", Abi >> 16, Abi & 0xFFFFu);
+		}
+		else
+		{
+			O3D_LOG(LogO3DWebRTCSender, Log, "LiveKit FFI has no video API (ABI %u.%u or later needed); WebRTC sends and receives no video.", LkVideoAbiMajor, LkVideoAbiMinor);
+		}
+
 		// One descriptor for the transport name (ADR 0007 item 4, WP-A1): factories, configure
 		// functions, secret declarations and option schemas.
 		FO3DTransportDescriptor Descriptor;
@@ -193,7 +236,7 @@ public:
 			return MakeShared<FO3DWebRTCReceiver, ESPMode::ThreadSafe>();
 		};
 		// Delivery depends on webrtc.prefer_lossy (ADR 0005 (iii), ADR 0007 item 4).
-		Descriptor.GetCapabilities = [](const FO3DTransportConfig& Config) { return WebRTCUtils::GetCapabilities(Config); };
+		Descriptor.GetCapabilities = [](const FO3DTransportConfig& Config) { return WebRTCUtils::GetCapabilities(Config, GetLinkedLkFfiApi().HasVideo()); };
 
 		// Sender side. The schema's Secret entries declare the secrets (WP-A1 PR 5c).
 		Descriptor.ConfigureSender = [](const FO3DTransportOptionsView& Options, FO3DTransportConfig& Config)
@@ -202,7 +245,7 @@ public:
 			WebRTCConfig::ApplyCommonOptions(Options, Config);
 			Config.Role = EO3DTransportRole::Sender;
 		};
-		Descriptor.SenderOptions.OptionSchema = WebRTCSchema::Make();
+		Descriptor.SenderOptions.OptionSchema = WebRTCSchema::Make(/*bSender=*/true);
 
 		// Receiver side. The schema's Secret entries declare the secrets (WP-A1 PR 5c).
 		Descriptor.ConfigureReceiver = [](const FO3DTransportOptionsView& Options, FO3DTransportConfig& Config)
@@ -214,7 +257,7 @@ public:
 			// Config.Audio.bEnableAudio is set by the receiver source before this runs; the audio
 			// stream label is derived from StreamId.
 		};
-		Descriptor.ReceiverOptions.OptionSchema = WebRTCSchema::Make();
+		Descriptor.ReceiverOptions.OptionSchema = WebRTCSchema::Make(/*bSender=*/false);
 
 		Registration = FO3DTransportRegistry::Get().Register(MoveTemp(Descriptor));
 		if (!Registration.IsValid())
@@ -247,6 +290,7 @@ public:
 		// still counts a live WebRTC instance.
 		Library->Unload();
 		Library.Reset();
+		SetLinkedLkVideoExports([](const TCHAR*) -> void* { return nullptr; });
 
 		O3D_LOG(LogO3DWebRTCSender, Log, "Open3D WebRTC transport module shut down");
 	}
