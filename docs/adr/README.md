@@ -9,7 +9,7 @@ ADRs are written by the design agent (see [`docs/roadmap/plugin-hardening-and-fa
 | ADR | Title | Plan decision | Status |
 |---|---|---|---|
 | [0001](0001-platform-scope-first-fab-release.md) | Platform scope for the first Fab release | D1 | Accepted |
-| [0002](0002-webrtc-and-moq-in-first-fab-release.md) | WebRTC and MoQ in the first Fab release | D2 | Accepted |
+| [0002](0002-webrtc-and-moq-in-first-fab-release.md) | WebRTC and MoQ in the first Fab release | D2 | Accepted; item 1 superseded by 0018 |
 | [0003](0003-core-library-delivery-to-plugin.md) | How the o3ds core library reaches the plugin | D3 | Accepted |
 | [0004](0004-credentials-and-secret-transport-options.md) | Credentials and secret transport options | D6 | Accepted |
 | [0005](0005-wire-resync-and-loss-contract.md) | Wire-coding resync and loss contract | D7 | Accepted |
@@ -24,6 +24,7 @@ ADRs are written by the design agent (see [`docs/roadmap/plugin-hardening-and-fa
 | [0014](0014-supported-engine-versions.md) | Supported engine versions (UE 5.7 and 5.8) | engine plan | Accepted |
 | [0015](0015-webrtc-reconnect.md) | WebRTC reconnect | TRF-6, TRF-26 | Accepted |
 | [0016](0016-video-over-moq.md) | Video over MoQ | WP-V1 | Proposed |
+| [0018](0018-webrtc-and-video-in-fab-1-0.md) | WebRTC and video in the Fab 1.0 release | D2 | Accepted for scope |
 
 ## Conventions
 
