@@ -109,6 +109,8 @@ namespace O3DVideoDecodingSinkTests
 		void Submit(uint32 Seq, bool bKeyframe, int32 Width = 4, int32 Height = 2, const TCHAR* Label = TEXT("cam"))
 		{
 			FO3DVideoAccessUnit AccessUnit;
+			// The fake factory decodes H.264 only; VP8 is the default codec since WP-VC7.
+			AccessUnit.Codec = EO3DVideoCodec::H264;
 			AccessUnit.FrameSeq = Seq;
 			AccessUnit.bKeyframe = bKeyframe;
 			AccessUnit.bConfigIncluded = bKeyframe;

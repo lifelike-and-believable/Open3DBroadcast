@@ -928,7 +928,7 @@ bool FWebRTCVideoSenderWaitsForFenceTest::RunTest(const FString& Parameters)
 	{
 		FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeVideoApi(), nullptr, nullptr, HostCodecs);
 		Sender.SetVideoFrameReadableForTesting(VidFencePredicate(Fences));
-		if (!VidStartSender(*this, Fake, Sender, VidMakeConfig(nullptr, Context)))
+		if (!VidStartSender(*this, Fake, Sender, VidMakeConfig(TEXT("h264"), Context)))
 		{
 			return false;
 		}
