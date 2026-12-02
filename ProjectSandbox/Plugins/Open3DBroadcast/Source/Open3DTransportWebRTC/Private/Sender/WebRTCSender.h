@@ -271,6 +271,13 @@ public:
     /** The codec new video tracks use; set by Start (WR-5). */
     EO3DVideoCodec GetVideoCodecForTesting() const { return static_cast<EO3DVideoCodec>(VideoCodec.load()); }
 
+    /**
+     * Test hook, before Start: the video worker asks Predicate instead of FO3DVideoFrame::IsReadable
+     * whether a queued frame's copy is done (tests run under NullRHI, which has no real fences).
+     * Called on the video worker.
+     */
+    void SetVideoFrameReadableForTesting(TFunction<bool(const FO3DVideoFrame&)> Predicate) { VideoFrameReadableForTesting = MoveTemp(Predicate); }
+
 private:
     /** Immutable after construction. */
     const FLkFfiApi Ffi;
@@ -381,8 +388,14 @@ private:
     FO3DLogThrottle WebRTCVideoTrackLog;
     /** Game thread (Start): picks VideoCodec from VideoCodecChoice and the registered host encoders. */
     void ResolveVideoCodec();
-    /** Video worker thread. */
-    uint32 RunVideoIteration();
+    /** Set before Start by SetVideoFrameReadableForTesting; unset in production. */
+    TFunction<bool(const FO3DVideoFrame&)> VideoFrameReadableForTesting;
+    /**
+     * Video worker thread: captures the oldest queued frame once IsReadable allows it, oldest
+     * first. Returns how long to wait before the next pass, in ms: short while a frame waits for
+     * its fence.
+     */
+    uint32 RunVideoIteration(TFunctionRef<bool(const FO3DVideoFrame&)> IsReadable);
     void CaptureVideoFrame(FWebRTCSenderLink::FPendingVideoFrame&& Pending);
     /** Video worker, inside Link->Gate: the label's track at this size, created if needed; null when none could be. */
     FVideoTrack* FindOrCreateVideoTrack(const FString& StreamLabel, int32 Width, int32 Height);

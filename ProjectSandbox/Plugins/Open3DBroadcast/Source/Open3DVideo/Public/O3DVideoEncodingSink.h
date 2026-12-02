@@ -124,13 +124,6 @@ public:
 
 	FO3DVideoEncodingStats GetStats() const;
 
-	/**
-	 * Whether a frame's pixels can be read now: always for CPU frames; for GPU frames once the
-	 * copy's fence has been written and has signalled (the test FRHIGPUTextureReadback::IsReady
-	 * makes, RHIGPUReadback.h).
-	 */
-	static bool IsFrameReadable(const FO3DVideoFrame& Frame);
-
 private:
 	friend struct FO3DVideoEncodingSinkTestAccess;
 

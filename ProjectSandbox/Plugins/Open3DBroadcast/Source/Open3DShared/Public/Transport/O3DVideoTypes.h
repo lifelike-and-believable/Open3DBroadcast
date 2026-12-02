@@ -83,6 +83,20 @@ struct FO3DVideoFrame
 		}
 		return StrideBytes >= Width * 4 && static_cast<int64>(Bgra.Num()) >= static_cast<int64>(StrideBytes) * Height;
 	}
+
+	/**
+	 * Whether the pixels can be read now: always for CpuBgra; for GpuTexture once the copy's fence
+	 * has been written and has signalled (the test FRHIGPUTextureReadback::IsReady makes,
+	 * RHIGPUReadback.h). Any thread; a consumer that gets false keeps the frame and polls again.
+	 */
+	bool IsReadable() const
+	{
+		if (Storage == EO3DVideoFrameStorage::CpuBgra)
+		{
+			return true;
+		}
+		return Fence.IsValid() && Fence->NumPendingWriteCommands.GetValue() == 0 && Fence->Poll();
+	}
 };
 
 /**
