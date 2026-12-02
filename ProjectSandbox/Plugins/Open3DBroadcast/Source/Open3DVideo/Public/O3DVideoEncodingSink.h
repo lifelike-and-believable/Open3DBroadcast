@@ -52,13 +52,15 @@ private:
 /** What an FO3DVideoEncodingSink encodes with; fixed for the sink's life. */
 struct FO3DVideoEncodingSettings
 {
-	/** The codec asked for; the sink falls back to VP8 when the factory has no encoder for it (ChooseCodec). */
+	/** The codec asked for; with PreferredBackend unset the sink falls back to VP8 when the factory has no encoder for it (ChooseCodec). */
 	EO3DVideoCodec Codec = EO3DVideoCodec::H264;
 	EO3DVideoRateControl RateControl = EO3DVideoRateControl::CBR;
 	int64 BitrateBps = 6000000;
 	double FrameRate = 30.0;
 	/** MoQ: 1 s, the bound on a late join and on recovery after loss (ADR 0016 item 7). */
 	double KeyframeIntervalSec = 1.0;
+	/** FO3DVideoEncoderConfig::PreferredBackend: unset (Auto) lets the factory pick. */
+	TOptional<EO3DVideoEncoderBackend> PreferredBackend;
 	/** Set on every access unit; empty: the subject the sender last sent. */
 	FString SubjectName;
 };
@@ -76,15 +78,17 @@ struct FO3DVideoEncodingStats
 	int64 EncodeErrors = 0;
 	/** Keyframes asked of the encoder after the transport dropped video (ADR 0016 item 9). */
 	int64 KeyframesRequested = 0;
+	/** The backend of the encoder in use; unset while there is none (before the first frame, or no encoder could be created). */
+	TOptional<EO3DVideoEncoderBackend> Backend;
 };
 
 /**
  * Open3DVideo's encoding sink (ADR 0016 item 8): the IO3DSenderVideoSink the capture feeds when
  * the transport carries encoded video itself (MoQ, IOpen3DSender::CreateEncodedVideoSink).
  *
- * At construction it picks the codec (ChooseCodec: the one asked for, or VP8 when the factory
- * has no encoder for it) and the frames it takes (FrameStorageFor: CPU frames for LibVpx, which
- * encodes from CPU memory, GPU frames otherwise).
+ * At construction it picks the codec (ChooseCodec: the one asked for, or, when the backend is
+ * Auto, VP8 when the factory has no encoder for it) and the frames it takes (FrameStorageFor: CPU
+ * frames for LibVpx, which encodes from CPU memory, GPU frames otherwise).
  *
  * SubmitFrame only queues (FO3DVideoEncodeQueue). A worker (FO3DTransportWorker) polls the oldest
  * frame's GPU fence, since FRHIGPUFence::Wait may be called only on the render thread and NVENC
@@ -125,18 +129,22 @@ public:
 	EO3DVideoCodec GetCodec() const { return Codec; }
 
 	/**
-	 * The codec to encode with: Requested when Capabilities list it, otherwise VP8 when they list
-	 * VP8 (software, so the fallback on a machine without a hardware encoder for Requested),
+	 * The codec to encode with. With PreferredBackend set, Requested: a forced backend never falls
+	 * back. In Auto: Requested when Capabilities list it, otherwise VP8 when they list VP8
+	 * (software, so the fallback on a machine without a hardware encoder for Requested),
 	 * otherwise Requested, for which no encoder will be created.
 	 */
-	static EO3DVideoCodec ChooseCodec(const TArray<FO3DVideoEncoderCapability>& Capabilities, EO3DVideoCodec Requested);
+	static EO3DVideoCodec ChooseCodec(const TArray<FO3DVideoEncoderCapability>& Capabilities, EO3DVideoCodec Requested,
+		const TOptional<EO3DVideoEncoderBackend>& PreferredBackend = {});
 
 	/**
-	 * The frames an encoder for EncodedCodec takes: CpuBgra when the backend the factory tries
-	 * first for it is LibVpx, which encodes from CPU memory; GpuTexture otherwise, the input of
-	 * the hardware encoders, and when Capabilities do not list EncodedCodec.
+	 * The frames an encoder for EncodedCodec takes: CpuBgra when the backend that will encode is
+	 * LibVpx, which encodes from CPU memory (the PreferredBackend when set, otherwise the first
+	 * backend Capabilities list for EncodedCodec); GpuTexture otherwise, the input of the hardware
+	 * encoders, and when Capabilities do not list EncodedCodec.
 	 */
-	static EO3DVideoFrameStorage FrameStorageFor(const TArray<FO3DVideoEncoderCapability>& Capabilities, EO3DVideoCodec EncodedCodec);
+	static EO3DVideoFrameStorage FrameStorageFor(const TArray<FO3DVideoEncoderCapability>& Capabilities, EO3DVideoCodec EncodedCodec,
+		const TOptional<EO3DVideoEncoderBackend>& PreferredBackend = {});
 
 	/** True once the transport answered NotRunning: its session ended, and this sink takes no more frames. */
 	bool HasTargetStopped() const { return bTargetStopped.load(std::memory_order_acquire); }
@@ -188,4 +196,6 @@ private:
 	std::atomic<int64> AccessUnitsRefused{ 0 };
 	std::atomic<int64> EncodeErrors{ 0 };
 	std::atomic<int64> KeyframesRequested{ 0 };
+	/** Encoder's EO3DVideoEncoderBackend, or INDEX_NONE without one; read by GetStats on any thread. */
+	std::atomic<int32> ActiveBackend{ INDEX_NONE };
 };

@@ -9,7 +9,9 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "O3DSenderVideoCaptureComponent.h"
 #include "O3DVideoDecodingSink.h"
+#include "O3DVideoEncoderBackends.h"
 #include "O3DVideoEncodingSink.h"
 #include "Templates/Function.h"
 
@@ -41,6 +43,25 @@ struct FO3DVideoDecodingSinkTestAccess
 	static uint32 ProcessPending(FO3DVideoDecodingSink& Sink, double NowSec)
 	{
 		return Sink.ProcessPending(NowSec);
+	}
+};
+
+/** Builds Open3DVideo's encoder factory from a backend table, so a test drives its choice of backend with fakes. */
+struct FO3DVideoEncoderFactoryTestAccess
+{
+	static OPEN3DVIDEO_API FO3DVideoEncoderFactoryPtr MakeFactory(TArray<FO3DVideoEncoderBackendEntry> Backends);
+
+	/** The backends of the factory the module registers, in the order Auto tries them. */
+	static OPEN3DVIDEO_API TArray<EO3DVideoEncoderBackend> DefaultBackendOrder();
+};
+
+/** Befriended by UO3DSenderVideoCaptureComponent. Header-only: the component class is exported. */
+struct FO3DVideoCaptureTestAccess
+{
+	/** The settings the component gives an encoding sink it creates, from its properties. */
+	static FO3DVideoEncodingSettings MakeEncodingSettings(const UO3DSenderVideoCaptureComponent& Component)
+	{
+		return Component.MakeEncodingSettings();
 	}
 };
 

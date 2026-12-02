@@ -56,12 +56,19 @@ FO3DVideoEncodingSink::FO3DVideoEncodingSink(TSharedRef<IO3DSenderEncodedVideoSi
 	, Settings(InSettings)
 {
 	const TArray<FO3DVideoEncoderCapability> Capabilities = Factory->GetCapabilities();
-	Codec = ChooseCodec(Capabilities, Settings.Codec);
-	FrameStorage = FrameStorageFor(Capabilities, Codec);
+	Codec = ChooseCodec(Capabilities, Settings.Codec, Settings.PreferredBackend);
+	FrameStorage = FrameStorageFor(Capabilities, Codec, Settings.PreferredBackend);
 }
 
-EO3DVideoCodec FO3DVideoEncodingSink::ChooseCodec(const TArray<FO3DVideoEncoderCapability>& Capabilities, EO3DVideoCodec Requested)
+EO3DVideoCodec FO3DVideoEncodingSink::ChooseCodec(const TArray<FO3DVideoEncoderCapability>& Capabilities, EO3DVideoCodec Requested,
+	const TOptional<EO3DVideoEncoderBackend>& PreferredBackend)
 {
+	// A forced backend gets exactly the codec asked for: the factory then gives nullptr and warns
+	// when that backend cannot encode it, rather than another backend sending another codec.
+	if (PreferredBackend.IsSet())
+	{
+		return Requested;
+	}
 	const auto Lists = [&Capabilities](EO3DVideoCodec Listed)
 	{
 		return Capabilities.ContainsByPredicate([Listed](const FO3DVideoEncoderCapability& Capability) { return Capability.Codec == Listed; });
@@ -73,8 +80,13 @@ EO3DVideoCodec FO3DVideoEncodingSink::ChooseCodec(const TArray<FO3DVideoEncoderC
 	return Requested;
 }
 
-EO3DVideoFrameStorage FO3DVideoEncodingSink::FrameStorageFor(const TArray<FO3DVideoEncoderCapability>& Capabilities, EO3DVideoCodec EncodedCodec)
+EO3DVideoFrameStorage FO3DVideoEncodingSink::FrameStorageFor(const TArray<FO3DVideoEncoderCapability>& Capabilities, EO3DVideoCodec EncodedCodec,
+	const TOptional<EO3DVideoEncoderBackend>& PreferredBackend)
 {
+	if (PreferredBackend.IsSet())
+	{
+		return PreferredBackend.GetValue() == EO3DVideoEncoderBackend::LibVpx ? EO3DVideoFrameStorage::CpuBgra : EO3DVideoFrameStorage::GpuTexture;
+	}
 	const FO3DVideoEncoderCapability* Capability = Capabilities.FindByPredicate([EncodedCodec](const FO3DVideoEncoderCapability& Entry) { return Entry.Codec == EncodedCodec; });
 	if (Capability && Capability->Backends.Num() > 0 && Capability->Backends[0] == EO3DVideoEncoderBackend::LibVpx)
 	{
@@ -103,6 +115,7 @@ void FO3DVideoEncodingSink::Stop()
 	Worker.Stop();
 	Queue.Empty();
 	Encoder.Reset();
+	ActiveBackend.store(INDEX_NONE, std::memory_order_relaxed);
 }
 
 bool FO3DVideoEncodingSink::SubmitFrame(const FString& StreamLabel, FO3DVideoFrame&& Frame, double CaptureTimeSec, const TOptional<FQualifiedFrameTime>& Timecode)
@@ -140,6 +153,11 @@ FO3DVideoEncodingStats FO3DVideoEncodingSink::GetStats() const
 	Stats.AccessUnitsRefused = AccessUnitsRefused.load(std::memory_order_relaxed);
 	Stats.EncodeErrors = EncodeErrors.load(std::memory_order_relaxed);
 	Stats.KeyframesRequested = KeyframesRequested.load(std::memory_order_relaxed);
+	const int32 Backend = ActiveBackend.load(std::memory_order_relaxed);
+	if (Backend != INDEX_NONE)
+	{
+		Stats.Backend = static_cast<EO3DVideoEncoderBackend>(Backend);
+	}
 	return Stats;
 }
 
@@ -229,6 +247,7 @@ bool FO3DVideoEncodingSink::EnsureEncoder(int32 Width, int32 Height)
 	}
 
 	Encoder.Reset();
+	ActiveBackend.store(INDEX_NONE, std::memory_order_relaxed);
 	FO3DVideoEncoderConfig Config;
 	Config.Codec = Codec;
 	Config.Width = Width;
@@ -237,6 +256,7 @@ bool FO3DVideoEncodingSink::EnsureEncoder(int32 Width, int32 Height)
 	Config.RateControl = Settings.RateControl;
 	Config.BitrateBps = Settings.BitrateBps;
 	Config.KeyframeIntervalSec = Settings.KeyframeIntervalSec;
+	Config.PreferredBackend = Settings.PreferredBackend;
 
 	TUniquePtr<IO3DVideoEncoder> NewEncoder = Factory->Create(Config);
 	if (!NewEncoder.IsValid() || !NewEncoder->Initialize(Config))
@@ -248,11 +268,12 @@ bool FO3DVideoEncodingSink::EnsureEncoder(int32 Width, int32 Height)
 	}
 
 	Encoder = MoveTemp(NewEncoder);
+	ActiveBackend.store(static_cast<int32>(Encoder->GetBackend()), std::memory_order_relaxed);
 	EncoderWidth = Width;
 	EncoderHeight = Height;
 	FailedSize = FIntPoint::ZeroValue;
 	bLoggedEncodeError = false;
-	O3D_LOG(LogO3DVideo, Log, "Video encoder ready: %ls %dx%d, %.0f fps, %lld kbit/s, a keyframe every %.2f s",
-		O3DVideo::CodecName(Codec), Width, Height, Settings.FrameRate, Settings.BitrateBps / 1000, Settings.KeyframeIntervalSec);
+	O3D_LOG(LogO3DVideo, Log, "Video encoder ready: %ls %ls %dx%d, %.0f fps, %lld kbit/s, a keyframe every %.2f s",
+		O3DVideo::EncoderBackendName(Encoder->GetBackend()), O3DVideo::CodecName(Codec), Width, Height, Settings.FrameRate, Settings.BitrateBps / 1000, Settings.KeyframeIntervalSec);
 	return true;
 }

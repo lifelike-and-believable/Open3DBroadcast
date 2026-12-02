@@ -3,27 +3,57 @@
 #include "O3DVideoEncoderFactory.h"
 
 #include "LibVpx/O3DVideoEncoderLibVpx.h"
+#include "Misc/ScopeLock.h"
 #include "NVENC/O3DVideoEncoderNVENC.h"
+#include "O3DEngineCompat.h"
+#include "O3DVideoAccessUnits.h"
+#include "O3DVideoLogs.h"
+#include "Testing/O3DVideoTesting.h"
+
+namespace
+{
+	/** A table row for an encoder class with a static IsCodecSupported(EO3DVideoCodec). */
+	template <typename TEncoder>
+	FO3DVideoEncoderBackendEntry MakeEntry(EO3DVideoEncoderBackend Backend)
+	{
+		FO3DVideoEncoderBackendEntry Entry;
+		Entry.Backend = Backend;
+		Entry.IsCodecSupported = [](EO3DVideoCodec Codec) { return TEncoder::IsCodecSupported(Codec); };
+		Entry.Create = []() -> TUniquePtr<IO3DVideoEncoder> { return MakeUnique<TEncoder>(); };
+		return Entry;
+	}
+}
+
+TArray<FO3DVideoEncoderBackendEntry> FO3DVideoEncoderFactory::DefaultBackends()
+{
+	return {
+		MakeEntry<FO3DVideoEncoderNVENC>(EO3DVideoEncoderBackend::NVENC),
+		MakeEntry<FO3DVideoEncoderLibVpx>(EO3DVideoEncoderBackend::LibVpx),
+	};
+}
+
+FO3DVideoEncoderFactory::FO3DVideoEncoderFactory(TArray<FO3DVideoEncoderBackendEntry> InBackends)
+	: Backends(MoveTemp(InBackends))
+{
+}
 
 TArray<FO3DVideoEncoderCapability> FO3DVideoEncoderFactory::GetCapabilities() const
 {
 	TArray<FO3DVideoEncoderCapability> Capabilities;
 	for (const EO3DVideoCodec Codec : { EO3DVideoCodec::H264, EO3DVideoCodec::AV1, EO3DVideoCodec::VP8, EO3DVideoCodec::VP9 })
 	{
-		TArray<EO3DVideoEncoderBackend> Backends;
-		if (FO3DVideoEncoderNVENC::IsCodecSupported(Codec))
+		FO3DVideoEncoderCapability Capability;
+		Capability.Codec = Codec;
+		for (const FO3DVideoEncoderBackendEntry& Entry : Backends)
 		{
-			Backends.Add(EO3DVideoEncoderBackend::NVENC);
+			if (Entry.IsCodecSupported(Codec))
+			{
+				Capability.Backends.Add(Entry.Backend);
+			}
 		}
-		if (FO3DVideoEncoderLibVpx::IsCodecSupported(Codec))
+		if (Capability.Backends.Num() > 0)
 		{
-			Backends.Add(EO3DVideoEncoderBackend::LibVpx);
-		}
-		if (Backends.Num() > 0)
-		{
-			FO3DVideoEncoderCapability& Capability = Capabilities.AddDefaulted_GetRef();
-			Capability.Codec = Codec;
-			Capability.Backends = MoveTemp(Backends);
+			Capabilities.Add(MoveTemp(Capability));
 		}
 	}
 	return Capabilities;
@@ -37,13 +67,59 @@ TUniquePtr<IO3DVideoEncoder> FO3DVideoEncoderFactory::Create(const FO3DVideoEnco
 	{
 		return nullptr;
 	}
-	if (FO3DVideoEncoderNVENC::IsCodecSupported(Config.Codec))
+	if (Config.PreferredBackend.IsSet())
 	{
-		return MakeUnique<FO3DVideoEncoderNVENC>();
+		const EO3DVideoEncoderBackend Preferred = Config.PreferredBackend.GetValue();
+		const FO3DVideoEncoderBackendEntry* Entry = Backends.FindByPredicate(
+			[Preferred](const FO3DVideoEncoderBackendEntry& Candidate) { return Candidate.Backend == Preferred; });
+		if (Entry && Entry->IsCodecSupported(Config.Codec))
+		{
+			return Entry->Create();
+		}
+		WarnForcedUnavailable(Preferred, Config.Codec);
+		return nullptr;
 	}
-	if (FO3DVideoEncoderLibVpx::IsCodecSupported(Config.Codec))
+	for (const FO3DVideoEncoderBackendEntry& Entry : Backends)
 	{
-		return MakeUnique<FO3DVideoEncoderLibVpx>();
+		if (Entry.IsCodecSupported(Config.Codec))
+		{
+			return Entry.Create();
+		}
 	}
 	return nullptr;
 }
+
+void FO3DVideoEncoderFactory::WarnForcedUnavailable(EO3DVideoEncoderBackend Backend, EO3DVideoCodec Codec) const
+{
+	const uint16 Key = static_cast<uint16>((static_cast<uint16>(Backend) << 8) | static_cast<uint8>(Codec));
+	{
+		FScopeLock Lock(&WarnedMutex);
+		bool bAlreadyWarned = false;
+		WarnedUnavailable.Add(Key, &bAlreadyWarned);
+		if (bAlreadyWarned)
+		{
+			return;
+		}
+	}
+	O3D_LOG(LogO3DVideo, Warning, "The %ls video encoder backend was chosen but cannot encode %ls on this machine; no other backend is tried (set Encoder Backend to Auto to let one be picked)",
+		O3DVideo::EncoderBackendName(Backend), O3DVideo::CodecName(Codec));
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+FO3DVideoEncoderFactoryPtr FO3DVideoEncoderFactoryTestAccess::MakeFactory(TArray<FO3DVideoEncoderBackendEntry> Backends)
+{
+	return MakeShared<FO3DVideoEncoderFactory, ESPMode::ThreadSafe>(MoveTemp(Backends));
+}
+
+TArray<EO3DVideoEncoderBackend> FO3DVideoEncoderFactoryTestAccess::DefaultBackendOrder()
+{
+	TArray<EO3DVideoEncoderBackend> Order;
+	for (const FO3DVideoEncoderBackendEntry& Entry : FO3DVideoEncoderFactory::DefaultBackends())
+	{
+		Order.Add(Entry.Backend);
+	}
+	return Order;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

@@ -10,6 +10,7 @@
 #include "O3DSenderVideoCaptureComponent.generated.h"
 
 class FO3DVideoEncodingSink;
+struct FO3DVideoEncodingSettings;
 class IO3DSenderVideoSink;
 class UO3DSenderComponent;
 class UTexture;
@@ -27,6 +28,21 @@ enum class EO3DVideoCaptureCodec : uint8
 	VP8 UMETA(DisplayName = "VP8"),
 	/** Software (libvpx), any machine: better pictures than VP8 at the same bitrate, for more CPU. */
 	VP9 UMETA(DisplayName = "VP9"),
+};
+
+/**
+ * The encoder implementation a capture uses (ADR 0016 item 7). Each backend Open3DVideo gains adds
+ * its enumerator here.
+ */
+UENUM(BlueprintType)
+enum class EO3DVideoCaptureEncoderBackend : uint8
+{
+	/** The first backend on this machine that encodes the codec. */
+	Auto,
+	/** NVIDIA's hardware encoder: H.264, and AV1 where the GPU has it. */
+	NVENC UMETA(DisplayName = "NVIDIA NVENC"),
+	/** Software VP8 and VP9 through the engine's LibVpxCodecs, on any machine. */
+	LibVpx UMETA(DisplayName = "libvpx (software)"),
 };
 
 /** How the encoder spends bits. */
@@ -59,6 +75,10 @@ struct OPEN3DVIDEO_API FO3DVideoCaptureStats
 	 */
 	UPROPERTY(BlueprintReadOnly, Category = "Open3DBroadcast|Video")
 	EO3DVideoCaptureCodec Codec = EO3DVideoCaptureCodec::H264;
+
+	/** The backend encoding the stream; Auto while no encoder runs, or when the transport encodes video itself (WebRTC). */
+	UPROPERTY(BlueprintReadOnly, Category = "Open3DBroadcast|Video")
+	EO3DVideoCaptureEncoderBackend EncoderBackend = EO3DVideoCaptureEncoderBackend::Auto;
 };
 
 /**
@@ -111,6 +131,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Open3DBroadcast|Video|Encoding")
 	EO3DVideoCaptureCodec Codec = EO3DVideoCaptureCodec::H264;
 
+	/**
+	 * The encoder that encodes Codec; applies as Codec does. Auto takes the first backend on this
+	 * machine that can. A chosen backend is used or none: when it cannot encode Codec here, no
+	 * video is sent and a warning is logged, rather than another backend being used.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Open3DBroadcast|Video|Encoding")
+	EO3DVideoCaptureEncoderBackend EncoderBackend = EO3DVideoCaptureEncoderBackend::Auto;
+
 	/** Rate control of the encoder; applies as Codec does. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Open3DBroadcast|Video|Encoding")
 	EO3DVideoCaptureRateControl RateControl = EO3DVideoCaptureRateControl::CBR;
@@ -134,7 +162,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Open3DBroadcast|Video")
 	void SetSenderComponent(UO3DSenderComponent* InSender);
 
-	/** Frames captured and dropped since BeginPlay. */
+	/** Frames captured and dropped since BeginPlay, and the encoder backend in use. */
 	UFUNCTION(BlueprintPure, Category = "Open3DBroadcast|Video")
 	FO3DVideoCaptureStats GetCaptureStats() const;
 
@@ -142,12 +170,16 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	friend struct FO3DVideoCaptureTestAccess;
+
 	/** The core ticker's callback. Game thread. */
 	bool TickCapture();
 	/** Keeps Sink bound to the sender's running transport; asks again at most once a second. */
 	void RefreshSink(double NowSec);
 	/** The transport's own sink, or an encoding sink in front of its access-unit sink; null when it has neither. */
 	TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> CreateSink(UO3DSenderComponent& Sender);
+	/** What an encoding sink this component creates encodes with, from its properties. */
+	FO3DVideoEncodingSettings MakeEncodingSettings() const;
 	/** Tells the sink the capture stopped and lets it go. */
 	void ReleaseSink();
 	UO3DSenderComponent* ResolveSender();

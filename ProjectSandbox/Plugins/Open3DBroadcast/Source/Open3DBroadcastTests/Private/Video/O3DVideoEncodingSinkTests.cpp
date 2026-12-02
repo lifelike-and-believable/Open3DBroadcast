@@ -47,6 +47,7 @@ namespace O3DVideoEncodingSinkTests
 		int32 KeyframeRequests = 0;
 		FIntPoint LastSize = FIntPoint::ZeroValue;
 		EO3DVideoCodec LastCodec = EO3DVideoCodec::H264;
+		TOptional<EO3DVideoEncoderBackend> LastPreferredBackend;
 		TArray<uint8> FirstBytes;
 		/** What the factory's GetCapabilities answers. */
 		TArray<FO3DVideoEncoderCapability> Capabilities;
@@ -112,6 +113,7 @@ namespace O3DVideoEncodingSinkTests
 		virtual TUniquePtr<IO3DVideoEncoder> Create(const FO3DVideoEncoderConfig& Config) const override
 		{
 			++Log->Creates;
+			Log->LastPreferredBackend = Config.PreferredBackend;
 			if (Log->bFailCreate)
 			{
 				return nullptr;
@@ -163,7 +165,7 @@ namespace O3DVideoEncodingSinkTests
 			return NewLog;
 		}
 
-		static FO3DVideoEncodingSettings MakeSettings(EO3DVideoCodec Codec)
+		static FO3DVideoEncodingSettings MakeSettings(EO3DVideoCodec Codec = EO3DVideoCodec::H264)
 		{
 			FO3DVideoEncodingSettings Settings;
 			Settings.Codec = Codec;
@@ -378,6 +380,12 @@ bool FO3DVideoEncodingSinkFallbackTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("NVENC takes GPU frames"), FO3DVideoEncodingSink::FrameStorageFor(WithNvenc, EO3DVideoCodec::H264) == EO3DVideoFrameStorage::GpuTexture);
 	TestTrue(TEXT("An unlisted codec: GPU frames"), FO3DVideoEncodingSink::FrameStorageFor(WithNvenc, EO3DVideoCodec::AV1) == EO3DVideoFrameStorage::GpuTexture);
 
+	// A forced backend never falls back, and its own input decides the frames (ADR 0016 item 7).
+	TestTrue(TEXT("Forced NVENC keeps H.264 where NVENC lacks it"), FO3DVideoEncodingSink::ChooseCodec(SoftwareOnly, EO3DVideoCodec::H264, EO3DVideoEncoderBackend::NVENC) == EO3DVideoCodec::H264);
+	TestTrue(TEXT("Forced LibVpx keeps H.264 too (the factory then refuses it)"), FO3DVideoEncodingSink::ChooseCodec(SoftwareOnly, EO3DVideoCodec::H264, EO3DVideoEncoderBackend::LibVpx) == EO3DVideoCodec::H264);
+	TestTrue(TEXT("Forced LibVpx takes CPU frames"), FO3DVideoEncodingSink::FrameStorageFor(WithNvenc, EO3DVideoCodec::VP8, EO3DVideoEncoderBackend::LibVpx) == EO3DVideoFrameStorage::CpuBgra);
+	TestTrue(TEXT("Forced NVENC takes GPU frames"), FO3DVideoEncodingSink::FrameStorageFor(SoftwareOnly, EO3DVideoCodec::VP8, EO3DVideoEncoderBackend::NVENC) == EO3DVideoFrameStorage::GpuTexture);
+
 	// A sink set to H.264 on a machine with only LibVpx encodes VP8 from CPU frames.
 	FFixture Fixture(SoftwareOnly, EO3DVideoCodec::H264);
 	TestTrue(TEXT("The sink reports VP8"), Fixture.Sink->GetCodec() == EO3DVideoCodec::VP8);
@@ -389,6 +397,37 @@ bool FO3DVideoEncodingSinkFallbackTest::RunTest(const FString& Parameters)
 	FFixture Hardware(WithNvenc, EO3DVideoCodec::H264);
 	TestTrue(TEXT("With NVENC the sink keeps H.264"), Hardware.Sink->GetCodec() == EO3DVideoCodec::H264);
 	TestTrue(TEXT("And takes GPU frames"), Hardware.Sink->GetFrameStorage() == EO3DVideoFrameStorage::GpuTexture);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoEncodingSinkBackendTest, "Open3DBroadcast.Video.EncodingSink.PassesAndReportsBackend", O3DB_TEST_FLAGS)
+bool FO3DVideoEncodingSinkBackendTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DVideoEncodingSinkTests;
+	{
+		FFixture Fixture;
+		TestFalse(TEXT("No backend before the first encoder"), Fixture.Sink->GetStats().Backend.IsSet());
+		Fixture.Submit(1);
+		Fixture.Process();
+		TestFalse(TEXT("Auto: the config leaves the backend to the factory"), Fixture.Log->LastPreferredBackend.IsSet());
+		const TOptional<EO3DVideoEncoderBackend> Backend = Fixture.Sink->GetStats().Backend;
+		TestTrue(TEXT("The stats name the running encoder's backend"), Backend.IsSet() && *Backend == EO3DVideoEncoderBackend::NVENC);
+	}
+
+	TSharedRef<FFakeEncoderLog> Log = MakeShared<FFakeEncoderLog>();
+	FO3DVideoEncodingSettings Settings = FFixture::MakeSettings();
+	Settings.PreferredBackend = EO3DVideoEncoderBackend::NVENC;
+	TSharedRef<FO3DVideoEncodingSink, ESPMode::ThreadSafe> Sink = MakeShared<FO3DVideoEncodingSink, ESPMode::ThreadSafe>(
+		MakeShared<FFakeEncodedSink, ESPMode::ThreadSafe>(), MakeShared<FFakeEncoderFactory, ESPMode::ThreadSafe>(Log), Settings);
+	Sink->SubmitFrame(TEXT("cam"), MakeCpuFrame(4, 2, 1), 1.0, TOptional<FQualifiedFrameTime>());
+	FO3DVideoEncodingSinkTestAccess::ProcessPending(*Sink, [](const FO3DVideoFrame&) { return true; });
+	TestTrue(TEXT("A preferred backend reaches the encoder config"), Log->LastPreferredBackend.IsSet() && *Log->LastPreferredBackend == EO3DVideoEncoderBackend::NVENC);
+
+	Log->bFailCreate = true;
+	AddExpectedMessage(TEXT("No video encoder for H.264 at 8x8"), EAutomationExpectedMessageFlags::Contains, 1);
+	Sink->SubmitFrame(TEXT("cam"), MakeCpuFrame(8, 8, 2), 2.0, TOptional<FQualifiedFrameTime>());
+	FO3DVideoEncodingSinkTestAccess::ProcessPending(*Sink, [](const FO3DVideoFrame&) { return true; });
+	TestFalse(TEXT("No backend once no encoder could be created"), Sink->GetStats().Backend.IsSet());
 	return true;
 }
 

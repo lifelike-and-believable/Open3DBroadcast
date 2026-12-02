@@ -59,6 +59,26 @@ namespace
 		default: return EO3DVideoCaptureCodec::H264;
 		}
 	}
+
+	TOptional<EO3DVideoEncoderBackend> ToEncoderBackend(EO3DVideoCaptureEncoderBackend Backend)
+	{
+		switch (Backend)
+		{
+		case EO3DVideoCaptureEncoderBackend::NVENC: return EO3DVideoEncoderBackend::NVENC;
+		case EO3DVideoCaptureEncoderBackend::LibVpx: return EO3DVideoEncoderBackend::LibVpx;
+		default: return {};
+		}
+	}
+
+	EO3DVideoCaptureEncoderBackend FromEncoderBackend(EO3DVideoEncoderBackend Backend)
+	{
+		switch (Backend)
+		{
+		case EO3DVideoEncoderBackend::NVENC: return EO3DVideoCaptureEncoderBackend::NVENC;
+		case EO3DVideoEncoderBackend::LibVpx: return EO3DVideoCaptureEncoderBackend::LibVpx;
+		default: return EO3DVideoCaptureEncoderBackend::Auto;
+		}
+	}
 }
 
 /**
@@ -278,8 +298,13 @@ FO3DVideoCaptureStats UO3DSenderVideoCaptureComponent::GetCaptureStats() const
 	Stats.Codec = Codec;
 	if (EncodingSink.IsValid())
 	{
-		Stats.FramesDropped += EncodingSink->GetStats().FramesDropped;
+		const FO3DVideoEncodingStats EncodingStats = EncodingSink->GetStats();
+		Stats.FramesDropped += EncodingStats.FramesDropped;
 		Stats.Codec = ToCaptureCodec(EncodingSink->GetCodec());
+		if (EncodingStats.Backend.IsSet())
+		{
+			Stats.EncoderBackend = FromEncoderBackend(EncodingStats.Backend.GetValue());
+		}
 	}
 	return Stats;
 }
@@ -429,14 +454,7 @@ TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> UO3DSenderVideoCaptureCompo
 		return nullptr;
 	}
 
-	FO3DVideoEncodingSettings Settings;
-	Settings.Codec = ToVideoCodec(Codec);
-	Settings.RateControl = RateControl == EO3DVideoCaptureRateControl::VBR ? EO3DVideoRateControl::VBR : EO3DVideoRateControl::CBR;
-	Settings.BitrateBps = static_cast<int64>(FMath::Max(1, BitrateKbps)) * 1000;
-	Settings.FrameRate = FMath::Clamp(static_cast<double>(TargetFrameRate), 1.0, 240.0);
-	Settings.KeyframeIntervalSec = FMath::Max(0.1, static_cast<double>(KeyframeIntervalSeconds));
-	Settings.SubjectName = SubjectName;
-
+	const FO3DVideoEncodingSettings Settings = MakeEncodingSettings();
 	const TSharedRef<FO3DVideoEncodingSink, ESPMode::ThreadSafe> NewSink = MakeShared<FO3DVideoEncodingSink, ESPMode::ThreadSafe>(
 		Target.ToSharedRef(), Factory.ToSharedRef(), Settings);
 	if (!NewSink->Start())
@@ -452,6 +470,19 @@ TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> UO3DSenderVideoCaptureCompo
 	}
 	EncodingSink = NewSink;
 	return NewSink;
+}
+
+FO3DVideoEncodingSettings UO3DSenderVideoCaptureComponent::MakeEncodingSettings() const
+{
+	FO3DVideoEncodingSettings Settings;
+	Settings.Codec = ToVideoCodec(Codec);
+	Settings.RateControl = RateControl == EO3DVideoCaptureRateControl::VBR ? EO3DVideoRateControl::VBR : EO3DVideoRateControl::CBR;
+	Settings.BitrateBps = static_cast<int64>(FMath::Max(1, BitrateKbps)) * 1000;
+	Settings.FrameRate = FMath::Clamp(static_cast<double>(TargetFrameRate), 1.0, 240.0);
+	Settings.KeyframeIntervalSec = FMath::Max(0.1, static_cast<double>(KeyframeIntervalSeconds));
+	Settings.SubjectName = SubjectName;
+	Settings.PreferredBackend = ToEncoderBackend(EncoderBackend);
+	return Settings;
 }
 
 void UO3DSenderVideoCaptureComponent::ReleaseSink()
