@@ -433,15 +433,16 @@ bool FO3DVideoEncoderFactoryRegisteredTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	// H.264 and AV1 from NVENC on an NVIDIA machine with a D3D RHI (none under NullRHI); VP8 and
-	// VP9 from LibVpx everywhere, since the .uplugin enables LibVpxCodecs.
+	// H.264 and AV1 from NVENC on an NVIDIA machine, H.264 from AMF on an AMD one (none under
+	// NullRHI); VP8 and VP9 from LibVpx everywhere, since the .uplugin enables LibVpxCodecs.
 	bool bVP8 = false;
 	bool bVP9 = false;
 	for (const FO3DVideoEncoderCapability& Capability : Factory->GetCapabilities())
 	{
 		if (Capability.Codec == EO3DVideoCodec::H264 || Capability.Codec == EO3DVideoCodec::AV1)
 		{
-			TestTrue(TEXT("H.264 and AV1 backed by NVENC"), Capability.Backends.Num() == 1 && Capability.Backends[0] == EO3DVideoEncoderBackend::NVENC);
+			TestTrue(TEXT("H.264 and AV1 backed by NVENC or AMF"), Capability.Backends.Num() > 0 && !Capability.Backends.ContainsByPredicate(
+				[](EO3DVideoEncoderBackend Backend) { return Backend != EO3DVideoEncoderBackend::NVENC && Backend != EO3DVideoEncoderBackend::AMF; }));
 			continue;
 		}
 		TestTrue(TEXT("Otherwise VP8 or VP9"), Capability.Codec == EO3DVideoCodec::VP8 || Capability.Codec == EO3DVideoCodec::VP9);

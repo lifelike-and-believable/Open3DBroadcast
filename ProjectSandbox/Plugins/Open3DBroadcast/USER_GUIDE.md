@@ -295,15 +295,16 @@ The **O3D Sender Video Capture (Experimental)** component sends a texture as vid
 
 It encodes through the engine's AVCodecs plugins, which Open3DBroadcast enables. No codec ships with the plugin. Of the transports in this plugin, only MoQ carries video. The codecs:
 
-- **H.264** (the default) and **AV1**: on the GPU's NVENC encoder (AVCodecsCore and NVCodecs). They need an NVIDIA GPU and a D3D12 or D3D11 RHI; AV1 also needs a GPU whose NVENC has it (RTX 40 and newer).
+- **H.264** (the default): on the GPU's hardware encoder, NVIDIA NVENC (AVCodecsCore and NVCodecs) or AMD AMF (AMFCodecs). It needs an NVIDIA or AMD GPU and a D3D12 or D3D11 RHI.
+- **AV1**: on NVENC only. It needs an NVIDIA GPU whose NVENC has it (RTX 40 and newer) and a D3D12 or D3D11 RHI.
 - **VP8** and **VP9**: in software on the CPU, with the engine's libvpx (LibVpxCodecs), on any machine. They cost CPU time on the game machine, VP9 more than VP8; the frame is read back from the GPU first.
 
 1. Add an **O3D Sender** to the actor and set it up as in [Adding the Sender Component](#adding-the-sender-component), with **MoQ (Experimental)** as the transport.
 2. Add **O3D Sender Video Capture (Experimental)** to the same actor.
 3. Set **Source Texture** to a Media Texture (the output of a Media Player) or a Texture Render Target 2D.
-4. Optionally set **Stream Label** (default `video`), **Target Frame Rate** (default 30), and under **Encoding**: **Codec** (H.264, AV1, VP8 or VP9), **Encoder Backend** (**Auto**, the default, **NVIDIA NVENC** or **libvpx (software)**), **Rate Control** (CBR by default), **Bitrate Kbps** (default 6000) and **Keyframe Interval Seconds** (default 1; a receiver that joins or loses a frame waits up to this long for a picture).
+4. Optionally set **Stream Label** (default `video`), **Target Frame Rate** (default 30), and under **Encoding**: **Codec** (H.264, AV1, VP8 or VP9), **Encoder Backend** (**Auto**, the default, **NVIDIA NVENC**, **AMD AMF** or **libvpx (software)**), **Rate Control** (CBR by default), **Bitrate Kbps** (default 6000) and **Keyframe Interval Seconds** (default 1; a receiver that joins or loses a frame waits up to this long for a picture).
 
-The component starts with Play and binds to the sender once its transport runs; until then the Output Log shows one warning. With **Encoder Backend** on **Auto**, if the machine cannot encode the chosen codec (for example AV1 on a GPU without it, or H.264 without an NVIDIA GPU), the component sends **VP8** instead and the Output Log shows one warning naming both codecs. If you choose an **Encoder Backend** rather than **Auto** and it cannot encode the codec on this machine, the Output Log shows a warning and no video is sent; neither another backend nor VP8 is used in its place. **Get Capture Stats** returns the frames captured and dropped, the codec actually sent and the encoder backend in use; frames are dropped, newest first, when the encoder or the network falls behind.
+The component starts with Play and binds to the sender once its transport runs; until then the Output Log shows one warning. With **Encoder Backend** on **Auto**, if the machine cannot encode the chosen codec (for example AV1 on a GPU without it, AV1 on an AMD GPU, or H.264 without an NVIDIA or AMD GPU), the component sends **VP8** instead and the Output Log shows one warning naming both codecs. If you choose an **Encoder Backend** rather than **Auto** and it cannot encode the codec on this machine, the Output Log shows a warning and no video is sent; neither another backend nor VP8 is used in its place. **Get Capture Stats** returns the frames captured and dropped, the codec actually sent and the encoder backend in use; frames are dropped, newest first, when the encoder or the network falls behind.
 
 ---
 
