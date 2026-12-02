@@ -777,14 +777,14 @@ bool FWebRTCVideoSenderHostEncoderTest::RunTest(const FString& Parameters)
 	const TSharedRef<FWebRTCHostVideoCodecs, ESPMode::ThreadSafe> HostCodecs = MakeShared<FWebRTCHostVideoCodecs, ESPMode::ThreadSafe>();
 	{
 		FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeVideoApi(), nullptr, nullptr, HostCodecs);
-		if (!VidStartSender(*this, Fake, Sender, VidMakeConfig(nullptr, Context)))
+		if (!VidStartSender(*this, Fake, Sender, VidMakeConfig(TEXT("h264"), Context)))
 		{
 			return false;
 		}
 		TestTrue(TEXT("The H.264 encoder was registered before the connect"), Fake.HasEncoder(LkVideoCodecH264));
 		TestFalse(TEXT("No encoder for a codec with only a software backend"), Fake.HasEncoder(LkVideoCodecVP8));
 		TestTrue(TEXT("The registrar knows it"), HostCodecs->HasEncoder(EO3DVideoCodec::H264));
-		TestTrue(TEXT("auto with a host H.264 encoder is H.264"), Sender.GetVideoCodecForTesting() == EO3DVideoCodec::H264);
+		TestTrue(TEXT("h264 with a host H.264 encoder is H.264"), Sender.GetVideoCodecForTesting() == EO3DVideoCodec::H264);
 
 		const TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> Sink = Sender.CreateVideoSink();
 		if (!TestTrue(TEXT("Video sink created"), Sink.IsValid()))
@@ -854,6 +854,61 @@ bool FWebRTCVideoSenderHostEncoderTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCVideoSenderAutoIsVP8Test,
+	"Open3DBroadcast.Transport.WebRTC.Video.Sender.AutoIsVP8WithHostH264",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCVideoSenderAutoIsVP8Test::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCVideoTest;
+	// The maintainer, 2026-12-02 (ADR 0016 amendment): VP8 by default, H.264 only when chosen,
+	// even where a hardware H.264 encoder is registered.
+	FSbtFakeLiveKit Fake;
+	const TSharedRef<FVidCodecLog, ESPMode::ThreadSafe> Log = MakeShared<FVidCodecLog, ESPMode::ThreadSafe>();
+	const FO3DRuntimeContextRef Context = MakeShared<FO3DRuntimeContext, ESPMode::ThreadSafe>(FName(TEXT("WebRTCVideoTest")));
+	Context->SetVideoEncoderFactory(MakeShared<FVidFakeEncoderFactory, ESPMode::ThreadSafe>(Log, TArray<FO3DVideoEncoderCapability>{
+		VidCapability(EO3DVideoCodec::H264, EO3DVideoEncoderBackend::NVENC),
+		VidCapability(EO3DVideoCodec::VP8, EO3DVideoEncoderBackend::LibVpx) }));
+	const TSharedRef<FWebRTCHostVideoCodecs, ESPMode::ThreadSafe> HostCodecs = MakeShared<FWebRTCHostVideoCodecs, ESPMode::ThreadSafe>();
+	{
+		FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeVideoApi(), nullptr, nullptr, HostCodecs);
+		if (!VidStartSender(*this, Fake, Sender, VidMakeConfig(nullptr, Context)))
+		{
+			return false;
+		}
+		TestTrue(TEXT("A host H.264 encoder is registered"), HostCodecs->HasEncoder(EO3DVideoCodec::H264));
+		TestTrue(TEXT("auto is VP8 all the same"), Sender.GetVideoCodecForTesting() == EO3DVideoCodec::VP8);
+
+		const TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> Sink = Sender.CreateVideoSink();
+		if (!TestTrue(TEXT("Video sink created"), Sink.IsValid()))
+		{
+			return false;
+		}
+		TestEqual(TEXT("libwebrtc's VP8 encoder takes CPU frames"), static_cast<int32>(Sink->GetFrameStorage()), static_cast<int32>(EO3DVideoFrameStorage::CpuBgra));
+		TestTrue(TEXT("Frame accepted"), Sink->SubmitFrame(TEXT("Camera"), VidMakeFrame(1, 64, 32), 1.0, TOptional<FQualifiedFrameTime>()));
+		TestTrue(TEXT("The worker captured it"), Sender.WaitForVideoIdleForTesting());
+		if (FSbtFakeVideoTrack* Track = Fake.LastVideoTrack())
+		{
+			TestEqual(TEXT("VP8 track"), static_cast<int32>(Track->Codec), static_cast<int32>(LkVideoCodecVP8));
+		}
+		const TArray<FSbtVideoCapture> Captures = Fake.GetVideoCaptures();
+		if (TestEqual(TEXT("One capture"), Captures.Num(), 1))
+		{
+			TestFalse(TEXT("Through capture_bgra"), Captures[0].bNative);
+		}
+		{
+			FScopeLock Lock(&Log->Mutex);
+			TestEqual(TEXT("No host encoder was created"), Log->EncoderConfigs.Num(), 0);
+		}
+		Sender.Stop();
+	}
+	TestEqual(TEXT("Nothing reached a destroyed client or track"), Fake.CallsAfterDestroy.load(), 0);
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCVideoSenderWaitsForFenceTest,
 	"Open3DBroadcast.Transport.WebRTC.Video.Sender.HostEncoderWaitsForCaptureFence",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -873,7 +928,7 @@ bool FWebRTCVideoSenderWaitsForFenceTest::RunTest(const FString& Parameters)
 	{
 		FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeVideoApi(), nullptr, nullptr, HostCodecs);
 		Sender.SetVideoFrameReadableForTesting(VidFencePredicate(Fences));
-		if (!VidStartSender(*this, Fake, Sender, VidMakeConfig(nullptr, Context)))
+		if (!VidStartSender(*this, Fake, Sender, VidMakeConfig(TEXT("h264"), Context)))
 		{
 			return false;
 		}
