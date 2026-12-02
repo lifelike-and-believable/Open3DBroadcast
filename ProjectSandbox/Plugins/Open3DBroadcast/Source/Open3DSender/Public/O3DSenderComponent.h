@@ -697,6 +697,17 @@ public:
 	/** This component's sender metrics handle, or null before its first transport start. Game thread. */
 	TSharedPtr<FO3DSenderMetricsHandle, ESPMode::ThreadSafe> GetSenderMetricsHandle() const { return SenderMetricsHandle; }
 
+	/**
+	 * Video sinks of the running transport (ADR 0016 item 8), for UO3DSenderVideoCaptureComponent in
+	 * Open3DVideo, which this module does not depend on. CreateTransportVideoSink: the sink of a
+	 * transport that encodes captured frames itself (WebRTC); CreateTransportEncodedVideoSink: the
+	 * sink of one that carries encoded access units (MoQ). Each call creates a new sink, bound to
+	 * the transport session running now. Null while no transport runs or when it offers none.
+	 * Game thread.
+	 */
+	TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> CreateTransportVideoSink() const;
+	TSharedPtr<IO3DSenderEncodedVideoSink, ESPMode::ThreadSafe> CreateTransportEncodedVideoSink() const;
+
 private:
 
 	/** Control publisher (ADR 0011); created on first use. Not a UPROPERTY: a duplicated component gets its own. */

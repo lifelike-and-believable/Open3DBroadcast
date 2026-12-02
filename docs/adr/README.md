@@ -23,6 +23,7 @@ ADRs are written by the design agent (see [`docs/roadmap/plugin-hardening-and-fa
 | [0013](0013-livelink-timecode.md) | Timecode on LiveLink frames | RCV-8 | Accepted |
 | [0014](0014-supported-engine-versions.md) | Supported engine versions (UE 5.7 and 5.8) | engine plan | Accepted |
 | [0015](0015-webrtc-reconnect.md) | WebRTC reconnect | TRF-6, TRF-26 | Accepted |
+| [0016](0016-video-over-moq.md) | Video over MoQ | WP-V1 | Proposed |
 
 ## Conventions
 

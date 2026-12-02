@@ -15,6 +15,11 @@
 #   README.md or USER_GUIDE.md outside ThirdParty/; HYG-1, WP-F6): these live
 #   in docs/dev/<Module>/ in the repository.
 
+# ADR 0006: developer tests never ship. The WebRTC tests still live in the
+# transport's own module (WP-T2e moves them to Open3DBroadcastTests); every
+# file there is a test or a test helper.
+Source/Open3DTransportWebRTC/Private/Tests/**
+
 # Module READMEs and USER_GUIDEs under Source/ stay in the repository for
 # people reading the code. The package's end-user documentation is the
 # plugin-root README.md, USER_GUIDE.md and Transport_Module_Comparison.md;

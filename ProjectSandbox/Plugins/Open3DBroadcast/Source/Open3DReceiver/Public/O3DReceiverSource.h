@@ -88,6 +88,7 @@ private:
     class FSerializedConsumer;
     class FAudioSink;
     class FControlSink;
+    class FVideoSink;
 
     // Builds the consumer StartTransport() hands to the transport. Defined in the .cpp,
     // where FSerializedConsumer is a complete type (tests call it through their accessor).
@@ -273,6 +274,8 @@ private:
     TSharedPtr<IOpen3DReceiver> ActiveReceiver;
     TSharedPtr<ISerializedFrameConsumer> ActiveConsumer;
     TSharedPtr<IO3DReceiverAudioSink, ESPMode::ThreadSafe> ActiveAudioSink;
+    /** Forwards the transport's video to the runtime context's video bus; set while bEnableVideo and the transport has video. */
+    TSharedPtr<FVideoSink, ESPMode::ThreadSafe> ActiveVideoSink;
     /** OnTransportUnregistering subscription; valid while ActiveReceiver is set. */
     FDelegateHandle TransportUnregisteringHandle;
 

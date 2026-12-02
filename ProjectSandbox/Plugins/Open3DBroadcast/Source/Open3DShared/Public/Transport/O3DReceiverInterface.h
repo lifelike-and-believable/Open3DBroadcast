@@ -8,11 +8,12 @@
 #include "Templates/SharedPointer.h"
 #include "Transport/O3DSerializedFrameConsumer.h"
 #include "Transport/O3DTransportTypes.h"
+#include "Transport/O3DVideoTypes.h"
 #include "O3DUnifiedMessage.h"
 
 /*
  * The receiver side of the transport interface (ADR 0007 items 1 and 3). Moved here from
- * Open3DReceiver so transports and the Open3DBroadcastWebRTC add-on can depend on Open3DShared
+ * Open3DReceiver so transports can depend on Open3DShared
  * alone (WP-A1 step 6 removed the old Open3DReceiver forwarding header). The control channel
  * (ADR 0011) appended SupportsControl and SetControlSink (version 2). WP-A1 PR 3 (version 4)
  * replaced the bool results with FO3DTransportResult (Start without a consumer is NoConsumer) and
@@ -48,6 +49,44 @@ public:
      * on arrival.
      */
     virtual void SubmitControl(TConstArrayView<uint8> Payload, const FString& StreamId, double ReceiveTimeSec) = 0;
+};
+
+/**
+ * Receives decoded video (ADR 0016 item 8, ADR 0017 item 7): an NV12 texture from Open3DVideo's
+ * decoder (MoQ) or I420 planes from a transport that decodes itself (WebRTC). The display
+ * component implements it.
+ */
+class OPEN3DSHARED_API IO3DReceiverVideoSink
+{
+public:
+    virtual ~IO3DReceiverVideoSink() = default;
+
+    /**
+     * One decoded frame; the sink takes ownership. Called on a worker (a decoder's, or the
+     * transport's FFI thread), never the game thread. Must not block and must not call back into
+     * the transport: the display copies or uploads the frame on the render thread, so the sink
+     * only hands it over.
+     */
+    virtual void SubmitDecodedFrame(FO3DDecodedVideoFrame&& Frame) = 0;
+};
+
+/**
+ * Receives encoded video from a transport that carries the video payload (MoQ, ADR 0016 item 5).
+ * Open3DVideo's decoding sink implements it: it reorders, waits for keyframes and decodes on a
+ * worker of its own (ADR 0016 item 10), then delivers through an IO3DReceiverVideoSink.
+ */
+class OPEN3DSHARED_API IO3DReceiverEncodedVideoSink
+{
+public:
+    virtual ~IO3DReceiverEncodedVideoSink() = default;
+
+    /**
+     * One access unit, already parsed and range-checked (O3DVideo::DeserializeVideoPayload); the
+     * sink takes ownership. Called on the thread that calls the receiver's Poll (the game
+     * thread), so it must not block: it only queues the access unit for its decoder. It must not
+     * call back into the transport.
+     */
+    virtual void SubmitAccessUnit(FO3DVideoAccessUnit&& AccessUnit) = 0;
 };
 
 namespace O3DTransport
@@ -129,6 +168,22 @@ public:
      * well-formed control envelopes to it and never passes control bytes to the frame consumer.
      */
     virtual void SetControlSink(const TSharedPtr<IO3DReceiverControlSink, ESPMode::ThreadSafe>& /*Sink*/) {}
+
+    /**
+     * Provide the sink for decoded video, from a transport that decodes video itself (WebRTC),
+     * when GetCapabilities().bVideoReceive. A transport with video takes this or
+     * SetEncodedVideoSink. Game thread, before Start; nullptr disables video delivery. The
+     * receiver holds the sink strongly and releases it in Stop.
+     */
+    virtual void SetVideoSink(const TSharedPtr<IO3DReceiverVideoSink, ESPMode::ThreadSafe>& /*Sink*/) {}
+
+    /**
+     * Provide the sink for access units, from a transport that carries the video payload (MoQ),
+     * when GetCapabilities().bVideoReceive. Game thread, before Start; nullptr disables video
+     * delivery (and, on MoQ, the video subscription). The receiver holds the sink strongly and
+     * releases it in Stop.
+     */
+    virtual void SetEncodedVideoSink(const TSharedPtr<IO3DReceiverEncodedVideoSink, ESPMode::ThreadSafe>& /*Sink*/) {}
 };
 
 /** Creates one receiver instance. Called on the game thread, outside any registry lock. */

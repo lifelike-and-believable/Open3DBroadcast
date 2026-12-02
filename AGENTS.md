@@ -1,15 +1,15 @@
 # Open3DBroadcast
 
 Unreal Engine 5.7 plugins that stream skeletal animation, curves, audio and control data between
-engines and tools (Open3DStream protocol): the `Open3DBroadcast` plugin, the
-`Open3DBroadcastWebRTC` add-on, and the engine-agnostic core library in `src/o3ds`. This file is
+engines and tools (Open3DStream protocol): the `Open3DBroadcast` plugin
+(WebRTC included since WP-F12) and the engine-agnostic core library in `src/o3ds`. This file is
 the one instruction file for coding agents (Claude Code reads it through `CLAUDE.md`, Copilot
 reads it directly). Rules for Claude Code are in `.claude/rules/` (rules-for-robots core and
 `unreal-plugin` packs, plus project rules prefixed `O3D-`).
 
 ## Where things are
 
-- Plugins: `ProjectSandbox/Plugins/Open3DBroadcast/`, `ProjectSandbox/Plugins/Open3DBroadcastWebRTC/`. Host project: `ProjectSandbox/ProjectSandbox.uproject`.
+- Plugin: `ProjectSandbox/Plugins/Open3DBroadcast/`. Host project: `ProjectSandbox/ProjectSandbox.uproject`.
 - Core library: `src/o3ds/`, schema `src/o3ds.fbs` (data) and `src/o3ds_control.fbs` (control channel), tests in `test/`.
 - Decisions: `docs/adr/`. Plan: `docs/roadmap/plugin-hardening-and-fab-readiness.md`. Current state and the next steps: `docs/roadmap/handoff/HANDOFF.md` (read §0a first). Wire format: `docs/wire-format.md`. Build and CI: `Build/README.md`.
 - Across components (Open3DBroadcast, VMCLiveLink, Open3DPuppet): the contracts between them (Live Link roles, subject, bone and curve names), the engine versions that work together, cross-repository decisions and show milestones are in [`lifelike-and-believable/live-virtual-performance`](https://github.com/lifelike-and-believable/live-virtual-performance) (private). A change to a contract another component relies on is written there first. Issues use the shared labels `desk`, `needs-decision`, `interface` and `show:<name>` (its `docs/process.md`).
@@ -35,7 +35,7 @@ reads it directly). Rules for Claude Code are in `.claude/rules/` (rules-for-rob
 - Threads: nothing blocks the game thread; network I/O and encoding run asynchronously. Capture happens on the game thread after animation evaluation.
 - No hard-coded credentials, ports or absolute paths in source control. Hot paths stay quiet in logs: state changes and errors only.
 - Plugin code logs with `O3D_LOG` and `O3D_CLOG` (`O3DEngineCompat.h`), not `UE_LOG`/`UE_CLOG`, which UE 6.0 deprecates. The format is a plain `"..."` literal with `%ls` for `TCHAR*` (`*FString`) and `%hs` for `char*`, never a bare `%s`. `python3 Build/Scripts/migrate-ue-log.py` converts `UE_LOG` calls; `--check` reports any left.
-- Tests (ADR 0006): the main plugin's UE tests live in the editor-only `Source/Open3DBroadcastTests/Private/<Area>/` (the add-on's in `Source/Open3DTransportWebRTC/Private/Tests/`), named `Open3DBroadcast.<Area>.<Unit>.<Case>`, wrapped in `#if WITH_DEV_AUTOMATION_TESTS`, with white-box access through the owning module's `Public/Testing/*.h`. A new transport registers a conformance profile. Internet tests register only with `O3DB_NETWORK_TESTS=1` (rule O3D-003).
+- Tests (ADR 0006): the main plugin's UE tests live in the editor-only `Source/Open3DBroadcastTests/Private/<Area>/` (WebRTC's still in `Source/Open3DTransportWebRTC/Private/Tests/` until WP-T2e), named `Open3DBroadcast.<Area>.<Unit>.<Case>`, wrapped in `#if WITH_DEV_AUTOMATION_TESTS`, with white-box access through the owning module's `Public/Testing/*.h`. A new transport registers a conformance profile. Internet tests register only with `O3DB_NETWORK_TESTS=1` (rule O3D-003).
 - Docs describe the intended behaviour. When code and docs disagree, fix the code unless the docs are demonstrably wrong; then fix the docs and say why in the commit.
 - Rename or move files with `git mv`; don't delete and recreate them.
 
@@ -43,7 +43,7 @@ reads it directly). Rules for Claude Code are in `.claude/rules/` (rules-for-rob
 
 - Unreal APIs: the installed UE 5.7 and 5.8 engine sources (`C:\Program Files\Epic Games\UE_5.7\Engine\Source`, `UE_5.8`); code must compile on both, or `lifelike-and-believable/UnrealEngine` on GitHub. Compiler output beats memory.
 - O3DS data model: `src/o3ds/model.h` (`Subject`, `SubjectList`, `Transform`, `TransformList`). Read it before using a member.
-- LiveKit FFI: the header the add-on ships (`ProjectSandbox/Plugins/Open3DBroadcastWebRTC/Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/include/livekit_ffi.h`) and the FFI source, `lifelike-and-believable/livekit-ffi`. Check what the FFI does at runtime (which callback fires in which mode) in its source, not only that a function exists. New FFI APIs are requested from its developers through the maintainer: add them to `docs/livekit_ffi_feature_request.md`.
+- LiveKit FFI: the header the plugin ships (`ProjectSandbox/Plugins/Open3DBroadcast/Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/include/livekit_ffi.h`) and the FFI source, `lifelike-and-believable/livekit-ffi`. Check what the FFI does at runtime (which callback fires in which mode) in its source, not only that a function exists. New FFI APIs are requested from its developers through the maintainer: add them to `docs/livekit_ffi_feature_request.md`.
 - A fake of an external library in tests models the real library's behaviour; cite the source it follows.
 
 ## Git and pull requests
