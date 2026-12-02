@@ -32,6 +32,7 @@ THIRD_PARTY_INCLUDES_START
 #include "o3ds/model.h"
 THIRD_PARTY_INCLUDES_END
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -54,19 +55,22 @@ namespace WebRTCS7Test
 		void* ConnectionUser = nullptr;
 		LkDataCallbackEx DataCallbackEx = nullptr;
 		void* DataUserEx = nullptr;
-		LkDataCallback DataCallback = nullptr;
-		void* DataUser = nullptr;
 		LkAudioCallbackEx AudioCallbackEx = nullptr;
 		void* AudioUserEx = nullptr;
+		LkParticipantCallback ParticipantCallback = nullptr;
+		void* ParticipantUser = nullptr;
 
 		/** Registrations with a non-null callback. */
 		int32 DataExRegistrations = 0;
-		int32 DataRegistrations = 0;
+		/** lk_set_lossy_unreliable: the last value (livekit_ffi defaults to 0) and the number of calls. */
+		int32 LossyUnreliable = 0;
+		int32 LossyUnreliableCalls = 0;
 
 		FString ConnectUrl;
 		TArray<FString> ConnectTokens;
 		TArray<LkRole> ConnectRoles;
 		TArray<FString> RefreshTokens;
+		/** Written by the sender's worker thread (WR-2); read them after WaitForWorkerIdleForTesting. */
 		TArray<std::string> SentLabelsUtf8;
 		TArray<int32> SentSizes;
 		TArray<TUniquePtr<FFakeTrack>> Tracks;
@@ -74,7 +78,7 @@ namespace WebRTCS7Test
 		/**
 		 * livekit_ffi's `room` (backend_livekit.rs): set when the connect succeeds, kept when the SDK
 		 * disconnects on its own, cleared only by lk_disconnect. A connect while it is set returns
-		 * 104 "already connected" (:786-789). A failed connect leaves none (:890-896).
+		 * 104 "already connected" (v0.4.0 :1018-1020). A failed connect leaves none (:1056-1059).
 		 */
 		bool bRoom = false;
 		int32 DisconnectCalls = 0;
@@ -92,6 +96,15 @@ namespace WebRTCS7Test
 			if (ConnectionCallback)
 			{
 				ConnectionCallback(ConnectionUser, State, 0, nullptr);
+			}
+		}
+
+		/** What livekit_ffi's event loop does for a remote participant (backend_livekit.rs:751-762, :828-863). */
+		void FireParticipant(LkParticipantEvent Event, const char* Identity)
+		{
+			if (ParticipantCallback)
+			{
+				ParticipantCallback(ParticipantUser, Event, Identity, "");
 			}
 		}
 	};
@@ -119,9 +132,9 @@ namespace WebRTCS7Test
 		FFakeLiveKit& operator=(const FFakeLiveKit&) = delete;
 
 		TArray<TUniquePtr<FFakeClient>> Clients;
-		int32 DataCallbackExResult = 0;
 		int32 RefreshTokenResult = 0;
-		int32 SendDataResult = 0;
+		/** lk_send_data_ex result; read on the sender's worker thread (WR-2). */
+		std::atomic<int32> SendDataResult{ 0 };
 
 		FFakeClient* LastClient() const
 		{
@@ -170,22 +183,9 @@ namespace WebRTCS7Test
 		}
 	}
 
-	static LkResult Fake_set_data_callback(LkClientHandle* Handle, LkDataCallback Cb, void* User)
-	{
-		FFakeClient* Client = AsClient(Handle);
-		Client->DataCallback = Cb;
-		Client->DataUser = User;
-		Client->DataRegistrations += Cb ? 1 : 0;
-		return MakeResult(0);
-	}
-
 	static LkResult Fake_set_data_callback_ex(LkClientHandle* Handle, LkDataCallbackEx Cb, void* User)
 	{
 		FFakeClient* Client = AsClient(Handle);
-		if (Cb && FFakeLiveKit::Active && FFakeLiveKit::Active->DataCallbackExResult != 0)
-		{
-			return MakeResult(FFakeLiveKit::Active->DataCallbackExResult);
-		}
 		Client->DataCallbackEx = Cb;
 		Client->DataUserEx = User;
 		Client->DataExRegistrations += Cb ? 1 : 0;
@@ -208,6 +208,22 @@ namespace WebRTCS7Test
 		return MakeResult(0);
 	}
 
+	static LkResult Fake_set_participant_callback(LkClientHandle* Handle, LkParticipantCallback Cb, void* User)
+	{
+		FFakeClient* Client = AsClient(Handle);
+		Client->ParticipantCallback = Cb;
+		Client->ParticipantUser = User;
+		return MakeResult(0);
+	}
+
+	static LkResult Fake_set_lossy_unreliable(LkClientHandle* Handle, int32_t Enable)
+	{
+		FFakeClient* Client = AsClient(Handle);
+		Client->LossyUnreliable = Enable != 0 ? 1 : 0;
+		Client->LossyUnreliableCalls++;
+		return MakeResult(0);
+	}
+
 	static LkResult Fake_connect_with_role_async(LkClientHandle* Handle, const char* Url, const char* Token, LkRole Role)
 	{
 		FFakeClient* Client = AsClient(Handle);
@@ -223,9 +239,16 @@ namespace WebRTCS7Test
 
 	static LkResult Fake_disconnect(LkClientHandle* Handle)
 	{
+		// livekit_ffi 0.4 (backend_livekit.rs:1067-1103): with a room, the connection callback gets
+		// LkConnDisconnected "ClientInitiated" on the calling thread before lk_disconnect returns.
 		FFakeClient* Client = AsClient(Handle);
 		Client->DisconnectCalls++;
+		const bool bHadRoom = Client->bRoom;
 		Client->bRoom = false;
+		if (bHadRoom && Client->ConnectionCallback)
+		{
+			Client->ConnectionCallback(Client->ConnectionUser, LkConnDisconnected, 0, "ClientInitiated");
+		}
 		return MakeResult(0);
 	}
 
@@ -276,7 +299,7 @@ namespace WebRTCS7Test
 	static LkResult Fake_send_data_ex(LkClientHandle* Handle, const uint8_t*, size_t Len, LkReliability, int32_t, const char* Label)
 	{
 		FFakeClient* Client = AsClient(Handle);
-		const int32 Code = FFakeLiveKit::Active ? FFakeLiveKit::Active->SendDataResult : 0;
+		const int32 Code = FFakeLiveKit::Active ? FFakeLiveKit::Active->SendDataResult.load() : 0;
 		if (Code == 0)
 		{
 			Client->SentLabelsUtf8.Add(Label ? std::string(Label) : std::string());
@@ -301,10 +324,10 @@ namespace WebRTCS7Test
 		Api.lk_free_str = &Fake_free_str;
 		Api.lk_client_create = &Fake_client_create;
 		Api.lk_client_destroy = &Fake_client_destroy;
-		Api.lk_client_set_data_callback = &Fake_set_data_callback;
 		Api.lk_client_set_data_callback_ex = &Fake_set_data_callback_ex;
 		Api.lk_client_set_audio_callback_ex = &Fake_set_audio_callback_ex;
 		Api.lk_set_connection_callback = &Fake_set_connection_callback;
+		Api.lk_set_participant_callback = &Fake_set_participant_callback;
 		Api.lk_connect_with_role_async = &Fake_connect_with_role_async;
 		Api.lk_disconnect = &Fake_disconnect;
 		Api.lk_refresh_token = &Fake_refresh_token;
@@ -315,6 +338,7 @@ namespace WebRTCS7Test
 		Api.lk_audio_track_publish_pcm_i16 = &Fake_audio_track_publish_pcm_i16;
 		Api.lk_send_data_ex = &Fake_send_data_ex;
 		Api.lk_set_default_data_labels = &Fake_set_default_data_labels;
+		Api.lk_set_lossy_unreliable = &Fake_set_lossy_unreliable;
 		Api.lk_set_log_level = &Fake_set_log_level;
 		return Api;
 	}
@@ -794,12 +818,16 @@ bool FWebRTCS7SendFailureNoDoubleFreeTest::RunTest(const FString& Parameters)
 		Subject->addTransform("Spine", 0);
 		const std::vector<O3DS::Transform*> Before = Subject->mTransforms.mItems;
 
+		// WR-2: the frame is queued, and the worker meets LiveKit's refusal later.
 		Fake.SendDataResult = 201;
-		TestFalse(TEXT("lk_send_data_ex failure is reported"), WebRTCSubjectListTest::SendSubjectList(Sender, List));
+		TestTrue(TEXT("The frame is queued"), WebRTCSubjectListTest::SendSubjectList(Sender, List));
+		TestTrue(TEXT("The worker tried it"), Sender.WaitForWorkerIdleForTesting());
+		TestEqual(TEXT("lk_send_data_ex failure is counted"), Sender.GetStats().SendErrors, static_cast<int64>(1));
 		TestTrue(TEXT("Caller keeps the same transform pointers"), Subject->mTransforms.mItems == Before);
 
 		Fake.SendDataResult = 0;
 		TestTrue(TEXT("Send succeeds when LiveKit accepts"), WebRTCSubjectListTest::SendSubjectList(Sender, List));
+		TestTrue(TEXT("The worker sent it"), Sender.WaitForWorkerIdleForTesting());
 		TestTrue(TEXT("Caller still owns its transforms after success"), Subject->mTransforms.mItems == Before);
 		if (Client->SentLabelsUtf8.Num() == 1)
 		{
@@ -818,59 +846,47 @@ bool FWebRTCS7SendFailureNoDoubleFreeTest::RunTest(const FString& Parameters)
 }
 
 // ---------------------------------------------------------------------------------------------
-// Both data callbacks (FFI request section 13; reverses TRF-16)
+// Extended data callback only (FFI request section 13, delivered in livekit_ffi 0.4.0)
 // ---------------------------------------------------------------------------------------------
 
-// livekit_ffi's async-connect loop calls only the unlabeled data callback, and no FFI loop calls
-// both for one packet, so the receiver registers both and takes frames from either.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCBothDataCallbacksTest,
-	"Open3DBroadcast.Transport.WebRTC.Receiver.BothDataCallbacksRegistered",
+// livekit_ffi 0.4 runs one event loop for both connect calls and gives every packet to the
+// extended callback when it is set (backend_livekit.rs:723-736), so the receiver registers only
+// that one, as TRF-16 had it.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCExtendedDataCallbackTest,
+	"Open3DBroadcast.Transport.WebRTC.Receiver.ExtendedDataCallbackOnly",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FWebRTCBothDataCallbacksTest::RunTest(const FString& Parameters)
+bool FWebRTCExtendedDataCallbackTest::RunTest(const FString& Parameters)
 {
 #if PLATFORM_WINDOWS
 	using namespace WebRTCS7Test;
 	FFakeLiveKit Fake;
+	FO3DWebRTCReceiver Receiver(FFakeLiveKit::MakeApi());
+	if (!TestTrue(TEXT("Initialize"), Receiver.Initialize(MakeManualConfig()).IsOk()))
 	{
-		FO3DWebRTCReceiver Receiver(FFakeLiveKit::MakeApi());
-		if (!TestTrue(TEXT("Initialize"), Receiver.Initialize(MakeManualConfig()).IsOk()))
-		{
-			return false;
-		}
-		const TSharedPtr<FRecordingConsumer> Consumer = MakeShared<FRecordingConsumer>();
-		Receiver.SetConsumer(Consumer);
-		TestTrue(TEXT("Start"), Receiver.Start().IsOk());
-
-		FFakeClient* Client = Fake.LastClient();
-		if (TestNotNull(TEXT("Client created"), Client))
-		{
-			TestEqual(TEXT("Labeled data callback registered once"), Client->DataExRegistrations, 1);
-			TestEqual(TEXT("Unlabeled data callback registered once"), Client->DataRegistrations, 1);
-			if (Client->DataCallback)
-			{
-				// The async-connect path: an unlabeled packet reaches the consumer.
-				Client->FireConnection(LkConnConnected);
-				const uint8 Bytes[3] = { 9, 8, 7 };
-				Client->DataCallback(Client->DataUser, Bytes, 3);
-				Receiver.Poll();
-				TestEqual(TEXT("Unlabeled packet delivered once"), Consumer->StreamIds.Num(), 1);
-			}
-		}
-		Receiver.Stop();
+		return false;
 	}
+	const TSharedPtr<FRecordingConsumer> Consumer = MakeShared<FRecordingConsumer>();
+	Receiver.SetConsumer(Consumer);
+	TestTrue(TEXT("Start"), Receiver.Start().IsOk());
 
-	// A failed labeled registration still leaves the unlabeled callback registered.
-	Fake.DataCallbackExResult = 401;
+	FFakeClient* Client = Fake.LastClient();
+	if (TestNotNull(TEXT("Client created"), Client))
 	{
-		FO3DWebRTCReceiver Receiver(FFakeLiveKit::MakeApi());
-		TestTrue(TEXT("Initialize with labeled registration failing"), Receiver.Initialize(MakeManualConfig()).IsOk());
-		FFakeClient* Client = Fake.LastClient();
-		if (TestNotNull(TEXT("Client created"), Client))
+		TestEqual(TEXT("Labeled data callback registered once"), Client->DataExRegistrations, 1);
+		if (Client->DataCallbackEx)
 		{
-			TestEqual(TEXT("Labeled registration failed"), Client->DataExRegistrations, 0);
-			TestEqual(TEXT("Unlabeled callback registered once"), Client->DataRegistrations, 1);
+			// The async-connect path, which the receiver uses, now reaches the labeled callback.
+			Client->FireConnection(LkConnConnected);
+			const uint8 Bytes[3] = { 9, 8, 7 };
+			Client->DataCallbackEx(Client->DataUserEx, "Hero", LkReliable, Bytes, 3);
+			Receiver.Poll();
+			TestEqual(TEXT("Labeled packet delivered once"), Consumer->StreamIds.Num(), 1);
 		}
-		Receiver.Stop();
+	}
+	Receiver.Stop();
+	if (Client)
+	{
+		TestTrue(TEXT("Stop clears the data callback"), Client->DataCallbackEx == nullptr);
 	}
 #else
 	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
@@ -912,6 +928,7 @@ bool FWebRTCS7Utf8LabelRoundTripTest::RunTest(const FString& Parameters)
 
 		const uint8 Payload[4] = { 1, 2, 3, 4 };
 		TestTrue(TEXT("SendSerialized"), Sender.SendSerialized(FO3DSendPayload::MakeCopy(Payload, 4, Name, 0.0)) == EO3DSendResult::Queued);
+		TestTrue(TEXT("The worker sent it"), Sender.WaitForWorkerIdleForTesting());
 		if (Client->SentLabelsUtf8.Num() == 1)
 		{
 			SentLabel = Client->SentLabelsUtf8[0];
@@ -1096,14 +1113,172 @@ bool FWebRTCA1SendResultCodesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("A frame over the reliable data limit is TooLarge"), Sender.SendSerialized(FO3DSendPayload(MoveTemp(Oversize), TEXT("A"), 0.0)) == EO3DSendResult::TooLarge);
 	TestEqual(TEXT("The capability names the same limit"), Sender.GetCapabilities().MaxPayloadBytes, WebRTCUtils::ReliableMaxDataBytes);
 
+	// WR-2: LiveKit's refusal reaches the worker, not the caller.
 	Fake.SendDataResult = 201;
-	TestTrue(TEXT("An lk_send_data_ex refusal is DroppedBackpressure"), Sender.SendSerialized(FO3DSendPayload::MakeCopy(Small, 4, TEXT("A"))) == EO3DSendResult::DroppedBackpressure);
+	TestTrue(TEXT("A frame LiveKit will refuse is still Queued"), Sender.SendSerialized(FO3DSendPayload::MakeCopy(Small, 4, TEXT("A"))) == EO3DSendResult::Queued);
+	TestTrue(TEXT("The worker tried it"), Sender.WaitForWorkerIdleForTesting());
 	Fake.SendDataResult = 0;
 	TestTrue(TEXT("The refusal is counted as a send error"), Sender.GetStats().SendErrors >= 1);
 
 	Sender.Stop();
 	TestTrue(TEXT("SendSerialized after Stop returns NotRunning"), Sender.SendSerialized(FO3DSendPayload::MakeCopy(Small, 4, TEXT("A"))) == EO3DSendResult::NotRunning);
 	TestEqual(TEXT("Exactly one frame sent"), static_cast<int32>(Sender.GetStats().FramesSent), 1);
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+// livekit_ffi 0.4's lk_send_data_ex codes (livekit_ffi.h; backend_livekit.rs:1463-1466, :1485-1493,
+// :1586-1600): 204 is not sent, 203 and 205 have an unknown outcome, 206 is a send from a callback.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCSendFailureCodesTest,
+	"Open3DBroadcast.Transport.WebRTC.Results.LiveKitSendFailureCodes",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCSendFailureCodesTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCS7Test;
+	AddExpectedError(TEXT("LiveKit callback thread"), EAutomationExpectedMessageFlags::Contains, 1);
+	FFakeLiveKit Fake;
+	FO3DWebRTCSender Sender(FFakeLiveKit::MakeApi());
+	const uint8 Small[4] = { 1, 2, 3, 4 };
+	if (!TestTrue(TEXT("Initialize"), Sender.Initialize(MakeManualConfig()).IsOk()))
+	{
+		return false;
+	}
+	FFakeClient* Client = Fake.LastClient();
+	TestTrue(TEXT("Start"), Sender.Start().IsOk());
+	if (!TestNotNull(TEXT("Client created"), Client))
+	{
+		return false;
+	}
+	Client->FireConnection(LkConnConnected);
+
+	// WR-2: the worker meets each code; SendSerialized has already returned Queued. A frame the
+	// worker could not send asks the pipeline for a full sync.
+	int32 DropReports = 0;
+	Sender.SetFramesDroppedCallback([&DropReports]() { ++DropReports; });
+	auto SendWith = [this, &Fake, &Sender, &Small](int32 Code)
+	{
+		Fake.SendDataResult = Code;
+		TestTrue(TEXT("Queued"), Sender.SendSerialized(FO3DSendPayload::MakeCopy(Small, 4, TEXT("A"))) == EO3DSendResult::Queued);
+		TestTrue(TEXT("The worker handled it"), Sender.WaitForWorkerIdleForTesting());
+	};
+
+	SendWith(204);
+	TestEqual(TEXT("204 is a dropped frame"), Sender.GetStats().DroppedFrames, static_cast<int64>(1));
+	TestEqual(TEXT("204 is not a send error"), Sender.GetStats().SendErrors, static_cast<int64>(0));
+	TestEqual(TEXT("204 asks for a full sync"), DropReports, 1);
+
+	// The frame may have arrived: never resend it, send a full sync instead (livekit_ffi.h).
+	SendWith(205);
+	SendWith(203);
+	TestEqual(TEXT("203 and 205 are send errors"), Sender.GetStats().SendErrors, static_cast<int64>(2));
+	TestEqual(TEXT("203 and 205 are dropped frames"), Sender.GetStats().DroppedFrames, static_cast<int64>(3));
+	TestEqual(TEXT("203 and 205 ask for a full sync"), DropReports, 3);
+
+	SendWith(206);
+	SendWith(206);
+	TestEqual(TEXT("206 is refused and dropped"), Sender.GetStats().DroppedFrames, static_cast<int64>(5));
+
+	SendWith(0);
+	TestEqual(TEXT("Sends again once LiveKit takes data"), Sender.GetStats().FramesSent, static_cast<int64>(1));
+	TestEqual(TEXT("A sent frame asks for nothing"), DropReports, 5);
+	Sender.Stop();
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+// ADR 0005 (vi): a participant joining the room (livekit_ffi 0.4, lk_set_participant_callback)
+// asks the pipeline for a full sync; leaving does not.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCParticipantJoinedTest,
+	"Open3DBroadcast.Transport.WebRTC.Sender.ParticipantJoinedRequestsFullSync",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCParticipantJoinedTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCS7Test;
+	FFakeLiveKit Fake;
+	FO3DWebRTCSender Sender(FFakeLiveKit::MakeApi());
+	TestTrue(TEXT("The sender reports peer joins"), Sender.GetCapabilities().bPeerJoinSignal);
+	if (!TestTrue(TEXT("Initialize"), Sender.Initialize(MakeManualConfig()).IsOk()))
+	{
+		return false;
+	}
+	FFakeClient* Client = Fake.LastClient();
+	if (!TestNotNull(TEXT("Client created"), Client))
+	{
+		return false;
+	}
+	TestTrue(TEXT("Participant callback registered before connecting"), Client->ParticipantCallback != nullptr);
+
+	int32 PeersJoined = 0;
+	Sender.SetPeerJoinedCallback([&PeersJoined]() { ++PeersJoined; });
+	TestTrue(TEXT("Start"), Sender.Start().IsOk());
+	Client->FireConnection(LkConnConnected);
+
+	// A receiver already in the room is announced right after the connect.
+	Client->FireParticipant(LkParticipantJoined, "receiver-a");
+	TestEqual(TEXT("A participant present at connect asks for a full sync"), PeersJoined, 1);
+	Client->FireParticipant(LkParticipantJoined, "receiver-b");
+	TestEqual(TEXT("A participant joining later asks again"), PeersJoined, 2);
+	Client->FireParticipant(LkParticipantLeft, "receiver-a");
+	TestEqual(TEXT("Leaving asks for nothing"), PeersJoined, 2);
+
+	// A full reconnect reports everyone Left, then Joined again.
+	Client->FireParticipant(LkParticipantLeft, "receiver-b");
+	Client->FireParticipant(LkParticipantJoined, "receiver-b");
+	TestEqual(TEXT("Joined again after a full reconnect asks for a full sync"), PeersJoined, 3);
+
+	Sender.SetPeerJoinedCallback(FO3DPeerJoinedCallback());
+	Client->FireParticipant(LkParticipantJoined, "receiver-c");
+	TestEqual(TEXT("A cleared callback is not called"), PeersJoined, 3);
+
+	Sender.Stop();
+	TestTrue(TEXT("Stop clears the participant callback"), Client->ParticipantCallback == nullptr);
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+// webrtc.prefer_lossy turns on livekit_ffi 0.4's unreliable lossy packets; without it LkLossy data
+// would go on the reliable channel (lk_set_lossy_unreliable, default off). The default stays reliable.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCPreferLossyUnreliableTest,
+	"Open3DBroadcast.Transport.WebRTC.Sender.PreferLossySendsUnreliable",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCPreferLossyUnreliableTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCS7Test;
+	FFakeLiveKit Fake;
+	{
+		FO3DWebRTCSender Sender(FFakeLiveKit::MakeApi());
+		TestTrue(TEXT("Initialize (default)"), Sender.Initialize(MakeManualConfig()).IsOk());
+		FFakeClient* Client = Fake.LastClient();
+		if (TestNotNull(TEXT("Client created"), Client))
+		{
+			TestEqual(TEXT("Default: lk_set_lossy_unreliable is not called"), Client->LossyUnreliableCalls, 0);
+		}
+		TestTrue(TEXT("Default: ReliableOrdered"), Sender.GetCapabilities().Delivery == EO3DDeliveryGuarantee::ReliableOrdered);
+		Sender.Stop();
+	}
+	{
+		FO3DWebRTCSender Sender(FFakeLiveKit::MakeApi());
+		FO3DTransportConfig Config = MakeManualConfig();
+		Config.AdvancedParams.Add(WebRTCUtils::PreferLossyOptionKey, TEXT("true"));
+		TestTrue(TEXT("Initialize (prefer_lossy)"), Sender.Initialize(Config).IsOk());
+		FFakeClient* Client = Fake.LastClient();
+		if (TestNotNull(TEXT("Client created"), Client))
+		{
+			TestEqual(TEXT("prefer_lossy: lk_set_lossy_unreliable called once"), Client->LossyUnreliableCalls, 1);
+			TestEqual(TEXT("prefer_lossy: unreliable lossy data on"), Client->LossyUnreliable, 1);
+		}
+		TestTrue(TEXT("prefer_lossy: Unreliable"), Sender.GetCapabilities().Delivery == EO3DDeliveryGuarantee::Unreliable);
+		Sender.Stop();
+	}
 #else
 	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
 #endif
@@ -1243,7 +1418,7 @@ bool FWebRTCA1CapabilitiesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Reliable data channel: ReliableOrdered"), ReliableCaps.Delivery == EO3DDeliveryGuarantee::ReliableOrdered);
 	TestTrue(TEXT("webrtc.prefer_lossy: Unreliable"), LossyCaps.Delivery == EO3DDeliveryGuarantee::Unreliable);
 	TestTrue(TEXT("Control, audio both ways, bidirectional"), ReliableCaps.bControl && ReliableCaps.bAudioSend && ReliableCaps.bAudioReceive && ReliableCaps.bBidirectional);
-	TestFalse(TEXT("No new-peer signal yet (ADR 0005 Q4)"), ReliableCaps.bPeerJoinSignal);
+	TestTrue(TEXT("Reports joining participants (ADR 0005 (vi))"), ReliableCaps.bPeerJoinSignal && LossyCaps.bPeerJoinSignal);
 	TestEqual(TEXT("Payload limit"), ReliableCaps.MaxPayloadBytes, WebRTCUtils::ReliableMaxDataBytes);
 
 	FO3DTransportCapabilities Registered;
@@ -1308,7 +1483,7 @@ bool FWebRTCReconnectReceiverBackoffTest::RunTest(const FString& Parameters)
 		First->FireConnection(LkConnConnected);
 		Receiver.Poll();
 
-		// LiveKit gave up: livekit_ffi reports Disconnected twice for one drop (backend_livekit.rs:828-847).
+		// LiveKit gave up: livekit_ffi reports Disconnected twice for one drop (backend_livekit.rs v0.4.0 :891-898).
 		First->FireConnection(LkConnDisconnected);
 		First->FireConnection(LkConnDisconnected);
 		Receiver.Poll();

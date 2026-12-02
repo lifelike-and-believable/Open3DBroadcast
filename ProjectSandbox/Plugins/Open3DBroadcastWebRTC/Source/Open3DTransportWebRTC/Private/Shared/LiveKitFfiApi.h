@@ -20,8 +20,10 @@ THIRD_PARTY_INCLUDES_END
  * a call reads `Ffi.lk_send_data_ex(...)`. Only the symbols this module uses are listed.
  * Not bound (TRF-33): lk_set_role (the role goes to lk_connect_with_role_async),
  * lk_get_audio_stats and lk_get_data_stats (the transports count their own traffic, TRF-5),
- * and lk_client_is_ready and lk_set_reconnect_backoff (candidates for TRF-6 and TRF-26, not
- * wired yet).
+ * lk_client_is_ready and lk_set_reconnect_backoff (candidates for TRF-6 and TRF-26, not
+ * wired yet; the backoff is a no-op in livekit_ffi 0.4.0), lk_client_set_data_callback (since
+ * livekit_ffi 0.4 the extended callback gets every packet) and lk_set_send_timeout_ms (the
+ * default 1000 ms bound is kept; since WR-2 only the sender's worker and SendControl wait on it).
  * WP-T2 is expected to generalise this seam; keep it a plain struct of function pointers.
  */
 struct FLkFfiApi
@@ -31,10 +33,10 @@ struct FLkFfiApi
 	LkClientHandle* (*lk_client_create)(void) = nullptr;
 	void (*lk_client_destroy)(LkClientHandle*) = nullptr;
 
-	LkResult (*lk_client_set_data_callback)(LkClientHandle*, LkDataCallback cb, void* user) = nullptr;
 	LkResult (*lk_client_set_data_callback_ex)(LkClientHandle*, LkDataCallbackEx cb, void* user) = nullptr;
 	LkResult (*lk_client_set_audio_callback_ex)(LkClientHandle*, LkAudioCallbackEx cb, void* user) = nullptr;
 	LkResult (*lk_set_connection_callback)(LkClientHandle*, LkConnectionCallback cb, void* user) = nullptr;
+	LkResult (*lk_set_participant_callback)(LkClientHandle*, LkParticipantCallback cb, void* user) = nullptr;
 
 	LkResult (*lk_connect_with_role_async)(LkClientHandle*, const char* url, const char* token, LkRole role) = nullptr;
 	LkResult (*lk_disconnect)(LkClientHandle*) = nullptr;
@@ -48,6 +50,7 @@ struct FLkFfiApi
 
 	LkResult (*lk_send_data_ex)(LkClientHandle*, const uint8_t* bytes, size_t len, LkReliability reliability, int32_t ordered, const char* label) = nullptr;
 	LkResult (*lk_set_default_data_labels)(LkClientHandle*, const char* reliable_label, const char* lossy_label) = nullptr;
+	LkResult (*lk_set_lossy_unreliable)(LkClientHandle*, int32_t enable) = nullptr;
 	LkResult (*lk_set_log_level)(LkClientHandle*, LkLogLevel level) = nullptr;
 
 	/** True when every function pointer is set. Transports refuse to initialize otherwise. */

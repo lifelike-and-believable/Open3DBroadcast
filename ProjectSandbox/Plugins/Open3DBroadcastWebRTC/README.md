@@ -12,7 +12,7 @@ The WebRTC (LiveKit) transport for Open3DBroadcast, as a separate, free plugin. 
 
 ## Why a separate plugin
 
-`livekit_ffi.dll` statically links ffmpeg and OpenH264 (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)), so WebRTC is not in the Fab package of Open3DBroadcast. ADR 0002 (`docs/adr/0002-webrtc-and-moq-in-first-fab-release.md`) chose to ship it as this add-on instead of a module added into the Fab-installed plugin: UE loads only the modules a plugin's `.uplugin` lists, and editing a Fab install's descriptor would be undone by every Fab update. WebRTC can return to the main plugin once `livekit_ffi` is rebuilt without the codecs and counsel has signed off (ADR 0002, Decision 1).
+`livekit_ffi.dll` used to link ffmpeg and OpenH264 statically, so WebRTC is not in the Fab package of Open3DBroadcast. Since livekit_ffi v0.4.0 it no longer does (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)). ADR 0002 (`docs/adr/0002-webrtc-and-moq-in-first-fab-release.md`) chose to ship it as this add-on instead of a module added into the Fab-installed plugin: UE loads only the modules a plugin's `.uplugin` lists, and editing a Fab install's descriptor would be undone by every Fab update. ADR 0002 lets WebRTC return to the main plugin once `livekit_ffi` is rebuilt without the codecs (done in v0.4.0) and counsel has signed off (Decision 1).
 
 ## Contents
 
@@ -23,8 +23,8 @@ The WebRTC (LiveKit) transport for Open3DBroadcast, as a separate, free plugin. 
 ## How it plugs into Open3DBroadcast
 
 - The `.uplugin` declares a plugin dependency on `Open3DBroadcast`, so UE loads Open3DBroadcast first.
-- The module uses only exported, public API of Open3DBroadcast. The runtime code uses `Open3DShared` (including the shared transport blocks: `FO3DSendQueue` for the receiver's hand-off to `Poll`, `FO3DUnifiedReceiveDemux`, `O3DTransportOptions`; WP-A1 PR 4f) and `Open3DStreamCore` (for `O3DS::SubjectList`). Since WP-A1 PR 5a it links neither `Open3DSender` nor `Open3DReceiver`, not even for its tests: the configure functions take an `FO3DTransportOptionsView`, and the test helpers it uses are in `Open3DShared`. Its `Build.cs` never reaches into Open3DBroadcast's folders, so it builds wherever Open3DBroadcast is installed.
-- Sending stays on the caller's thread: LiveKit's data channel buffers each message and refuses it when it cannot take it, and the refusal is returned at once. Audio is PCM16 to a LiveKit track per subject; LiveKit encodes and decodes Opus itself.
+- The module uses only exported, public API of Open3DBroadcast. The runtime code uses `Open3DShared` (including the shared transport blocks: `FO3DSendQueue` for the receiver's hand-off to `Poll` and, with `FO3DTransportWorker`, for the sender's frames (WR-2), `FO3DUnifiedReceiveDemux`, `O3DTransportOptions`; WP-A1 PR 4f) and `Open3DStreamCore` (for `O3DS::SubjectList`). Since WP-A1 PR 5a it links neither `Open3DSender` nor `Open3DReceiver`, not even for its tests: the configure functions take an `FO3DTransportOptionsView`, and the test helpers it uses are in `Open3DShared`. Its `Build.cs` never reaches into Open3DBroadcast's folders, so it builds wherever Open3DBroadcast is installed.
+- Mocap frames go through the shared `FO3DSendQueue` to a worker thread (WR-2): `lk_send_data_ex` can block for up to LiveKit's send timeout (one second), so the pose pipeline only enqueues and never waits on LiveKit. While the worker is behind, the oldest frames are dropped (never a full sync); a frame the worker cannot send asks the sender for a full sync. Control envelopes are still sent on the caller's thread. Audio is PCM16 to a LiveKit track per subject; LiveKit encodes and decodes Opus itself.
 - At startup it:
   1. checks the transport API version (below) and stops if it differs;
   2. loads `livekit_ffi.dll` from **this** plugin's folder, through Open3DBroadcast's shared `FO3DFfiLibrary` loader, and stops if that fails;

@@ -98,8 +98,10 @@ namespace WebRTCUtils
 
     /**
      * Capabilities of the WebRTC transport for Config (ADR 0007 item 4). Delivery follows ADR 0005
-     * (iii): ReliableOrdered on the reliable data channel (pending ADR 0005 Q4), Unreliable when
-     * webrtc.prefer_lossy is set. A frame above ReliableMaxDataBytes is refused (TooLarge).
+     * (iii): ReliableOrdered on the reliable data channel (livekit_ffi 0.4's delivery contract,
+     * ADR 0005 Q4), Unreliable when webrtc.prefer_lossy is set (the sender then turns on
+     * lk_set_lossy_unreliable). The sender reports joining participants (bPeerJoinSignal,
+     * ADR 0005 (vi)). A frame above ReliableMaxDataBytes is refused (TooLarge).
      */
     inline FO3DTransportCapabilities GetCapabilities(const FO3DTransportConfig& Config)
     {
@@ -110,6 +112,7 @@ namespace WebRTCUtils
         Caps.bAudioReceive = true;
         Caps.bControl = true;
         Caps.bBidirectional = true; // a LiveKit room carries data both ways; nothing uses it in v1
+        Caps.bPeerJoinSignal = true; // lk_set_participant_callback (livekit_ffi 0.4)
         Caps.Delivery = O3DTransportOptions::GetBool(Config.AdvancedParams, PreferLossyOptionKey, /*Default=*/false)
             ? EO3DDeliveryGuarantee::Unreliable
             : EO3DDeliveryGuarantee::ReliableOrdered;

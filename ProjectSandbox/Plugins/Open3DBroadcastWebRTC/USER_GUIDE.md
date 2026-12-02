@@ -96,7 +96,7 @@ The panel of the sender component and of the LiveLink source shows the same opti
 | `webrtc.tokenEndpointAuth` | **Token Endpoint Credential** | none | Secret. Shown when Auto Token Fetch is on. Sent as `Authorization: Bearer <value>`. Environment variable `O3DB_WEBRTC_TOKEN_ENDPOINT_AUTH`. |
 | `webrtc.room` | **Room** | none | Shown when Auto Token Fetch is on, and required then. Use the same room on the sender and the receiver. |
 | `webrtc.tokenRefreshLeadTimeSec` | **Token Refresh Lead Time (seconds)** | 300 | Shown when Auto Token Fetch is on. Seconds before expiry to fetch the next token. The panel takes 60 to 3600. |
-| `webrtc.prefer_lossy` | | false | Sender only. Send frames of up to 1300 bytes on LiveKit's lossy data channel. See [Frames Being Dropped](#frames-being-dropped). |
+| `webrtc.prefer_lossy` | | false | Sender only. Send frames of up to 1300 bytes as unreliable, unordered packets that are never resent. Receivers on an add-on built with livekit_ffi older than 0.4 do not get them, so turn it on only when every receiver is up to date. See [Frames Being Dropped](#frames-being-dropped). |
 | `webrtc.reconnect_timeout` | | 0 (off) | Receiver only. Seconds without data, while LiveKit reports the room connected, before the receiver reconnects. 0 turns it off. Clamped to 0 to 300. |
 
 Secrets are never saved with the component or source; see [Credentials](#credentials).
@@ -304,11 +304,12 @@ The connect call itself failed before LiveKit reported a state. Check the same p
 **Cause 2: payload too large**
 - Frames go on LiveKit's reliable data channel, which takes up to 15,000 bytes per frame.
 - A larger frame is refused, and the log shows "Subject '...' payload size (N bytes) exceeds maximum (15000 bytes), consider simplifying skeleton". The message is throttled and reports how many similar ones it skipped.
-- With `webrtc.prefer_lossy=true`, frames of up to 1,300 bytes go on the lossy data channel and larger ones on the reliable channel; the 15,000-byte limit still applies.
+- With `webrtc.prefer_lossy=true`, frames of up to 1,300 bytes go as unreliable packets and larger ones on the reliable channel; the 15,000-byte limit still applies. Full frames (full syncs) always go on the reliable channel.
 - **Solution:** send fewer bones or curves for that subject.
 
 **Cause 3: LiveKit is full**
-- When LiveKit's data channel cannot take a frame, the frame is dropped and counted in `SendErrors` and `DroppedFrames`. Lower the frame rate (see [Data Send Rate](#data-send-rate)).
+- Frames wait in a short queue for the sender's own thread, which hands them to LiveKit, so a slow LiveKit never holds up the animation. When more than 16 frames wait, the oldest are dropped; when 32 wait, new frames are refused. Both count in `DroppedFrames`, and the sender then sends full frames.
+- When LiveKit cannot take a frame within one second, or the send fails, the frame is counted in `SendErrors` and `DroppedFrames`, and the next frames are full ones. Lower the frame rate (see [Data Send Rate](#data-send-rate)).
 
 **Cause 4: receiver falling behind**
 - On the receiver, frames wait for the next LiveLink update. When more than 16 MiB is waiting, new frames are refused and counted in the receiver's `DroppedFrames`.

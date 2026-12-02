@@ -5,7 +5,9 @@
 #include "Transport/O3DSenderInterface.h"
 #include "O3DLogThrottle.h"
 #include "Transport/O3DConnectionState.h"
+#include "Transport/O3DSendQueue.h"
 #include "Transport/O3DTransportTypes.h"
+#include "Transport/O3DTransportWorker.h"
 #include "O3DLifetimeGate.h"
 #include "O3DPerformanceMetrics.h"
 #include "O3DRuntimeContext.h"
@@ -79,22 +81,48 @@ struct FWebRTCSenderLink
      * Initialize before it registers the callback, and not changed while one can run.
      */
     TSharedPtr<FO3DTransportMetrics, ESPMode::ThreadSafe> TransportMetrics;
+
+    /**
+     * IOpen3DSender::SetPeerJoinedCallback's callback (ADR 0005 (vi)), called by the participant
+     * callback for each remote participant livekit_ffi reports as joined. It only sets the
+     * pipeline's flag, so it never calls back into LiveKit from an FFI thread.
+     */
+    FCriticalSection PeerJoinedLock;
+    FO3DPeerJoinedCallback PeerJoined;
 };
 
 /**
  * WebRTC transport sender implementation using LiveKit FFI.
  * Adapts the LiveKit FFI C ABI to the IOpen3DSender interface.
  *
+ * Mocap (WR-2, ADR 0007 addendum WR-2): SendSerialized only enqueues on an FO3DSendQueue; an
+ * FO3DTransportWorker hands each frame to lk_send_data_ex, which blocks for up to LiveKit's send
+ * timeout (1000 ms by default), so a slow send never stalls the pose pipeline (ADR 0008).
+ * - Queue policy: EO3DMocapOverflow::DropOldest with FrameQueueSoftCap frames: while the worker
+ *   is behind, the oldest frames are discarded and the newest sent; callers are refused
+ *   (DroppedBackpressure) only at twice the cap. A full sync is never discarded.
+ * - Reliability per frame: a full sync is always LkReliable; other frames are LkLossy only with
+ *   webrtc.prefer_lossy (the default stays reliable, open question W5 of ADR 0017).
+ * - A frame the worker could not send (not connected, LiveKit refused it, or the outcome is
+ *   unknown after 203/205) is counted as dropped and reported through
+ *   SetFramesDroppedCallback, so the pipeline sends a full sync next (WP-R1, livekit_ffi.h data
+ *   delivery contract). So is LiveKit connecting again after it had been connected, because data
+ *   in flight across a reconnect may be lost.
+ *
  * Threading rule (WP-S7, TRF-15):
  * - Initialize, Start, Stop, Tick and CreateAudioSink are called on the game thread (the
  *   transport controller's thread). Connection and token state (bConnectRequested,
  *   bConnectIssued, token generations, retry times) is touched only there.
- * - Send and SendSerialized may be called from any thread. They read only Link->bConnected
- *   (atomic), ClientHandle (written on the game thread before the gate opens and after it
- *   closes) and Stats (StatsMutex).
+ * - SendSerialized may be called from any thread and never calls LiveKit. It reads only
+ *   bRunning and Link->bConnected (atomics) and enqueues.
+ * - The worker thread enters Link->Gate for each lk_send_data_ex, as SendControl and the audio
+ *   sinks do, so Stop() cannot destroy the client during a send. Stop() closes the gate (waiting
+ *   for a send in flight), then joins the worker, then empties the queue.
  * - SendControl may be called from any thread. Like the audio sinks it enters Link->Gate, so
  *   Stop() cannot destroy the client during the send, and it touches no frame counter.
- * - LiveKit callbacks run on FFI threads and touch only the shared Link (atomics).
+ * - LiveKit callbacks run on FFI threads and touch only the shared Link (atomics, and the
+ *   peer-joined callback under its lock). They never call lk_* functions, which livekit_ffi 0.4
+ *   refuses from its callback threads (codes 206 and 403).
  * - Token fetch results never write sender members: FO3DTokenManager stores them under its own
  *   lock and Tick() reads them (TRF-3).
  *
@@ -124,14 +152,20 @@ public:
     virtual FO3DTransportResult Start() override;
     virtual void Stop() override;
     /**
-     * NotRunning before Start or after Stop, NotConnected while LiveKit is not connected (both
-     * counted as dropped frames, as before), TooLarge above WebRTCUtils::ReliableMaxDataBytes,
-     * DroppedBackpressure when lk_send_data_ex refuses the message.
+     * Enqueues the frame for the worker and returns at once; never calls LiveKit. NotRunning
+     * before Start or after Stop, NotConnected while LiveKit is not connected (both counted as
+     * dropped frames, as before), Invalid for an empty payload, TooLarge above
+     * WebRTCUtils::ReliableMaxDataBytes, DroppedBackpressure when the queue is at its hard cap.
+     * What happens to a Queued frame later is reported through the stats and
+     * SetFramesDroppedCallback (see the class comment).
      */
     virtual EO3DSendResult SendSerialized(FO3DSendPayload&& Payload) override;
     virtual void Tick(float DeltaSeconds) override;
     virtual FO3DTransportStats GetStats() const override;
-    /** WebRTCUtils::GetCapabilities for the initialized config (Unreliable with webrtc.prefer_lossy). */
+    /**
+     * WebRTCUtils::GetCapabilities for the initialized config: Unreliable with webrtc.prefer_lossy,
+     * which turns on lk_set_lossy_unreliable; bPeerJoinSignal from the participant callback.
+     */
     virtual FO3DTransportCapabilities GetCapabilities() const override;
     /**
      * Connecting until LiveKit connects, Connected, Reconnecting while LiveKit reconnects and while
@@ -142,6 +176,10 @@ public:
     virtual EO3DConnectionState GetConnectionState() const override { return ConnectionState.Get(); }
     virtual void SetStateChangedCallback(FO3DConnectionStateCallback Callback) override { ConnectionState.SetCallback(MoveTemp(Callback)); }
     virtual TSharedPtr<IO3DSenderAudioSink, ESPMode::ThreadSafe> CreateAudioSink(const FO3DTransportAudioConfig& AudioConfig) override;
+    /** ADR 0005 (vi): called from LiveKit's thread for each remote participant that joins, see FWebRTCSenderLink::PeerJoined. */
+    virtual void SetPeerJoinedCallback(FO3DPeerJoinedCallback Callback) override;
+    /** WP-R1: called on the worker for a queued frame it did not send, and on the game thread (Tick) after LiveKit reconnects. */
+    virtual void SetFramesDroppedCallback(FO3DFramesDroppedCallback Callback) override;
 
     /**
      * Control channel (docs/adr/0011-control-channel.md, CTL-6). Sends one control envelope on
@@ -152,6 +190,19 @@ public:
      * control publisher retries. Never counted as a frame, a sent byte or a dropped frame.
      */
     virtual EO3DSendResult SendControl(const uint8* Envelope, int32 Len) override;
+
+    /**
+     * Frames that may wait for the worker before the oldest are discarded (the soft cap; callers
+     * are refused at twice it). Room for a few subjects' frames of one tick without discarding in
+     * normal operation, and about a quarter of a second of one subject at 60 Hz.
+     */
+    static constexpr int32 FrameQueueSoftCap = 16;
+
+    /**
+     * Test hook: waits until the worker has handled every queued frame (sent or dropped) and is
+     * not inside lk_send_data_ex. False after TimeoutSeconds.
+     */
+    bool WaitForWorkerIdleForTesting(double TimeoutSeconds = 5.0) const;
 
 private:
     /** Immutable after construction. */
@@ -196,7 +247,32 @@ private:
     mutable FCriticalSection StatsMutex;
     FO3DTransportStats Stats;
 
-    EO3DSendResult SendBytes(const uint8* Data, int32 Len, const FString& SubjectName);
+    // Mocap send queue and its worker (WR-2).
+    const TSharedRef<FO3DSendQueue, ESPMode::ThreadSafe> Queue;
+    FO3DTransportWorker Worker;
+    /** Set by the worker around each dequeue and send; WaitForWorkerIdleForTesting reads it. */
+    std::atomic<bool> bWorkerBusy{ false };
+    /** Any thread: rate limit of the queue-full warning. */
+    std::atomic<double> LastBackpressureLogTime{ 0.0 };
+    FCriticalSection FramesDroppedLock;
+    FO3DFramesDroppedCallback FramesDroppedCallback;
+
+    /** Worker thread. */
+    uint32 RunWorkerIteration();
+    /** Worker thread: one lk_send_data_ex inside Link->Gate. */
+    void SendQueuedFrame(const FO3DSendItem& Item);
+    /** Counts Count accepted frames as dropped and asks the pipeline for a full sync. */
+    void RecordAcceptedFramesDropped(int32 Count);
+    void NotifyFramesDropped();
+    /** Empties the queue while the worker is not running; frames discarded count as dropped. */
+    void DrainQueue();
+    /**
+     * The send result for a failed lk_send_data_ex (livekit_ffi.h error codes): 204 NotConnected,
+     * anything else DroppedBackpressure. Logs 206 (a send from an FFI callback thread, a bug here)
+     * once per sender. Any thread (SendControl and the worker).
+     */
+    EO3DSendResult MapSendFailure(int32 Code);
+    std::atomic<bool> bLoggedSendFromCallback{ false };
 
     /** Set by a successful Start, cleared by Stop. Any thread. */
     std::atomic<bool> bRunning{ false };
@@ -248,4 +324,5 @@ private:
 
     // LiveKit FFI callbacks (static)
     static void OnConnectionState(void* user, LkConnectionState state, int32_t reason_code, const char* message);
+    static void OnParticipant(void* user, LkParticipantEvent event, const char* identity, const char* name);
 };
