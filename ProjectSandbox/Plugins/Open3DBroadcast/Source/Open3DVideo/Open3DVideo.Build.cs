@@ -67,6 +67,14 @@ public class Open3DVideo : ModuleRules
         if (Target.IsInPlatformGroup(UnrealPlatformGroup.Windows))
         {
             AddEngineThirdPartyPrivateStaticDependencies(Target, "DX11", "DX12");
+
+            // The Media Foundation encoder backend drives the OS's hardware H.264 encoder MFTs
+            // (MediaFoundation/O3DVideoEncoderMediaFoundation.cpp); no codec code ships with the
+            // plugin (ADR 0016 item 6). mfplat.dll is delay-loaded, as ElectraDecoders.Build.cs
+            // does, so the module still loads on a Windows N edition without the Media Feature
+            // Pack; the backend checks for the DLL before calling into it. mfuuid.lib holds GUIDs only.
+            PublicSystemLibraries.AddRange(new string[] { "mfplat.lib", "mfuuid.lib" });
+            PublicDelayLoadDLLs.Add("mfplat.dll");
         }
 
         // No editor or Slate dependencies (ADR 0010); Build/Scripts/check-runtime-editor-deps.py

@@ -20,7 +20,7 @@ class FO3DVideoCaptureRenderState;
 UENUM(BlueprintType)
 enum class EO3DVideoCaptureCodec : uint8
 {
-	/** NVIDIA GPUs (NVENC) and AMD GPUs (AMF). */
+	/** NVIDIA GPUs (NVENC), AMD GPUs (AMF), and GPUs with a hardware Media Foundation H.264 encoder (Intel Quick Sync and others). */
 	H264 UMETA(DisplayName = "H.264"),
 	/** NVIDIA GPUs whose NVENC reports AV1. */
 	AV1 UMETA(DisplayName = "AV1"),
@@ -45,6 +45,8 @@ enum class EO3DVideoCaptureEncoderBackend : uint8
 	LibVpx UMETA(DisplayName = "libvpx (software)"),
 	/** AMD's hardware encoder (AMF): H.264 only. */
 	AMF UMETA(DisplayName = "AMD AMF"),
+	/** A hardware H.264 encoder of Windows Media Foundation: Intel Quick Sync, and other GPUs whose driver has one. */
+	MediaFoundation UMETA(DisplayName = "Media Foundation (hardware)"),
 };
 
 /** How the encoder spends bits. */
@@ -86,9 +88,9 @@ struct OPEN3DVIDEO_API FO3DVideoCaptureStats
 /**
  * Sends a texture as a video stream through the Open3DBroadcast sender on the same actor
  * (ADR 0016 item 8). Experimental and off unless this component is added: video needs the
- * engine's AVCodecs plugins and, for H.264, an NVIDIA (NVENC) or AMD (AMF) GPU; for AV1, NVENC. VP8
- * and VP9 are encoded in software (LibVpx), and VP8 stands in when the machine cannot encode the
- * chosen codec.
+ * engine's AVCodecs plugins and, for H.264, an NVIDIA (NVENC) or AMD (AMF) GPU or a GPU with a
+ * hardware Media Foundation encoder (Intel Quick Sync and others); for AV1, NVENC. VP8 and VP9 are
+ * encoded in software (LibVpx), and VP8 stands in when the machine cannot encode the chosen codec.
  *
  * Threading (ADR 0016 item 9): the game thread only enqueues. From the core ticker, which runs
  * after the engine tick and so after a Media Texture's conversion to BGRA has been enqueued, it
