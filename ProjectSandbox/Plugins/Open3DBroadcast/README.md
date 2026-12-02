@@ -72,6 +72,7 @@ Open these in the firewall of the machine that listens. A receiver and sender on
 - **Open3DShared**: the transport interfaces and registry, the send queue and receive demux transports share, the audio codec, the control bus, credentials and metrics ([its README](Source/Open3DShared/README.md) lists them with their threading rules)
 - **Open3DSender**: Captures and streams skeletal animation data
 - **Open3DReceiver**: Receives and applies animation data to characters
+- **Open3DVideo** (Experimental, in progress): video capture, encode, decode and display beside mocap and audio (ADR 0016). Today it is empty: the codec interfaces it will implement (`IO3DVideoEncoder`, `IO3DVideoDecoder` and their factories) are in Open3DShared, so transports can reach them, and WP-V3/V4 register the implementations on the runtime context. Nothing depends on it.
 
 ### Transport Modules
 

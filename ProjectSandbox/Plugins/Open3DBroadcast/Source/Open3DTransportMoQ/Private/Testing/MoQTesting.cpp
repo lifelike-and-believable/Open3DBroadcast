@@ -286,6 +286,11 @@ namespace MoQTesting
 		static_cast<FO3DMoQSender&>(Sender).SetWorkerPausedForTesting(bPaused);
 	}
 
+	int64 ReceiverGetVideoRejectCount(const IOpen3DReceiver& Receiver, O3DVideo::EVideoParseError Reason)
+	{
+		return static_cast<const FO3DMoQReceiver&>(Receiver).GetVideoRejectCounts().Get(Reason);
+	}
+
 	FMoQTestResult MakeResultFromRawCode(MoqResultCode RawCode, const FString& Message)
 	{
 		return Flatten(FMoQResult::FromCode(ToMoQErrorCode(RawCode), Message, RawCode));

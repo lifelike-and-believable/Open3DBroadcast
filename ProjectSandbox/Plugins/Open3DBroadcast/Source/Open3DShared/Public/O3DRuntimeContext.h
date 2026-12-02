@@ -6,10 +6,13 @@
 #include "O3DAudioBus.h"
 #include "O3DControlBus.h"
 #include "O3DPerformanceMetrics.h"
+#include "HAL/CriticalSection.h"
 #include "Templates/SharedPointer.h"
 #include "UObject/NameTypes.h"
 
 class FO3DRuntimeContext;
+class IO3DVideoDecoderFactory;
+class IO3DVideoEncoderFactory;
 
 using FO3DRuntimeContextRef = TSharedRef<FO3DRuntimeContext, ESPMode::ThreadSafe>;
 using FO3DRuntimeContextPtr = TSharedPtr<FO3DRuntimeContext, ESPMode::ThreadSafe>;
@@ -17,8 +20,8 @@ using FO3DRuntimeContextPtr = TSharedPtr<FO3DRuntimeContext, ESPMode::ThreadSafe
 /**
  * The data-path services one set of receivers, senders and gameplay components shares
  * (docs/adr/0012-runtime-services-and-global-state.md): performance metrics (with their
- * transport metrics registry), an audio bus and a control bus. Two contexts never see each
- * other's audio, control or metrics.
+ * transport metrics registry), an audio bus, a control bus and the video encoder and decoder
+ * factories (ADR 0016 item 8). Two contexts never see each other's audio, control or metrics.
  *
  * Default() is the process default. The static accessors FO3DAudioBus::OnPcm16() and
  * PublishPcm16(), the FO3DControlBus statics and FO3DPerformanceMetrics::Get() use it, so code
@@ -33,8 +36,8 @@ using FO3DRuntimeContextPtr = TSharedPtr<FO3DRuntimeContext, ESPMode::ThreadSafe
  * store, the audio input devices, the MoQ dispatcher, the console variables and the control
  * receive override (FO3DControlBus::SetReceiveOverride).
  *
- * Threading: the metrics are thread-safe; both buses are game thread only, as their own
- * documentation says. Held by thread-safe shared reference, so a transport thread may keep its
+ * Threading: the metrics and the video factory accessors are thread-safe; both buses are game
+ * thread only, as their own documentation says. Held by thread-safe shared reference, so a transport thread may keep its
  * context alive.
  */
 class OPEN3DSHARED_API FO3DRuntimeContext
@@ -90,9 +93,25 @@ public:
 	/** Game thread only (see FO3DControlBus). */
 	FO3DControlBus::FInstance& GetControlBus() { return ControlBus; }
 
+	/**
+	 * The video encoder and decoder factories (ADR 0016 item 8). Open3DVideo registers its
+	 * backends here; a transport asks its context. Empty until set, and set to nullptr to remove:
+	 * a transport that gets nullptr falls back (MoQ: no video encode, access units only on
+	 * receive; WebRTC: libwebrtc's own codecs). A getter returns a reference the caller may keep,
+	 * so a factory replaced while in use lives until its last user lets go. Any thread.
+	 */
+	void SetVideoEncoderFactory(TSharedPtr<IO3DVideoEncoderFactory, ESPMode::ThreadSafe> Factory);
+	TSharedPtr<IO3DVideoEncoderFactory, ESPMode::ThreadSafe> GetVideoEncoderFactory() const;
+	void SetVideoDecoderFactory(TSharedPtr<IO3DVideoDecoderFactory, ESPMode::ThreadSafe> Factory);
+	TSharedPtr<IO3DVideoDecoderFactory, ESPMode::ThreadSafe> GetVideoDecoderFactory() const;
+
 private:
 	const FName Name;
 	FO3DPerformanceMetrics Metrics;
 	FO3DAudioBus::FInstance AudioBus;
 	FO3DControlBus::FInstance ControlBus;
+
+	mutable FCriticalSection VideoFactoriesMutex;
+	TSharedPtr<IO3DVideoEncoderFactory, ESPMode::ThreadSafe> VideoEncoderFactory;
+	TSharedPtr<IO3DVideoDecoderFactory, ESPMode::ThreadSafe> VideoDecoderFactory;
 };

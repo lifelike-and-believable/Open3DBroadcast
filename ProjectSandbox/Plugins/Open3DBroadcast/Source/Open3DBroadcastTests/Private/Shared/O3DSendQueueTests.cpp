@@ -32,6 +32,7 @@ namespace O3DSendQueueTests
 	FO3DSendItem MocapItem(int32 Size, uint8 Seed = 0) { return FO3DSendItem::MakeMocap(MakeBytes(Size, Seed), TEXT("Subject"), 0.0); }
 	FO3DSendItem AudioItem(int32 Size, uint8 Seed = 0) { return FO3DSendItem::MakeAudio(MakeBytes(Size, Seed), TEXT("Subject"), 0.0); }
 	FO3DSendItem ControlItem(int32 Size, uint8 Seed = 0) { return FO3DSendItem::MakeControl(MakeBytes(Size, Seed)); }
+	FO3DSendItem VideoItem(int32 Size, uint8 Seed = 0, bool bKeyframe = false) { return FO3DSendItem::MakeVideo(MakeBytes(Size, Seed), TEXT("Subject"), 0.0, bKeyframe); }
 
 	/** Runs a body on its own thread; joined by Join or the destructor. */
 	class FSendQueueTestThread final : public FRunnable
@@ -273,6 +274,59 @@ bool FO3DSendQueueAgeLimitTest::RunTest(const FString& Parameters)
 	Queue.Enqueue(MocapItem(4, 4));
 	TestTrue(TEXT("A fresh frame is handed out"), Queue.Dequeue(Out) && Out.Bytes[0] == 4);
 	TestTrue(TEXT("Enqueue stamps the time"), Out.EnqueueTimeSec > 0.0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DSendQueueVideoBudgetTest, "Open3DBroadcast.Shared.SendQueue.VideoHasItsOwnBudget", O3DB_TEST_FLAGS)
+bool FO3DSendQueueVideoBudgetTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DSendQueueTests;
+	// ADR 0016 item 9: video is a hard-capped kind of its own.
+	FO3DSendQueueLimits Limits;
+	Limits.Mocap.MaxItems = 1;
+	Limits.MocapOverflow = EO3DMocapOverflow::RefuseNewest;
+	Limits.Video.MaxBytes = 16;
+	FO3DSendQueue Queue(Limits);
+	TestEqual(TEXT("The video limit is kept"), Queue.GetLimits().Video.MaxBytes, static_cast<int64>(16));
+
+	TestTrue(TEXT("A keyframe fits"), Queue.Enqueue(VideoItem(8, 1, true)) == EO3DSendResult::Queued);
+	TestTrue(TEXT("A delta frame fits"), Queue.Enqueue(VideoItem(8, 2)) == EO3DSendResult::Queued);
+	TestTrue(TEXT("Video over its budget is refused"), Queue.Enqueue(VideoItem(1, 3)) == EO3DSendResult::DroppedBackpressure);
+	TestTrue(TEXT("Full video does not refuse mocap"), Queue.Enqueue(MocapItem(4)) == EO3DSendResult::Queued);
+	TestTrue(TEXT("...audio"), Queue.Enqueue(AudioItem(4)) == EO3DSendResult::Queued);
+	TestTrue(TEXT("...or control"), Queue.Enqueue(ControlItem(4)) == EO3DSendResult::Queued);
+	TestTrue(TEXT("Mocap is full now"), Queue.Enqueue(MocapItem(4)) == EO3DSendResult::DroppedBackpressure);
+
+	const FO3DSendQueueStats Stats = Queue.GetStats();
+	TestEqual(TEXT("Video pending items"), Stats.Video.PendingItems, 2);
+	TestEqual(TEXT("Video pending bytes"), Stats.Video.PendingBytes, static_cast<int64>(16));
+	TestEqual(TEXT("Pending items across kinds include video"), Stats.GetPendingItems(), 5);
+	TestEqual(TEXT("Get(Video) is the video stats"), Stats.Get(EO3DSendItemKind::Video).PendingItems, 2);
+
+	FO3DSendItem Out;
+	TestTrue(TEXT("The keyframe comes out first"), Queue.Dequeue(Out) && Out.Kind == EO3DSendItemKind::Video && Out.bKeyframe && Out.Bytes[0] == 1);
+	TestTrue(TEXT("Then the delta frame"), Queue.Dequeue(Out) && Out.Kind == EO3DSendItemKind::Video && !Out.bKeyframe);
+	TestTrue(TEXT("Room for video again"), Queue.Enqueue(VideoItem(8, 4)) == EO3DSendResult::Queued);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DSendQueueVideoNeverExpiresTest, "Open3DBroadcast.Shared.SendQueue.VideoNeverExpires", O3DB_TEST_FLAGS)
+bool FO3DSendQueueVideoNeverExpiresTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DSendQueueTests;
+	// An expired access unit would break its group of pictures without the sink knowing; only the
+	// sink drops video, to the next keyframe.
+	FO3DSendQueueLimits Limits;
+	Limits.MaxAgeSeconds = 0.5;
+	FO3DSendQueue Queue(Limits);
+	Queue.Enqueue(MocapItem(4, 1));
+	Queue.Enqueue(VideoItem(4, 2, true));
+
+	FO3DSendItem Out;
+	const double Later = FPlatformTime::Seconds() + 10.0;
+	TestTrue(TEXT("Video survives the age limit"), Queue.Dequeue(Out, Later) && Out.Kind == EO3DSendItemKind::Video);
+	TestEqual(TEXT("Expired mocap counted"), Queue.GetStats().Mocap.Dropped, static_cast<int64>(1));
+	TestEqual(TEXT("No video dropped"), Queue.GetStats().Video.Dropped, static_cast<int64>(0));
 	return true;
 }
 

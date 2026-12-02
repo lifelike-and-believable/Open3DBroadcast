@@ -69,13 +69,13 @@ bool FMoQSessionEndSenderReconnectsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Start"), Sender->Start().IsOk());
 		MoQFakeTest::Pump();
 		TestTrue(TEXT("Connected"), Sender->GetConnectionState() == EO3DConnectionState::Connected);
-		TestEqual(TEXT("Mocap and control publishers on the first session"), Fake->GetPublishersCreated(), 2);
+		TestEqual(TEXT("Mocap, control and video publishers on the first session"), Fake->GetPublishersCreated(), 3);
 
 		Clock.Advance(LongSessionSeconds);
 		TestTrue(TEXT("The session ended on a library thread"), MoQFakeTest::EndSessionOnAnotherThread(Fake, 1, MOQ_STATE_FAILED, TEXT("webtransport error: connection lost")));
 		MoQFakeTest::Pump();
 		TestTrue(TEXT("The sender noticed: Reconnecting"), Sender->GetConnectionState() == EO3DConnectionState::Reconnecting);
-		TestEqual(TEXT("The dead session's publishers were released"), Fake->GetPublishersDestroyed(), 2);
+		TestEqual(TEXT("The dead session's publishers were released"), Fake->GetPublishersDestroyed(), 3);
 		if (TestEqual(TEXT("One loss reported"), Losses.Reasons->Num(), 1))
 		{
 			TestTrue(TEXT("The loss says why"), (*Losses.Reasons)[0].Contains(TEXT("Session ended: webtransport error: connection lost")));
@@ -91,7 +91,7 @@ bool FMoQSessionEndSenderReconnectsTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("The reconnect used a new client"), Fake->GetClientsCreated(), 2);
 		TestTrue(TEXT("Mocap announced again on the new session"), Fake->GetAnnounced(2).Contains(MocapNamespace));
 		TestTrue(TEXT("Control announced again on the new session"), Fake->GetAnnounced(2).Contains(ControlNamespace));
-		TestEqual(TEXT("Publishers created again"), Fake->GetPublishersCreated(), 4);
+		TestEqual(TEXT("Publishers created again"), Fake->GetPublishersCreated(), 6);
 		TestTrue(TEXT("Connected again"), Sender->GetConnectionState() == EO3DConnectionState::Connected);
 
 		Sender->Stop();

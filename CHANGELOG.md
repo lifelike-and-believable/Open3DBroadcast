@@ -221,6 +221,71 @@ directions, and the migration steps ([docs/wire-format.md](docs/wire-format.md) 
   the generic malformed-packet warning, with the same throttle. The sender's residual and
   quantization tooltips say these streams need protocol-2 receivers.
 
+### Video seams (WP-V2, [ADR 0016](docs/adr/0016-video-over-moq.md), ADR 0017)
+
+- **Transport API 5 gains video** (unreleased, so folded into 5 with no bump;
+  `O3DTransportApiVersion.h` lists it). `FO3DTransportCapabilities` has `bVideoSend` and
+  `bVideoReceive`. `IOpen3DSender` has `CreateVideoSink` (captured frames, for a transport that
+  encodes itself: WebRTC) and `CreateEncodedVideoSink` (access units, for a transport that
+  carries the video payload: MoQ); `IOpen3DReceiver` has `SetVideoSink` (decoded frames) and
+  `SetEncodedVideoSink` (access units). All default to no video, so transports without video
+  are unchanged. New interfaces: `IO3DSenderVideoSink::SubmitFrame(label, FO3DVideoFrame&&,
+  capture time, timecode)`, `IO3DSenderEncodedVideoSink::SubmitAccessUnit`,
+  `IO3DReceiverVideoSink::SubmitDecodedFrame`, `IO3DReceiverEncodedVideoSink::SubmitAccessUnit`.
+  New types in `Transport/O3DVideoTypes.h`: `EO3DVideoCodec` (the wire codec bytes 4 to 7),
+  `FO3DVideoFrame` (a `PF_B8G8R8A8` texture with its GPU fence, or a CPU BGRA buffer),
+  `FO3DVideoAccessUnit`, `FO3DDecodedVideoFrame` (an NV12 texture or I420 planes).
+  `O3DS::EUnifiedKind::Video` and `EUnifiedCodec::H264`/`AV1`/`VP8`/`VP9` mirror the core's
+  reserved values (static_asserts in `O3DUnifiedMessage.cpp`). `Open3DShared` depends publicly
+  on `RHI`. The WebRTC add-on builds against these unchanged.
+- **New runtime module `Open3DVideo`**, empty for now: WP-V3 and WP-V4 add the encoder and
+  decoder backends and register them on the runtime context. It does not depend on Electra or
+  AVCodecs yet; how it will is open (ADR 0016 Q10).
+- **Video codec interfaces in `Open3DShared`** (ADR 0016 item 8), so transports reach the host's
+  codecs without depending on `Open3DVideo` (the WebRTC add-on's host encoder path and its H.264
+  receive through the Media Foundation decoder, ADR 0017). `O3DVideoEncoder.h`:
+  `IO3DVideoEncoder` (`GetBackend`, `Initialize`, `Encode`, `SetRates`, `RequestKeyframe`; the
+  interface that was `FO3DVideoEncoder` in `Open3DVideo`, renamed with no alias),
+  `FO3DVideoEncoderConfig`, `EO3DVideoEncoderBackend` (NVENC, AMF, MediaFoundation, LibVpx),
+  `IO3DVideoEncoderFactory` (`GetCapabilities`, a list of `FO3DVideoEncoderCapability`: codec and
+  its backends; `Create(config)`). `O3DVideoDecoder.h`: `IO3DVideoDecoder` (`Initialize`,
+  `Decode` appending the frames ready now, `PollFrames` for output that is ready later, as
+  Electra's decoders deliver it; one worker per stream, never the game or render thread) and
+  `IO3DVideoDecoderFactory` (`GetSupportedCodecs`, `Create(codec)`). `FO3DRuntimeContext` holds
+  one factory of each (`SetVideoEncoderFactory`/`GetVideoEncoderFactory`, and the decoder pair;
+  thread-safe, empty until set); a transport that gets none falls back. Nothing registers one yet.
+  Test: `Open3DBroadcast.Shared.RuntimeContext.VideoCodecFactories`; the `plugin` test floor rises by 1
+  (608 with the video payload tests below, after WP-F12).
+- **Video payload codec** `O3DVideoSerialization` in `Open3DShared` (ADR 0016 item 3,
+  `docs/wire-format.md` section 2): `SerializeVideoPayload` and `DeserializeVideoPayload` write
+  and read the 60-byte version 1 header. Every limit is checked before a field is used (version,
+  flags, codec 4 to 7, reserved byte, dimensions 1 to 8192, a finite timestamp, names up to 256
+  UTF-8 bytes, access units of 1 byte to 8 MiB); the writer refuses what a reader would reject;
+  an invalid timecode is written and read as absent. Rejects carry a reason
+  (`EVideoParseError`) and are counted by reason (`FParseRejectCounts`), not logged one by one.
+  No wire change: the format was reserved in protocol 2 (WP-V1).
+- **Send queue video kind** (ADR 0016 item 9): `EO3DSendItemKind::Video`, `FO3DSendItem::MakeVideo`
+  and `bKeyframe`, a hard-capped video budget of its own (`FO3DSendQueueLimits::Video`, stats in
+  `FO3DSendQueueStats::Video`), so video never refuses mocap, audio or control. Video is exempt
+  from the age limit: dropping one access unit would break the rest of its group of pictures.
+- **`FO3DQueuedSenderVideoSink`**: the shared encoded-video sink (the video counterpart of
+  `FO3DQueuedSenderAudioSink`). It numbers access units per stream label, serializes and queues
+  them, and drops to the next keyframe: after the queue refuses an access unit, that stream's
+  delta frames are refused (`DroppedBackpressure`, so the caller asks its encoder for a keyframe)
+  until a keyframe is accepted. Refused access units still take a frame seq, so a receiver sees
+  the gap. It encodes nothing.
+- **MoQ carries video** (ADR 0016 item 5): `bVideoSend` and `bVideoReceive` are true. The sender
+  announces `video/<session>/<track>` on every connect beside mocap and control, always with
+  stream delivery, and hands out `CreateEncodedVideoSink` (16 MiB video budget); a sender now
+  creates one more publisher per session. The receiver subscribes to the video track only while
+  `SetEncodedVideoSink` has a sink, parses each payload in `Poll()` and gives the access unit to
+  the sink; video is never a frame, and a malformed payload is a receive error.
+  Tests: `Open3DBroadcast.Shared.Parsers.VideoPayload.*` (7),
+  `Open3DBroadcast.Shared.SendQueue.VideoHasItsOwnBudget` and `.VideoNeverExpires`,
+  `Open3DBroadcast.Shared.QueuedVideoSink.*` (3), `Open3DBroadcast.Transport.MoQ.Video.*` (4);
+  the MoQ tests that count announces and publishers count the video track. The `plugin` test floor
+  rises by 16.
+
 ### WebRTC add-on on livekit_ffi 0.4.0 (WR-0)
 
 Not a wire change: the O3DS protocol is untouched.

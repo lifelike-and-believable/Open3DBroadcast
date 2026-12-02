@@ -302,7 +302,13 @@ namespace MoQTrackNamespaceTestHelpers
 		virtual void SubmitControl(TConstArrayView<uint8>, const FString&, double) override {}
 	};
 
-	/** Starts a fake-FFI receiver with audio and control sinks, so it subscribes to all three tracks. */
+	class FNullReceiverEncodedVideoSink final : public IO3DReceiverEncodedVideoSink
+	{
+	public:
+		virtual void SubmitAccessUnit(FO3DVideoAccessUnit&&) override {}
+	};
+
+	/** Starts a fake-FFI receiver with audio, control and video sinks, so it subscribes to all four tracks. */
 	TSharedRef<IOpen3DReceiver> StartReceiver(FAutomationTestBase& Test, const TSharedRef<FMoQFakeFfi, ESPMode::ThreadSafe>& Fake, const FO3DTransportConfig& Config,
 		const TSharedRef<FO3DRecordingFrameConsumer>& Consumer, const TSharedRef<IO3DReceiverAudioSink, ESPMode::ThreadSafe>& AudioSink)
 	{
@@ -310,6 +316,7 @@ namespace MoQTrackNamespaceTestHelpers
 		Test.TestTrue(TEXT("Initialize receiver"), Receiver->Initialize(Config).IsOk());
 		Receiver->SetAudioSink(AudioSink, Config.Audio);
 		Receiver->SetControlSink(MakeShared<FNullReceiverControlSink, ESPMode::ThreadSafe>()); // before Start, as the interface asks
+		Receiver->SetEncodedVideoSink(MakeShared<FNullReceiverEncodedVideoSink, ESPMode::ThreadSafe>());
 		Receiver->SetConsumer(Consumer);
 		Test.TestTrue(TEXT("Start receiver"), Receiver->Start().IsOk());
 		MoQTesting::PumpDispatcher();
@@ -357,7 +364,7 @@ bool FMoQDefaultNamesMatchTest::RunTest(const FString& Parameters)
 			TestTrue(*FString::Printf(TEXT("The default receiver subscribes to the default sender's %s (it subscribes to %s)"), *Name, *FString::Join(Subscriptions, TEXT(", "))),
 				Subscriptions.Contains(Name));
 		}
-		TestEqual(TEXT("Mocap, audio and control publishers"), Fake->GetPublishers().Num(), 3);
+		TestEqual(TEXT("Mocap, audio, control and video publishers"), Fake->GetPublishers().Num(), 4);
 		Receiver->Stop();
 		Sender->Stop();
 	}
@@ -391,6 +398,7 @@ bool FMoQUnprefixedNamespaceTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("The receiver subscribes to studioA|hero"), Subscriptions.Contains(TEXT("studioA|hero")));
 		TestTrue(TEXT("The receiver subscribes to audio/studioA|hero"), Subscriptions.Contains(TEXT("audio/studioA|hero")));
 		TestTrue(TEXT("The receiver subscribes to control/studioA|hero"), Subscriptions.Contains(TEXT("control/studioA|hero")));
+		TestTrue(TEXT("The receiver subscribes to video/studioA|hero"), Subscriptions.Contains(TEXT("video/studioA|hero")));
 		Receiver->Stop();
 		Sender->Stop();
 	}

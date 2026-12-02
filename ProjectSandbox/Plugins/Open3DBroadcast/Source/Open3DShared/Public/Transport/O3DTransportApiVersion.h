@@ -106,6 +106,17 @@
 // into FO3DTransportConfig::SenderMetrics, and count FramesSent when a frame is sent, not queued.
 // WP-R3 (TR-7) is part of 5 as well: FO3DSendQueue::Enqueue returns TooLarge for an item above its
 // kind's byte hard cap, so SendSerialized does too; the sender pipeline requests no full sync after it.
+// ADR 0016 and ADR 0017 (WP-V2) are part of 5 as well (still no tag after v0.9.6): the video seams.
+// FO3DTransportCapabilities gained bVideoSend and bVideoReceive; IOpen3DSender gained
+// CreateVideoSink and CreateEncodedVideoSink, IOpen3DReceiver SetVideoSink and SetEncodedVideoSink
+// (all defaulting to no video); IO3DSenderVideoSink, IO3DSenderEncodedVideoSink,
+// IO3DReceiverVideoSink, IO3DReceiverEncodedVideoSink and the types in Transport/O3DVideoTypes.h
+// are new. FO3DSendQueue gained the Video item kind (EO3DSendItemKind::Video, FO3DSendItem::bKeyframe
+// and MakeVideo) with Video limits and stats; FO3DQueuedSenderVideoSink and O3DVideoSerialization
+// are new.
+// IO3DVideoEncoder, IO3DVideoEncoderFactory, IO3DVideoDecoder and IO3DVideoDecoderFactory are new
+// in Open3DShared, and FO3DRuntimeContext gained the video factory setters and getters (and changed
+// layout), so a transport reaches the host's codecs without depending on Open3DVideo.
 
 namespace O3DTransport
 {

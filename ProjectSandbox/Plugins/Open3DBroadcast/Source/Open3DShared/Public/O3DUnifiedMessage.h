@@ -15,7 +15,9 @@ namespace O3DS
         Audio = 1,
         /** Control channel (docs/adr/0011-control-channel.md). Old TCP, UDP and NNG receivers
          *  ignore a kind they do not know. Always paired with EUnifiedCodec::O3DControl. */
-        Control = 2
+        Control = 2,
+        /** Video (docs/adr/0016-video-over-moq.md item 4): reserved for envelope transports; none sends it yet. */
+        Video = 3
     };
 
     /** Enumerates codecs carried within the unified envelope. */
@@ -25,7 +27,12 @@ namespace O3DS
         Opus = 1,
         PCM16 = 2,
         /** A ControlMessage FlatBuffer (src/o3ds_control.fbs, identifier "O3DC"). */
-        O3DControl = 3
+        O3DControl = 3,
+        /** Video codecs (ADR 0016 items 3 and 4); EO3DVideoCodec has the same values. */
+        H264 = 4,
+        AV1 = 5,
+        VP8 = 6,
+        VP9 = 7
     };
 
     /**
