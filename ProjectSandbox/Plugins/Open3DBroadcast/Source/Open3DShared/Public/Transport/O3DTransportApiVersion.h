@@ -124,6 +124,8 @@
 // FO3DRuntimeContext gained the video bus (FO3DVideoBus, GetVideoBus) and changed layout again.
 // WP-VC1 is part of 5 as well: FO3DVideoEncoderConfig gained PreferredBackend (unset: Auto), and
 // IO3DVideoEncoderFactory::Create creates only that backend when it is set, with no fallback.
+// WP-VC6 is part of 5 as well: FO3DVideoFrame gained IsReadable (inline), the fence test every
+// video sink makes before it reads a frame's pixels.
 
 namespace O3DTransport
 {

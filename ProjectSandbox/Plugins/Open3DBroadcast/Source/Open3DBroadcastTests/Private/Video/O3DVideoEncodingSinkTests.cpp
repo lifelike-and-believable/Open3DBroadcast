@@ -237,14 +237,6 @@ bool FO3DVideoEncodeQueueFenceOrderTest::RunTest(const FString& Parameters)
 	Signalled.Add(1);
 	TestTrue(TEXT("The oldest leaves once its fence signals"), Queue.PopReadable(Fence, Out));
 	TestEqual(TEXT("In capture order"), static_cast<int32>(Out.Frame.Bgra[0]), 1);
-
-	// The predicate the worker uses: a CPU frame is always readable, a GPU frame needs a fence.
-	TestTrue(TEXT("CPU frames are readable"), FO3DVideoEncodingSink::IsFrameReadable(MakeCpuFrame(4, 2, 0)));
-	FO3DVideoFrame GpuWithoutFence;
-	GpuWithoutFence.Storage = EO3DVideoFrameStorage::GpuTexture;
-	GpuWithoutFence.Width = 4;
-	GpuWithoutFence.Height = 2;
-	TestFalse(TEXT("A GPU frame without a fence is not"), FO3DVideoEncodingSink::IsFrameReadable(GpuWithoutFence));
 	return true;
 }
 

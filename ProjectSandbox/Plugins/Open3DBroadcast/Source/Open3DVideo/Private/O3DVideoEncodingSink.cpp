@@ -6,7 +6,6 @@
 #include "O3DEngineCompat.h"
 #include "O3DVideoAccessUnits.h"
 #include "O3DVideoLogs.h"
-#include "RHIResources.h"
 
 FO3DVideoEncodeQueue::FO3DVideoEncodeQueue(int32 InCapacity)
 	: Capacity(FMath::Max(1, InCapacity))
@@ -105,7 +104,7 @@ bool FO3DVideoEncodingSink::Start()
 	// The worker body captures this sink; Stop (and the destructor) joins it before anything it uses goes away.
 	return Worker.Start(TEXT("O3DVideoEncode"), [this]()
 	{
-		return ProcessPending(&FO3DVideoEncodingSink::IsFrameReadable);
+		return ProcessPending([](const FO3DVideoFrame& Frame) { return Frame.IsReadable(); });
 	});
 }
 
@@ -159,15 +158,6 @@ FO3DVideoEncodingStats FO3DVideoEncodingSink::GetStats() const
 		Stats.Backend = static_cast<EO3DVideoEncoderBackend>(Backend);
 	}
 	return Stats;
-}
-
-bool FO3DVideoEncodingSink::IsFrameReadable(const FO3DVideoFrame& Frame)
-{
-	if (Frame.Storage == EO3DVideoFrameStorage::CpuBgra)
-	{
-		return true;
-	}
-	return Frame.Fence.IsValid() && Frame.Fence->NumPendingWriteCommands.GetValue() == 0 && Frame.Fence->Poll();
 }
 
 uint32 FO3DVideoEncodingSink::ProcessPending(TFunctionRef<bool(const FO3DVideoFrame&)> IsReadable)

@@ -688,6 +688,23 @@ implements the video seams of WP-V2 and changes none of them.
 
 ### Fixed
 
+- WebRTC video with a host encoder (WP-VC6; [ADR 0016](docs/adr/0016-video-over-moq.md),
+  [ADR 0018](docs/adr/0018-webrtc-and-video-in-fab-1-0.md)): the sender no longer hands
+  livekit_ffi a texture whose copy the GPU has not finished. The video capture component writes
+  a fence after its copy, and NVENC does not wait for it; the WebRTC video worker passed the
+  oldest queued frame to `lk_video_track_capture_native` at once, so the encoder could read a
+  half-written or stale texture (torn or repeated frames). The worker now leaves the oldest
+  frame queued until its fence signalled and polls every millisecond meanwhile, as the MoQ
+  encoding sink does; a newer frame never overtakes it, and the queue's DropOldest still bounds
+  the wait. CPU frames (libwebrtc's software encoders) are unchanged. The fence test moved from
+  `FO3DVideoEncodingSink::IsFrameReadable` (removed) to `FO3DVideoFrame::IsReadable`
+  (Open3DShared, transport API 5, unreleased, no bump), which both sinks use. Not a wire change.
+  Tests: `Open3DBroadcast.Transport.WebRTC.Video.Sender.HostEncoderWaitsForCaptureFence`,
+  `.PendingFenceKeepsCaptureOrder` and `Open3DBroadcast.Shared.VideoFrame.ReadableOnlyAfterFence`
+  (which takes over the two `IsFrameReadable` checks of `Video.EncodeQueue.WaitsForOldestFence`).
+  The `plugin` test floor rises by 3, to 676. Not verified with a GPU: the UE build and the
+  automation tests run in CI only, and a live H.264 WebRTC stream from NVENC needs the desk.
+
 - Repeater: stopping the relay no longer crashes or hangs it now and then. `Relay::Stop` closed the NNG sockets from its own thread while `Run` was receiving on another, which NNG 1.3.2 does not survive: a timed receive that expired as the socket closed locked the freed queue (`panic: pthread_mutex_lock: Invalid argument`, seen in the ASan CI run of `core.repeater_tests`, or a hang), and a receive queued just after the close never returned. `Run` now closes the sockets itself once its receive has returned, and `Stop` closes them only when `Run` is not running; `Stop` ends `Run` within one receive timeout (`RelayOptions::receiveTimeoutMs`). New test `Repeater_StopRacesReceiveRepeatedly`.
 - Core tests: two more `core.repeater_tests` cases no longer fail at random on a loaded machine. `Repeater_RelaysEveryMessageInOrderPerSender` sent 400 messages through a relay send queue of 256 and a subscriber receive queue of 128, and pub and sub drop when their queue is full, so a reader thread scheduled late lost messages; both queues now hold every message. `Repeater_OversizeMessageClosesOnlyThatSender` waited for the relay's sender count to fall, but NNG redials after a random delay that can be close to 0, so the count could be back before a poll saw it drop; the test now waits for the oversize sender's own socket to report the dropped connection. Test-only.
 - Core tests: `Repeater_OversizeMessageClosesOnlyThatSender` no longer fails at random. It read the relay's relayed-message count straight after the subscriber received the message, but the relay sends first and counts afterwards (`apps/Repeater/relay.cpp`), so the count could still be 0. It now waits for the count, as the test above it does. Test-only; no change to the Repeater.

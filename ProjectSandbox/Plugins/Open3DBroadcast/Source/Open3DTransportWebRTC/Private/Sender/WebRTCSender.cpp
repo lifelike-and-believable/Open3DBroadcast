@@ -36,6 +36,12 @@ namespace
     constexpr double BackpressureLogIntervalSec = 2.0;
     /** Idle wait of the worker; an Enqueue wakes it earlier. */
     constexpr uint32 WorkerIdleWaitMs = 50;
+    /**
+     * Wait of the video worker while the oldest frame's copy is not done: it takes a few ms on the
+     * GPU (ADR 0016, 6 to 8 ms to the fence), and FRHIGPUFence::Wait is render-thread only, so the
+     * worker polls, as FO3DVideoEncodingSink does.
+     */
+    constexpr uint32 VideoFencePollMs = 1;
     /** Seconds before the video worker tries again to create a track LiveKit refused. */
     constexpr double VideoTrackRetryIntervalSec = 1.0;
 
@@ -529,7 +535,14 @@ FO3DTransportResult FO3DWebRTCSender::Start()
     if (Ffi.HasVideo() && !Link->VideoWorker.IsRunning())
     {
         ResolveVideoCodec();
-        if (!Link->VideoWorker.Start(TEXT("O3D_WebRTC_Video_Worker"), [this]() { return RunVideoIteration(); }))
+        if (!Link->VideoWorker.Start(TEXT("O3D_WebRTC_Video_Worker"), [this]()
+            {
+                if (VideoFrameReadableForTesting)
+                {
+                    return RunVideoIteration(VideoFrameReadableForTesting);
+                }
+                return RunVideoIteration([](const FO3DVideoFrame& Frame) { return Frame.IsReadable(); });
+            }))
         {
             // Mocap and audio do not need it; video stays off for this session.
             O3D_LOG(LogO3DWebRTCSender, Error, "WebRTC sender could not start its video thread; no video is sent.");
@@ -1227,18 +1240,29 @@ void FO3DWebRTCSender::ResolveVideoCodec()
         Link->bVideoNativeFrames.load() ? TEXT("the host encoder") : TEXT("libwebrtc's software encoder"));
 }
 
-uint32 FO3DWebRTCSender::RunVideoIteration()
+uint32 FO3DWebRTCSender::RunVideoIteration(TFunctionRef<bool(const FO3DVideoFrame&)> IsReadable)
 {
     bVideoWorkerBusy.store(true);
     FWebRTCSenderLink::FPendingVideoFrame Pending;
     bool bHaveFrame = false;
+    bool bWaitingForFence = false;
     {
         FScopeLock Lock(&Link->VideoQueueMutex);
         if (Link->VideoQueue.Num() > 0)
         {
-            Pending = MoveTemp(Link->VideoQueue[0]);
-            Link->VideoQueue.RemoveAt(0);
-            bHaveFrame = true;
+            // A host encoder reads the texture as soon as libwebrtc calls encode, and NVENC does not
+            // wait for the capture's copy, so a texture frame leaves only once its fence signalled.
+            // Oldest first: a newer frame never overtakes it, so frames stay in capture order.
+            if (IsReadable(Link->VideoQueue[0].Frame))
+            {
+                Pending = MoveTemp(Link->VideoQueue[0]);
+                Link->VideoQueue.RemoveAt(0);
+                bHaveFrame = true;
+            }
+            else
+            {
+                bWaitingForFence = true;
+            }
         }
     }
     if (bHaveFrame)
@@ -1246,7 +1270,11 @@ uint32 FO3DWebRTCSender::RunVideoIteration()
         CaptureVideoFrame(MoveTemp(Pending));
     }
     bVideoWorkerBusy.store(false);
-    return bHaveFrame ? 0 : WorkerIdleWaitMs;
+    if (bHaveFrame)
+    {
+        return 0;
+    }
+    return bWaitingForFence ? VideoFencePollMs : WorkerIdleWaitMs;
 }
 
 void FO3DWebRTCSender::CaptureVideoFrame(FWebRTCSenderLink::FPendingVideoFrame&& Pending)
