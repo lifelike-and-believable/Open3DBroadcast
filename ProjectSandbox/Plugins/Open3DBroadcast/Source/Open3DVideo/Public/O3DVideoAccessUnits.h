@@ -70,6 +70,14 @@ namespace O3DVideo
 	 */
 	OPEN3DVIDEO_API FString H264CodecString(TConstArrayView<uint8> Sps);
 
+	/**
+	 * The RFC 6381 codec string of an AV1 stream, "av01.P.LLT.DD" (AV1 Codec ISOBMFF Binding
+	 * 5, e.g. "av01.0.08M.08"): seq_profile, seq_level_idx[0], seq_tier[0] and the bit depth of
+	 * the first sequence header OBU in Data, a temporal unit in the low-overhead format. Electra
+	 * picks its AV1 decoder by it (UE 5.8). Empty when Data has no well-formed sequence header.
+	 */
+	OPEN3DVIDEO_API FString AV1CodecString(TConstArrayView<uint8> Data);
+
 	/** "H.264", "AV1", "VP8" or "VP9", for logs. */
 	OPEN3DVIDEO_API const TCHAR* CodecName(EO3DVideoCodec Codec);
 

@@ -37,6 +37,16 @@ public class Open3DVideo : ModuleRules
             "AVCodecsCoreRHI"
         });
 
+        // AV1 receive on NVIDIA (ADR 0016 item 6): NVCodecs' NVDEC module registers the decoder
+        // behind AVCodecs; NVCodecs holds FVideoResourceCUDA, the picture NVDEC writes, and CUDA
+        // the driver API that copies it to CPU memory. Both are in the engine; NVDEC is in the
+        // GPU driver.
+        PrivateDependencyModuleNames.AddRange(new string[]
+        {
+            "NVCodecs",
+            "CUDA"
+        });
+
         // LibVpxCodecs (the plugin of that name, enabled from the .uplugin) registers libvpx's VP8
         // and VP9 encoders and decoders behind AVCodecsCore (FO3DVideoEncoderLibVpx,
         // FO3DVideoDecoderLibVpx). No header of it is included; the dependency makes sure the
@@ -49,7 +59,9 @@ public class Open3DVideo : ModuleRules
 
         // The engine's Electra decoders (the ElectraCodecs and ElectraUtil plugins, enabled from the
         // .uplugin as AVCodecs is): H.264 is decoded only by Electra's Media Foundation decoder, a
-        // Windows component, so no H.264 code ships with the plugin (ADR 0016 item 6).
+        // Windows component, so no H.264 code ships with the plugin (ADR 0016 item 6). On UE 5.8
+        // the factory also finds the AV1DecoderElectra plugin's AV1 decoder (an optional plugin
+        // in the .uplugin, absent on 5.7); nothing of it is linked.
         // ElectraCodecFactory picks the decoder; ElectraDecoders is the decoder API and its H.264
         // helpers; ElectraBase holds Electra::FCodecTypeFormat (UE 5.8). ElectraDecoders' Windows
         // output header includes ElectraSamples' IElectraTextureSampleEncoding.h, so that module's

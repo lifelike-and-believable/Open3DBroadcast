@@ -472,7 +472,7 @@ implements the video seams of WP-V2 and changes none of them.
   No codec code ships with the plugin.
 - **The `.uplugin` enables ElectraCodecs and ElectraUtil** on Win64; `Open3DVideo` depends on
   `ElectraBase`, `ElectraCodecFactory` and `ElectraDecoders`. AV1 is not decoded yet
-  (AV1DecoderElectra is not enabled).
+  (AV1DecoderElectra is not enabled; WP-VC5 adds AV1).
 - **Transport API 5** (unreleased, no bump): `IO3DVideoDecoderFactory::Create` takes an
   `EO3DVideoDecodeOutput` (`GpuNv12` by default, or `CpuI420`); the Electra factory supports
   only `CpuI420` so far. `FO3DRuntimeContext::GetVideoBus`. WebRTC's host decoder adapter asks for
@@ -582,6 +582,34 @@ implements the video seams of WP-V2 and changes none of them.
   now expects the table NVENC, AMF, MediaFoundation, LibVpx. The `plugin` test floor rises by
   7, to 683.
   Not run on Intel hardware.
+
+### Video receiver: AV1 decode through NVDEC and UE 5.8 Electra (WP-VC5, [ADR 0016](docs/adr/0016-video-over-moq.md))
+
+- **AV1 is decoded** on the receive side (maintainer decision, 2026-12-02). The decoder factory
+  picks NVIDIA's hardware decoder first, **`FO3DVideoDecoderNVDEC`** over AVCodecs' NVDEC
+  (NVCodecs; UE 5.7 and 5.8, RTX 30 and newer): NVDEC writes each picture into a CUDA array the
+  class supplies, which is copied to CPU memory and converted to cropped I420. Otherwise, on UE
+  5.8, **`FO3DVideoDecoderElectra` built for AV1** uses Electra's AV1DecoderElectra plugin
+  (dav1d, Beta), chosen by the `av01.` codec string of the keyframe's sequence header; its NV12
+  picture is read from a CPU buffer or, under a D3D12 RHI, from an upload-heap buffer. A UE 5.7
+  receiver without NVDEC AV1 cannot decode AV1 (USER_GUIDE, Receiving Video). Both backends give
+  `CpuI420` only. A decoder opens only at a keyframe that carries the sequence header; the
+  receive gate keeps keying on the payload's keyframe flag.
+- **The `.uplugin` names AV1DecoderElectra as an optional plugin** (Win64). UE 5.7 has no such
+  plugin and skips an optional reference (UBT `UEBuildTarget.cs`, `FPluginManager`); UE 5.8
+  enables it. `Open3DVideo` depends on `NVCodecs` and `CUDA` (engine modules); no codec code
+  ships with the plugin.
+- New: `O3DVideo::AV1CodecString` (`O3DVideoAccessUnits.h`), and `O3DVideoDecoderBackends.h`
+  (`ProbeAV1Decoders`, `ChooseAV1Decoder`: NVDEC, then Electra, then none).
+- Tests: 4 more (`Open3DBroadcast.Video.AV1Decode.Backends.NvdecFirst`,
+  `.Backends.ElectraOnlyFrom58`, `.Decoder.EmbeddedSample`, which decodes a 67-byte embedded
+  AV1 stream wherever this run has a decoder, `Video.AccessUnits.AV1CodecString`), and
+  `Video.Module.RegistersDecoderFactory` now expects AV1 exactly when a backend can decode it
+  (it pinned "no AV1 decoder"). The `plugin` test floor rises by 4, to 690.
+- Not verified: the UE build and the automation tests (no UE in the environment that made the
+  change); NVDEC decode on an NVIDIA GPU (the CI tests run under NullRHI, where there is no CUDA
+  context); AV1 end to end on MoQ; the cost of reading Electra's AV1 picture from a D3D12 upload
+  heap at 1080p.
 
 ### Core library (`src/o3ds`)
 

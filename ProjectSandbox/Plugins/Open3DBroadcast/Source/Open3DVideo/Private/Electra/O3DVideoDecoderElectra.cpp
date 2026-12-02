@@ -5,6 +5,7 @@
 #include "Electra/O3DElectraCompat.h"
 #include "IElectraDecoder.h"
 #include "IElectraDecoderOutputVideo.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Misc/ScopeExit.h"
 #include "Modules/ModuleManager.h"
 #include "O3DEngineCompat.h"
@@ -16,6 +17,9 @@
 #include "Windows/AllowWindowsPlatformTypes.h"
 THIRD_PARTY_INCLUDES_START
 #include <mfobjects.h>
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
+#include <d3d12.h>
+#endif
 THIRD_PARTY_INCLUDES_END
 #include "Windows/HideWindowsPlatformTypes.h"
 #endif
@@ -30,6 +34,70 @@ namespace
 	 * picture's real time travels in FPictureInfo.
 	 */
 	constexpr int64 PtsStepTicks = ETimespan::TicksPerSecond / 30;
+
+#if PLATFORM_WINDOWS && UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
+	/**
+	 * Copies an AV1DecoderElectra picture as I420. Its one image buffer is NV12, Pitch bytes a
+	 * row, the chroma rows after Align(height, 2) luma rows (5.8 ElectraMediaAV1Decoder.cpp,
+	 * ConvertDecodedImageToNV12orP010): a CPU array, or under a D3D12 RHI an upload-heap buffer
+	 * the decoder wrote from the CPU and then signalled.
+	 */
+	bool CopyImageBuffer(const IElectraDecoderVideoOutput& Picture, FO3DDecodedVideoFrame& OutFrame)
+	{
+		const IElectraDecoderVideoOutputImageBuffers* Buffers = static_cast<const IElectraDecoderVideoOutputImageBuffers*>(
+			Picture.GetPlatformOutputHandle(EElectraDecoderPlatformOutputHandleType::ImageBuffers));
+		if (Buffers == nullptr || Buffers->GetNumberOfBuffers() != 1 || Buffers->GetBufferFormatByIndex(0) != PF_NV12)
+		{
+			return false;
+		}
+		const FElectraVideoDecoderOutputCropValues Crop = Picture.GetCropValues();
+		O3DVideo::FNv12Picture Nv12;
+		Nv12.Pitch = Buffers->GetBufferPitchByIndex(0);
+		Nv12.PlaneHeight = Align(Crop.Top + Picture.GetHeight() + Crop.Bottom, 2);
+
+		const TSharedPtr<TArray64<uint8>, ESPMode::ThreadSafe> CpuBuffer = Buffers->GetBufferDataByIndex(0);
+		if (CpuBuffer.IsValid())
+		{
+			Nv12.Data = CpuBuffer->GetData();
+			Nv12.NumBytes = CpuBuffer->Num();
+			return O3DVideo::Nv12ToI420(Nv12, Crop.Left, Crop.Top, Picture.GetWidth(), Picture.GetHeight(), OutFrame);
+		}
+
+		ID3D12Resource* Resource = static_cast<ID3D12Resource*>(Buffers->GetBufferTextureByIndex(0));
+		if (Resource == nullptr || Resource->GetDesc().Dimension != D3D12_RESOURCE_DIMENSION_BUFFER)
+		{
+			return false;
+		}
+		FElectraDecoderOutputSync Sync;
+		if (Buffers->GetBufferTextureSyncByIndex(0, Sync) && Sync.Sync.IsValid())
+		{
+			TRefCountPtr<ID3D12Fence> Fence;
+			if (FAILED(Sync.Sync->QueryInterface(__uuidof(ID3D12Fence), reinterpret_cast<void**>(Fence.GetInitReference())))
+				|| Fence->GetCompletedValue() < Sync.SyncValue)
+			{
+				return false;
+			}
+		}
+		// Upload-heap memory is write-combined, slow to read piecemeal: one bulk copy out, then
+		// the conversion from the copy.
+		const uint64 NumBytes = Resource->GetDesc().Width;
+		const D3D12_RANGE ReadRange = { 0, static_cast<SIZE_T>(NumBytes) };
+		void* Mapped = nullptr;
+		if (FAILED(Resource->Map(0, &ReadRange, &Mapped)) || Mapped == nullptr)
+		{
+			return false;
+		}
+		TArray64<uint8> Bytes;
+		Bytes.SetNumUninitialized(static_cast<int64>(NumBytes));
+		FMemory::Memcpy(Bytes.GetData(), Mapped, NumBytes);
+		const D3D12_RANGE NothingWritten = { 0, 0 };
+		Resource->Unmap(0, &NothingWritten);
+
+		Nv12.Data = Bytes.GetData();
+		Nv12.NumBytes = Bytes.Num();
+		return O3DVideo::Nv12ToI420(Nv12, Crop.Left, Crop.Top, Picture.GetWidth(), Picture.GetHeight(), OutFrame);
+	}
+#endif
 }
 
 FO3DVideoDecoderElectra::~FO3DVideoDecoderElectra()
@@ -46,15 +114,33 @@ bool FO3DVideoDecoderElectra::IsAvailable()
 #endif
 }
 
+bool FO3DVideoDecoderElectra::IsAV1Available()
+{
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
+	return IsAvailable() && FModuleManager::Get().IsModuleLoaded(TEXT("AV1DecoderElectra"));
+#else
+	return false;
+#endif
+}
+
 bool FO3DVideoDecoderElectra::Initialize()
 {
-	// The Electra decoder itself needs the SPS and PPS, so it is created at the first keyframe.
-	return IsAvailable();
+	// The Electra decoder itself needs the SPS and PPS or the sequence header, so it is created
+	// at the first keyframe.
+	switch (Codec)
+	{
+	case EO3DVideoCodec::H264:
+		return IsAvailable();
+	case EO3DVideoCodec::AV1:
+		return IsAV1Available();
+	default:
+		return false;
+	}
 }
 
 bool FO3DVideoDecoderElectra::Decode(const FO3DVideoAccessUnit& AccessUnit, TArray<FO3DDecodedVideoFrame>& OutFrames)
 {
-	if (AccessUnit.Codec != EO3DVideoCodec::H264 || AccessUnit.Data.Num() == 0)
+	if (AccessUnit.Codec != Codec || AccessUnit.Data.Num() == 0)
 	{
 		return false;
 	}
@@ -133,16 +219,30 @@ bool FO3DVideoDecoderElectra::PollFrames(TArray<FO3DDecodedVideoFrame>& OutFrame
 
 bool FO3DVideoDecoderElectra::OpenSession(const FO3DVideoAccessUnit& Keyframe)
 {
-	TArray<uint8> Sps;
-	TArray<uint8> Pps;
-	if (!O3DVideo::ExtractH264ParameterSets(Keyframe.Data, Sps, Pps))
-	{
-		O3D_LOG(LogO3DVideo, Warning, "H.264 keyframe of stream '%ls' carries no SPS and PPS; waiting for the next keyframe", *Keyframe.StreamLabel);
-		return false;
-	}
-	const FString CodecString = O3DVideo::H264CodecString(Sps);
+	FString CodecString;
 	FString Error;
-	Decoder = O3DElectraCompat::CreateH264Decoder(CodecString, Sps, Pps, Keyframe.Width, Keyframe.Height, DecodeOptions, Error);
+	if (Codec == EO3DVideoCodec::AV1)
+	{
+		CodecString = O3DVideo::AV1CodecString(Keyframe.Data);
+		if (CodecString.IsEmpty())
+		{
+			O3D_LOG(LogO3DVideo, Warning, "AV1 keyframe of stream '%ls' carries no sequence header; waiting for the next keyframe", *Keyframe.StreamLabel);
+			return false;
+		}
+		Decoder = O3DElectraCompat::CreateAV1Decoder(CodecString, Keyframe.Width, Keyframe.Height, DecodeOptions, Error);
+	}
+	else
+	{
+		TArray<uint8> Sps;
+		TArray<uint8> Pps;
+		if (!O3DVideo::ExtractH264ParameterSets(Keyframe.Data, Sps, Pps))
+		{
+			O3D_LOG(LogO3DVideo, Warning, "H.264 keyframe of stream '%ls' carries no SPS and PPS; waiting for the next keyframe", *Keyframe.StreamLabel);
+			return false;
+		}
+		CodecString = O3DVideo::H264CodecString(Sps);
+		Decoder = O3DElectraCompat::CreateH264Decoder(CodecString, Sps, Pps, Keyframe.Width, Keyframe.Height, DecodeOptions, Error);
+	}
 	if (!Decoder.IsValid())
 	{
 		O3D_LOG(LogO3DVideo, Warning, "No Electra decoder for stream '%ls' (%ls %dx%d): %ls", *Keyframe.StreamLabel, *CodecString, Keyframe.Width, Keyframe.Height, *Error);
@@ -226,7 +326,11 @@ bool FO3DVideoDecoderElectra::CopyPicture(const IElectraDecoderVideoOutput& Pict
 	IMFSample* Sample = static_cast<IMFSample*>(Picture.GetPlatformOutputHandle(EElectraDecoderPlatformOutputHandleType::MFSample));
 	if (Sample == nullptr)
 	{
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
+		return CopyImageBuffer(Picture, OutFrame);
+#else
 		return false;
+#endif
 	}
 	TRefCountPtr<IMFMediaBuffer> MediaBuffer;
 	if (FAILED(Sample->GetBufferByIndex(0, MediaBuffer.GetInitReference())))
