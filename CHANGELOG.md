@@ -392,6 +392,13 @@ implements the video seams of WP-V2 and changes none of them.
   requires `LICENSE`, `NOTICE.md` and those two files. TLS uses the Windows certificate store
   (rustls native roots), so `webpki-roots` (MPL-2.0) is no longer in the DLL and no MPL-2.0
   code ships with it. `check-no-video-codecs.sh` passes on the new DLL. Not a wire change.
+- **Patent grants ship with livekit_ffi** (maintainer, 2026-12-02; ADR 0018 G-W2).
+  `PATENTS_LIBWEBRTC.txt` (Google's grant for webrtc, `m137_release`), `PATENTS_LIBVPX.txt`
+  (Google's grant for VP8/VP9) and `PATENTS_LIBAOM.txt` (the AOMedia Patent License 1.0, which
+  asks to go with AV1 binaries) sit next to the DLL, and `NOTICE.md` now says the LiveKit SDK
+  crates, including the modified `webrtc-sys` and `libwebrtc`, stay under Apache-2.0 and
+  reproduces LiveKit's NOTICE. Taken from livekit-ffi `main` at `c9ec700` (livekit-ffi #22); the
+  DLL is unchanged. `fab-package.py` requires the three files. Not a wire change.
 - **Sender** (`CreateVideoSink`): `SubmitFrame` never blocks. It queues the frame (four frames,
   DropOldest) for a video worker that publishes one track per stream label, at the frame's
   size, with simulcast off. Host encoder path: when the runtime context's
