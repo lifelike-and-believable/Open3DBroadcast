@@ -52,6 +52,7 @@ private:
 /** What an FO3DVideoEncodingSink encodes with; fixed for the sink's life. */
 struct FO3DVideoEncodingSettings
 {
+	/** The codec asked for; the sink falls back to VP8 when the factory has no encoder for it (ChooseCodec). */
 	EO3DVideoCodec Codec = EO3DVideoCodec::H264;
 	EO3DVideoRateControl RateControl = EO3DVideoRateControl::CBR;
 	int64 BitrateBps = 6000000;
@@ -80,6 +81,10 @@ struct FO3DVideoEncodingStats
 /**
  * Open3DVideo's encoding sink (ADR 0016 item 8): the IO3DSenderVideoSink the capture feeds when
  * the transport carries encoded video itself (MoQ, IOpen3DSender::CreateEncodedVideoSink).
+ *
+ * At construction it picks the codec (ChooseCodec: the one asked for, or VP8 when the factory
+ * has no encoder for it) and the frames it takes (FrameStorageFor: CPU frames for LibVpx, which
+ * encodes from CPU memory, GPU frames otherwise).
  *
  * SubmitFrame only queues (FO3DVideoEncodeQueue). A worker (FO3DTransportWorker) polls the oldest
  * frame's GPU fence, since FRHIGPUFence::Wait may be called only on the render thread and NVENC
@@ -114,6 +119,24 @@ public:
 
 	virtual bool SubmitFrame(const FString& StreamLabel, FO3DVideoFrame&& Frame, double CaptureTimeSec, const TOptional<FQualifiedFrameTime>& Timecode) override;
 	virtual void OnCaptureStopped() override;
+	virtual EO3DVideoFrameStorage GetFrameStorage() const override { return FrameStorage; }
+
+	/** The codec this sink encodes with: the settings' codec, or VP8 when it fell back (ChooseCodec). Any thread. */
+	EO3DVideoCodec GetCodec() const { return Codec; }
+
+	/**
+	 * The codec to encode with: Requested when Capabilities list it, otherwise VP8 when they list
+	 * VP8 (software, so the fallback on a machine without a hardware encoder for Requested),
+	 * otherwise Requested, for which no encoder will be created.
+	 */
+	static EO3DVideoCodec ChooseCodec(const TArray<FO3DVideoEncoderCapability>& Capabilities, EO3DVideoCodec Requested);
+
+	/**
+	 * The frames an encoder for EncodedCodec takes: CpuBgra when the backend the factory tries
+	 * first for it is LibVpx, which encodes from CPU memory; GpuTexture otherwise, the input of
+	 * the hardware encoders, and when Capabilities do not list EncodedCodec.
+	 */
+	static EO3DVideoFrameStorage FrameStorageFor(const TArray<FO3DVideoEncoderCapability>& Capabilities, EO3DVideoCodec EncodedCodec);
 
 	/** True once the transport answered NotRunning: its session ended, and this sink takes no more frames. */
 	bool HasTargetStopped() const { return bTargetStopped.load(std::memory_order_acquire); }
@@ -142,6 +165,9 @@ private:
 	const TSharedRef<IO3DSenderEncodedVideoSink, ESPMode::ThreadSafe> Target;
 	const TSharedRef<IO3DVideoEncoderFactory, ESPMode::ThreadSafe> Factory;
 	const FO3DVideoEncodingSettings Settings;
+	/** What ChooseCodec and FrameStorageFor gave at construction. */
+	EO3DVideoCodec Codec = EO3DVideoCodec::H264;
+	EO3DVideoFrameStorage FrameStorage = EO3DVideoFrameStorage::GpuTexture;
 
 	FO3DVideoEncodeQueue Queue{ QueueCapacity };
 	FO3DTransportWorker Worker;

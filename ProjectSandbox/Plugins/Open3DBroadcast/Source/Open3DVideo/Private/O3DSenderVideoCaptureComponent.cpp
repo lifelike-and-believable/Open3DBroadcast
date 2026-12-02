@@ -11,6 +11,7 @@
 #include "O3DRuntimeContext.h"
 #include "O3DRuntimeSubsystem.h"
 #include "O3DSenderComponent.h"
+#include "O3DVideoAccessUnits.h"
 #include "O3DVideoEncodingSink.h"
 #include "O3DVideoLogs.h"
 #include "RHIGPUReadback.h"
@@ -36,6 +37,28 @@ namespace
 
 	/** The video payload's size limit (ADR 0016 item 3). */
 	constexpr int32 MaxVideoDimension = 8192;
+
+	EO3DVideoCodec ToVideoCodec(EO3DVideoCaptureCodec Codec)
+	{
+		switch (Codec)
+		{
+		case EO3DVideoCaptureCodec::AV1: return EO3DVideoCodec::AV1;
+		case EO3DVideoCaptureCodec::VP8: return EO3DVideoCodec::VP8;
+		case EO3DVideoCaptureCodec::VP9: return EO3DVideoCodec::VP9;
+		default: return EO3DVideoCodec::H264;
+		}
+	}
+
+	EO3DVideoCaptureCodec ToCaptureCodec(EO3DVideoCodec Codec)
+	{
+		switch (Codec)
+		{
+		case EO3DVideoCodec::AV1: return EO3DVideoCaptureCodec::AV1;
+		case EO3DVideoCodec::VP8: return EO3DVideoCaptureCodec::VP8;
+		case EO3DVideoCodec::VP9: return EO3DVideoCaptureCodec::VP9;
+		default: return EO3DVideoCaptureCodec::H264;
+		}
+	}
 }
 
 /**
@@ -252,9 +275,11 @@ FO3DVideoCaptureStats UO3DSenderVideoCaptureComponent::GetCaptureStats() const
 		Stats.FramesCaptured = RenderState->FramesCaptured.load(std::memory_order_relaxed);
 		Stats.FramesDropped = RenderState->FramesDropped.load(std::memory_order_relaxed);
 	}
+	Stats.Codec = Codec;
 	if (EncodingSink.IsValid())
 	{
 		Stats.FramesDropped += EncodingSink->GetStats().FramesDropped;
+		Stats.Codec = ToCaptureCodec(EncodingSink->GetCodec());
 	}
 	return Stats;
 }
@@ -405,7 +430,7 @@ TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> UO3DSenderVideoCaptureCompo
 	}
 
 	FO3DVideoEncodingSettings Settings;
-	Settings.Codec = Codec == EO3DVideoCaptureCodec::AV1 ? EO3DVideoCodec::AV1 : EO3DVideoCodec::H264;
+	Settings.Codec = ToVideoCodec(Codec);
 	Settings.RateControl = RateControl == EO3DVideoCaptureRateControl::VBR ? EO3DVideoRateControl::VBR : EO3DVideoRateControl::CBR;
 	Settings.BitrateBps = static_cast<int64>(FMath::Max(1, BitrateKbps)) * 1000;
 	Settings.FrameRate = FMath::Clamp(static_cast<double>(TargetFrameRate), 1.0, 240.0);
@@ -418,6 +443,12 @@ TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> UO3DSenderVideoCaptureCompo
 	{
 		O3D_LOG(LogO3DVideo, Error, "%ls: could not start the video encode worker", *GetPathName());
 		return nullptr;
+	}
+	if (NewSink->GetCodec() != Settings.Codec && !bWarnedCodecFallback)
+	{
+		O3D_LOG(LogO3DVideo, Warning, "%ls: no %ls encoder on this machine; sending %ls instead", *GetPathName(),
+			O3DVideo::CodecName(Settings.Codec), O3DVideo::CodecName(NewSink->GetCodec()));
+		bWarnedCodecFallback = true;
 	}
 	EncodingSink = NewSink;
 	return NewSink;

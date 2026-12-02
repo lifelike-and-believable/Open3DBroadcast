@@ -6,9 +6,11 @@
 
 /**
  * Open3DVideo's IO3DVideoEncoderFactory (ADR 0016 item 8), registered on the default
- * FO3DRuntimeContext by the module. Its one backend so far is NVENC (FO3DVideoEncoderNVENC); a
- * machine without an NVIDIA GPU, or a run without a D3D RHI (NullRHI, commandlets), reports no
- * codec and Create gives nullptr. Any thread.
+ * FO3DRuntimeContext by the module. Its backends, in the order Create tries them: NVENC
+ * (FO3DVideoEncoderNVENC: H.264 and AV1 on an NVIDIA GPU with a D3D RHI), then LibVpx
+ * (FO3DVideoEncoderLibVpx: VP8 and VP9 in software, wherever the engine's LibVpxCodecs plugin is
+ * loaded). A machine without an NVIDIA GPU, or a run without a D3D RHI (NullRHI, commandlets),
+ * reports VP8 and VP9 only. Any thread.
  */
 class FO3DVideoEncoderFactory final : public IO3DVideoEncoderFactory
 {

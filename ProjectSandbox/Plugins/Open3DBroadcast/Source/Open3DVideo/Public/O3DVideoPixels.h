@@ -6,8 +6,9 @@
 #include "Transport/O3DVideoTypes.h"
 
 /*
- * Pixel layouts between Electra's decoder, the receiver seam and the display (ADR 0016 items 8
- * and 10). Pure functions on CPU buffers, so they are tested without a GPU.
+ * Pixel layouts between the capture and LibVpx's encoder, and between the decoders, the receiver
+ * seam and the display (ADR 0016 items 8 and 10). Pure functions on CPU buffers, so they are
+ * tested without a GPU.
  */
 namespace O3DVideo
 {
@@ -41,4 +42,14 @@ namespace O3DVideo
 	 * the strides and size say.
 	 */
 	OPEN3DVIDEO_API bool I420ToBgra(const FO3DDecodedVideoFrame& Frame, TArray<uint8>& OutBgra);
+
+	/**
+	 * Converts a CpuBgra frame to tightly packed I420 in one buffer, the layout LibVpx's encoders
+	 * read (VideoEncoderLibVpxVP8.hpp, SendFrame): Width * Height bytes of Y, then U and then V,
+	 * each (Width + 1) / 2 by (Height + 1) / 2 bytes. BT.709 limited range, the inverse of
+	 * I420ToBgra; each chroma sample is taken from the average of its 2 by 2 pixels (fewer at an
+	 * odd right or bottom edge). Alpha is ignored. False, and OutI420 empty, when Frame is not a
+	 * valid CpuBgra frame.
+	 */
+	OPEN3DVIDEO_API bool BgraToI420(const FO3DVideoFrame& Frame, TArray<uint8>& OutI420);
 }
