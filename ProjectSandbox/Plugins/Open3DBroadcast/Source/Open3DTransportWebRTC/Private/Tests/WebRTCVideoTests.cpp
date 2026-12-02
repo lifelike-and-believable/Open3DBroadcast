@@ -12,7 +12,8 @@
 // - Sender, Path A: frames go from the sink through the video worker to lk_video_track_capture_bgra
 //   (libwebrtc's software VP8, VP9 or AV1), with the codec setting and its fallbacks.
 // - Sender, Path B: a host encoder registered before the first connect gets the frames as native
-//   frames and delivers its access units with lk_encoder_deliver.
+//   frames and delivers its access units with lk_encoder_deliver, each only once its capture's
+//   fence signalled (a predicate stands in for the fence), oldest first.
 // - Receiver: libwebrtc's I420 pictures reach the video sink; a host decoder whose pictures come
 //   out later (PollFrames) delivers them with lk_decoder_deliver.
 // - DropOldest under backpressure, Stop while a capture is in flight, and a sink that outlives
@@ -334,6 +335,28 @@ namespace WebRTCVideoTest
 		mutable FCriticalSection Mutex;
 		TArray<FO3DDecodedVideoFrame> Frames;
 	};
+
+	/**
+	 * Stands in for the capture's GPU fences (tests run under NullRHI, which has none): frame Index
+	 * (its first byte, 0 to 31) is readable once Signal(Index) was called. The video worker polls it.
+	 */
+	struct FVidFenceStub
+	{
+		std::atomic<uint32> SignalledMask{ 0 };
+		std::atomic<int32> Polls{ 0 };
+
+		void Signal(uint8 Index) { SignalledMask.fetch_or(1u << Index); }
+	};
+
+	/** The predicate for FO3DWebRTCSender::SetVideoFrameReadableForTesting; it keeps Fences alive. */
+	TFunction<bool(const FO3DVideoFrame&)> VidFencePredicate(TSharedRef<FVidFenceStub, ESPMode::ThreadSafe> Fences)
+	{
+		return [Fences](const FO3DVideoFrame& Frame)
+		{
+			Fences->Polls.fetch_add(1);
+			return (Fences->SignalledMask.load() & (1u << Frame.Bgra[0])) != 0;
+		};
+	}
 
 	/** The fake's exports by name, as FO3DFfiLibrary::GetExport finds them in the DLL. */
 	TMap<FString, void*> VidVideoExports()
@@ -825,6 +848,119 @@ bool FWebRTCVideoSenderHostEncoderTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Stop released the waiting native frame"), Fake.NativeReleased.load(), 2);
 	}
 	TestEqual(TEXT("Nothing reached a destroyed client, track or encoder"), Fake.CallsAfterDestroy.load(), 0);
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCVideoSenderWaitsForFenceTest,
+	"Open3DBroadcast.Transport.WebRTC.Video.Sender.HostEncoderWaitsForCaptureFence",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCVideoSenderWaitsForFenceTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCVideoTest;
+	// A host encoder reads the texture when libwebrtc calls encode and NVENC does not wait for the
+	// capture's copy, so a frame must not reach lk_video_track_capture_native before its fence.
+	FSbtFakeLiveKit Fake;
+	const TSharedRef<FVidCodecLog, ESPMode::ThreadSafe> Log = MakeShared<FVidCodecLog, ESPMode::ThreadSafe>();
+	const FO3DRuntimeContextRef Context = MakeShared<FO3DRuntimeContext, ESPMode::ThreadSafe>(FName(TEXT("WebRTCVideoTest")));
+	Context->SetVideoEncoderFactory(MakeShared<FVidFakeEncoderFactory, ESPMode::ThreadSafe>(Log, TArray<FO3DVideoEncoderCapability>{
+		VidCapability(EO3DVideoCodec::H264, EO3DVideoEncoderBackend::NVENC) }));
+	const TSharedRef<FWebRTCHostVideoCodecs, ESPMode::ThreadSafe> HostCodecs = MakeShared<FWebRTCHostVideoCodecs, ESPMode::ThreadSafe>();
+	const TSharedRef<FVidFenceStub, ESPMode::ThreadSafe> Fences = MakeShared<FVidFenceStub, ESPMode::ThreadSafe>();
+	{
+		FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeVideoApi(), nullptr, nullptr, HostCodecs);
+		Sender.SetVideoFrameReadableForTesting(VidFencePredicate(Fences));
+		if (!VidStartSender(*this, Fake, Sender, VidMakeConfig(nullptr, Context)))
+		{
+			return false;
+		}
+		const TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> Sink = Sender.CreateVideoSink();
+		if (!TestTrue(TEXT("Video sink created"), Sink.IsValid()))
+		{
+			return false;
+		}
+		TestEqual(TEXT("A host encoder takes GPU frames"), static_cast<int32>(Sink->GetFrameStorage()), static_cast<int32>(EO3DVideoFrameStorage::GpuTexture));
+
+		TestTrue(TEXT("Frame accepted"), Sink->SubmitFrame(TEXT("Camera"), VidMakeFrame(7, 64, 32), 2.0, TOptional<FQualifiedFrameTime>()));
+		TestTrue(TEXT("The worker polled the pending fence"), VidWaitFor([&Fences]() { return Fences->Polls.load() >= 5; }));
+		TestEqual(TEXT("Nothing reached capture_native while the fence is pending"), Fake.GetVideoCaptures().Num(), 0);
+		TestFalse(TEXT("The frame is still queued"), Sender.WaitForVideoIdleForTesting(0.05));
+		TestEqual(TEXT("Nor was it dropped"), Sender.GetVideoStats().Dropped, static_cast<int64>(0));
+
+		Fences->Signal(7);
+		TestTrue(TEXT("Captured once the fence signalled"), Sender.WaitForVideoIdleForTesting());
+		const TArray<FSbtVideoCapture> Captures = Fake.GetVideoCaptures();
+		if (TestEqual(TEXT("One capture"), Captures.Num(), 1))
+		{
+			TestTrue(TEXT("Through capture_native"), Captures[0].bNative);
+		}
+		FSbtFakeVideoTrack* Track = Fake.LastVideoTrack();
+		if (TestNotNull(TEXT("A track"), Track))
+		{
+			TestEqual(TEXT("encode succeeds"), Fake.RunHostEncoder(*Track, 90000, 2000000, true), 0);
+			FScopeLock Lock(&Log->Mutex);
+			if (TestEqual(TEXT("The frame was encoded"), Log->EncodedFirstBytes.Num(), 1))
+			{
+				TestEqual(TEXT("The waiting frame reached the encoder"), static_cast<int32>(Log->EncodedFirstBytes[0]), static_cast<int32>(7));
+			}
+		}
+		TestEqual(TEXT("Captured"), Sender.GetVideoStats().Captured, static_cast<int64>(1));
+		if (Track)
+		{
+			Fake.DestroyHostEncoder(*Track);
+		}
+		Sender.Stop();
+	}
+	TestEqual(TEXT("Nothing reached a destroyed client, track or encoder"), Fake.CallsAfterDestroy.load(), 0);
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCVideoSenderFenceOrderTest,
+	"Open3DBroadcast.Transport.WebRTC.Video.Sender.PendingFenceKeepsCaptureOrder",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCVideoSenderFenceOrderTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCVideoTest;
+	// The worker takes the oldest frame only, as FO3DVideoEncodeQueue::PopReadable does: a newer
+	// frame whose copy finished first waits behind it. Path A, because the fake records each BGRA
+	// capture's first byte and keeps only the last native frame; the worker's wait is the same.
+	FSbtFakeLiveKit Fake;
+	const TSharedRef<FVidFenceStub, ESPMode::ThreadSafe> Fences = MakeShared<FVidFenceStub, ESPMode::ThreadSafe>();
+	FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeVideoApi());
+	Sender.SetVideoFrameReadableForTesting(VidFencePredicate(Fences));
+	if (!VidStartSender(*this, Fake, Sender, VidMakeConfig()))
+	{
+		return false;
+	}
+	const TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> Sink = Sender.CreateVideoSink();
+	if (!TestTrue(TEXT("Video sink created"), Sink.IsValid()))
+	{
+		return false;
+	}
+
+	Fences->Signal(2);
+	TestTrue(TEXT("Frame 1 accepted"), Sink->SubmitFrame(TEXT("Camera"), VidMakeFrame(1, 64, 32), 1.0, TOptional<FQualifiedFrameTime>()));
+	TestTrue(TEXT("Frame 2 accepted"), Sink->SubmitFrame(TEXT("Camera"), VidMakeFrame(2, 64, 32), 1.033, TOptional<FQualifiedFrameTime>()));
+	TestTrue(TEXT("The worker polled the pending fence"), VidWaitFor([&Fences]() { return Fences->Polls.load() >= 5; }));
+	TestEqual(TEXT("The readable newer frame waits behind the pending oldest"), Fake.GetVideoCaptures().Num(), 0);
+
+	Fences->Signal(1);
+	TestTrue(TEXT("Both captured once the oldest fence signalled"), Sender.WaitForVideoIdleForTesting());
+	const TArray<FSbtVideoCapture> Captures = Fake.GetVideoCaptures();
+	if (TestEqual(TEXT("Two captures"), Captures.Num(), 2))
+	{
+		TestEqual(TEXT("Oldest first"), static_cast<int32>(Captures[0].FirstByte), static_cast<int32>(1));
+		TestEqual(TEXT("Then the newer"), static_cast<int32>(Captures[1].FirstByte), static_cast<int32>(2));
+	}
+	TestEqual(TEXT("Nothing dropped"), Sender.GetVideoStats().Dropped, static_cast<int64>(0));
+	Sender.Stop();
 #else
 	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
 #endif
