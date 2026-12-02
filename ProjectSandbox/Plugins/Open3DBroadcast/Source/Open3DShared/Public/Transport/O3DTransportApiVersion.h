@@ -122,6 +122,8 @@
 // WP-V4 is part of 5 as well: IO3DVideoDecoderFactory::Create gained an EO3DVideoDecodeOutput
 // parameter (default GpuNv12, so callers compile unchanged; implementations must add it), and
 // FO3DRuntimeContext gained the video bus (FO3DVideoBus, GetVideoBus) and changed layout again.
+// WP-VC1 is part of 5 as well: FO3DVideoEncoderConfig gained PreferredBackend (unset: Auto), and
+// IO3DVideoEncoderFactory::Create creates only that backend when it is set, with no fallback.
 
 namespace O3DTransport
 {

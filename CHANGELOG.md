@@ -483,6 +483,25 @@ implements the video seams of WP-V2 and changes none of them.
   `Open3DBroadcast.Shared.VideoBus.FansOutToListeners`). The `plugin` test floor rises by 19, to
   656. Not run against Electra or a live MoQ relay.
 
+### Video encoder backend setting (WP-VC1, [ADR 0016](docs/adr/0016-video-over-moq.md))
+
+- **Encoder Backend** on the video capture component (**Encoding**): **Auto** (the default) or
+  **NVIDIA NVENC**. Auto takes the first backend on the machine that encodes the codec. A chosen
+  backend is used or none: when it cannot encode the codec, no video is sent and the Output Log
+  shows one warning; there is no silent fallback to another backend. **Get Capture Stats** gains
+  **Encoder Backend**, the backend encoding the stream (Auto while none runs, or with WebRTC).
+- **`FO3DVideoEncoderFactory` is an ordered backend table** (`DefaultBackends`,
+  `FO3DVideoEncoderBackendEntry` in `O3DVideoEncoderBackends.h`): `Create` tries the rows in
+  order, or only the preferred one; `GetCapabilities` lists every row's backends per codec (now
+  H.264, AV1, VP8 and VP9), in the order `Create` picks them. NVENC is still the only row; each
+  later backend is one more line. The encoding sink reports its encoder's backend
+  (`FO3DVideoEncodingStats::Backend`) and names it in the "Video encoder ready" log line.
+- **Transport API 5** (unreleased, no bump): `FO3DVideoEncoderConfig::PreferredBackend`
+  (`TOptional<EO3DVideoEncoderBackend>`, unset is Auto). WebRTC's host encoder leaves it unset.
+- Tests: 6 more, none needing a GPU (`Open3DBroadcast.Video.EncoderFactory.*` through the new
+  `FO3DVideoEncoderFactoryTestAccess`, `.CaptureComponent.PassesEncoderBackend`,
+  `.EncodingSink.PassesAndReportsBackend`). The `plugin` test floor rises by 6, to 662.
+
 ### Core library (`src/o3ds`)
 
 - `ConcealmentEngine` with a null predictor falls back to `HoldPredictor` (freeze on loss) instead of crashing on the first frame (WP-Q1; CORE-25, maintainer decision 2026-10-07). Every caller passes a predictor today. `src/o3ds/o3ds.h`, included by nothing since `o3ds.cpp` went in #440 and duplicating `o3ds_version.h`, is removed. Test: `core.concealment_tests` ConcealmentEngine_NullPredictor_HoldsLastRealPose.

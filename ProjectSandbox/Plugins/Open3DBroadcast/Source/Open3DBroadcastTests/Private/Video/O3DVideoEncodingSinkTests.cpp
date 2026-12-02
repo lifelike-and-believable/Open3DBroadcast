@@ -45,6 +45,7 @@ namespace O3DVideoEncodingSinkTests
 		int32 Encodes = 0;
 		int32 KeyframeRequests = 0;
 		FIntPoint LastSize = FIntPoint::ZeroValue;
+		TOptional<EO3DVideoEncoderBackend> LastPreferredBackend;
 		TArray<uint8> FirstBytes;
 		bool bFailCreate = false;
 		bool bFailEncode = false;
@@ -107,6 +108,7 @@ namespace O3DVideoEncodingSinkTests
 		virtual TUniquePtr<IO3DVideoEncoder> Create(const FO3DVideoEncoderConfig& Config) const override
 		{
 			++Log->Creates;
+			Log->LastPreferredBackend = Config.PreferredBackend;
 			if (Log->bFailCreate)
 			{
 				return nullptr;
@@ -330,6 +332,37 @@ bool FO3DVideoEncodingSinkNoEncoderTest::RunTest(const FString& Parameters)
 	Fixture.Submit(4, 8, 8);
 	Fixture.Process();
 	TestEqual(TEXT("Encode errors are counted"), Fixture.Sink->GetStats().EncodeErrors, static_cast<int64>(2));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoEncodingSinkBackendTest, "Open3DBroadcast.Video.EncodingSink.PassesAndReportsBackend", O3DB_TEST_FLAGS)
+bool FO3DVideoEncodingSinkBackendTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DVideoEncodingSinkTests;
+	{
+		FFixture Fixture;
+		TestFalse(TEXT("No backend before the first encoder"), Fixture.Sink->GetStats().Backend.IsSet());
+		Fixture.Submit(1);
+		Fixture.Process();
+		TestFalse(TEXT("Auto: the config leaves the backend to the factory"), Fixture.Log->LastPreferredBackend.IsSet());
+		const TOptional<EO3DVideoEncoderBackend> Backend = Fixture.Sink->GetStats().Backend;
+		TestTrue(TEXT("The stats name the running encoder's backend"), Backend.IsSet() && *Backend == EO3DVideoEncoderBackend::NVENC);
+	}
+
+	TSharedRef<FFakeEncoderLog> Log = MakeShared<FFakeEncoderLog>();
+	FO3DVideoEncodingSettings Settings = FFixture::MakeSettings();
+	Settings.PreferredBackend = EO3DVideoEncoderBackend::NVENC;
+	TSharedRef<FO3DVideoEncodingSink, ESPMode::ThreadSafe> Sink = MakeShared<FO3DVideoEncodingSink, ESPMode::ThreadSafe>(
+		MakeShared<FFakeEncodedSink, ESPMode::ThreadSafe>(), MakeShared<FFakeEncoderFactory, ESPMode::ThreadSafe>(Log), Settings);
+	Sink->SubmitFrame(TEXT("cam"), MakeCpuFrame(4, 2, 1), 1.0, TOptional<FQualifiedFrameTime>());
+	FO3DVideoEncodingSinkTestAccess::ProcessPending(*Sink, [](const FO3DVideoFrame&) { return true; });
+	TestTrue(TEXT("A preferred backend reaches the encoder config"), Log->LastPreferredBackend.IsSet() && *Log->LastPreferredBackend == EO3DVideoEncoderBackend::NVENC);
+
+	Log->bFailCreate = true;
+	AddExpectedMessage(TEXT("No video encoder for H.264 at 8x8"), EAutomationExpectedMessageFlags::Contains, 1);
+	Sink->SubmitFrame(TEXT("cam"), MakeCpuFrame(8, 8, 2), 2.0, TOptional<FQualifiedFrameTime>());
+	FO3DVideoEncodingSinkTestAccess::ProcessPending(*Sink, [](const FO3DVideoFrame&) { return true; });
+	TestFalse(TEXT("No backend once no encoder could be created"), Sink->GetStats().Backend.IsSet());
 	return true;
 }
 

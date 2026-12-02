@@ -58,6 +58,8 @@ struct FO3DVideoEncodingSettings
 	double FrameRate = 30.0;
 	/** MoQ: 1 s, the bound on a late join and on recovery after loss (ADR 0016 item 7). */
 	double KeyframeIntervalSec = 1.0;
+	/** FO3DVideoEncoderConfig::PreferredBackend: unset (Auto) lets the factory pick. */
+	TOptional<EO3DVideoEncoderBackend> PreferredBackend;
 	/** Set on every access unit; empty: the subject the sender last sent. */
 	FString SubjectName;
 };
@@ -75,6 +77,8 @@ struct FO3DVideoEncodingStats
 	int64 EncodeErrors = 0;
 	/** Keyframes asked of the encoder after the transport dropped video (ADR 0016 item 9). */
 	int64 KeyframesRequested = 0;
+	/** The backend of the encoder in use; unset while there is none (before the first frame, or no encoder could be created). */
+	TOptional<EO3DVideoEncoderBackend> Backend;
 };
 
 /**
@@ -162,4 +166,6 @@ private:
 	std::atomic<int64> AccessUnitsRefused{ 0 };
 	std::atomic<int64> EncodeErrors{ 0 };
 	std::atomic<int64> KeyframesRequested{ 0 };
+	/** Encoder's EO3DVideoEncoderBackend, or INDEX_NONE without one; read by GetStats on any thread. */
+	std::atomic<int32> ActiveBackend{ INDEX_NONE };
 };

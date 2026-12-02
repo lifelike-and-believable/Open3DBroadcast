@@ -298,9 +298,9 @@ It needs an NVIDIA GPU and a D3D12 or D3D11 RHI: it encodes with the GPU's NVENC
 1. Add an **O3D Sender** to the actor and set it up as in [Adding the Sender Component](#adding-the-sender-component), with **MoQ (Experimental)** as the transport.
 2. Add **O3D Sender Video Capture (Experimental)** to the same actor.
 3. Set **Source Texture** to a Media Texture (the output of a Media Player) or a Texture Render Target 2D.
-4. Optionally set **Stream Label** (default `video`), **Target Frame Rate** (default 30), and under **Encoding**: **Codec** (H.264 or AV1), **Rate Control** (CBR by default), **Bitrate Kbps** (default 6000) and **Keyframe Interval Seconds** (default 1; a receiver that joins or loses a frame waits up to this long for a picture).
+4. Optionally set **Stream Label** (default `video`), **Target Frame Rate** (default 30), and under **Encoding**: **Codec** (H.264 or AV1), **Encoder Backend** (**Auto**, the default, or **NVIDIA NVENC**), **Rate Control** (CBR by default), **Bitrate Kbps** (default 6000) and **Keyframe Interval Seconds** (default 1; a receiver that joins or loses a frame waits up to this long for a picture).
 
-The component starts with Play and binds to the sender once its transport runs; until then the Output Log shows one warning. If the GPU cannot encode the chosen codec (for example AV1 on a GPU without it, or any codec without an NVIDIA GPU), the Output Log shows an error and no video is sent. **Get Capture Stats** returns the frames captured and dropped; frames are dropped, newest first, when the encoder or the network falls behind.
+The component starts with Play and binds to the sender once its transport runs; until then the Output Log shows one warning. If the GPU cannot encode the chosen codec (for example AV1 on a GPU without it, or any codec without an NVIDIA GPU), the Output Log shows an error and no video is sent. If you choose an **Encoder Backend** rather than **Auto** and it cannot encode the codec on this machine, the Output Log shows a warning and no video is sent; another backend is never used in its place. **Get Capture Stats** returns the frames captured and dropped and the encoder backend in use; frames are dropped, newest first, when the encoder or the network falls behind.
 
 ---
 
