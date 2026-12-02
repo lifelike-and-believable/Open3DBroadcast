@@ -7,7 +7,8 @@ dependency that a user could substitute.
 ## How this list was produced
 
 For `v0.2.1` (commit `2922b81`), from the moq-ffi sources at that commit, with its
-`Cargo.lock`:
+`Cargo.lock` (`v0.2.2`, commit `8988191`, has the same `Cargo.lock` byte for byte, so this list
+and `CRATE_LICENSES.md` were not regenerated):
 
 - **What is linked.** `cargo tree --locked --features with_moq_draft18 --target
   x86_64-pc-windows-msvc -e normal,no-proc-macro`: the crates the DLL is built from,
@@ -219,6 +220,10 @@ were located directly in `bin/Win64/Release/moq_ffi.dll` (`v0.2.1`, scanned
 | s2n-bignum | **No** | The only `BIGNUM` hits are BoringSSL error strings (`BIGNUM_TOO_LONG`, `BIGNUM_OUT_OF_RANGE`), not s2n-bignum routines — consistent with `crypto/fipsmodule/CMakeLists.txt` gating it on `UNIX` |
 | ffmpeg / OpenH264 | **No** | 0 hits (unlike `livekit_ffi.dll` — see that directory's notices) |
 | Mbed TLS | **No** | 0 `mbedtls_` hits |
+
+The `v0.2.2` DLL (2026-12-02) has the same picture: AWS-LC, jitterentropy and mlkem-native
+markers present (the counts differ a little from the table), none for Mbed TLS, ffmpeg or
+OpenH264.
 
 So the BSD-3-Clause jitterentropy attribution **does** attach on Windows, and
 s2n-bignum's `Apache-2.0 OR ISC OR MIT-0` terms do **not** (though they would on

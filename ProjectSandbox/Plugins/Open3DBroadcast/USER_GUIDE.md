@@ -538,7 +538,7 @@ MoQ transport is Experimental: draft-ietf-moq-transport-18; relays must speak dr
 
 **Cloudflare's hosted relay:**
 
-The plugin has not been run against Cloudflare's draft-18 relay yet. The moq-ffi library it uses (v0.2.1) has: its live tests (18, including bursts on three tracks) pass against that relay on Linux and Windows. The steps follow Cloudflare's documentation ([MoQ](https://developers.cloudflare.com/moq/), [Use the API](https://developers.cloudflare.com/moq/use-the-api/)) and what the library's tests saw.
+The plugin has not been run against Cloudflare's draft-18 relay yet. The moq-ffi library it uses (v0.2.2) has: its live tests (18, including bursts on three tracks) pass against that relay on Linux and Windows. The steps follow Cloudflare's documentation ([MoQ](https://developers.cloudflare.com/moq/), [Use the API](https://developers.cloudflare.com/moq/use-the-api/)) and what the library's tests saw.
 
 1. In the Cloudflare dashboard, open **Media > Realtime > MoQ Relay** (or use Cloudflare's API) and create a relay. You get two relay tokens: one for publish and subscribe, and one for subscribe only.
 2. **Relay URL** on both ends: `https://draft-18.cloudflare.mediaoverquic.com`. Cloudflare documents the URL as this address with the token as its path (`https://draft-18.cloudflare.mediaoverquic.com/<token>`); the transport builds that URL itself from **Relay URL** and **Relay Token** when it connects.
