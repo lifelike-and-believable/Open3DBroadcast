@@ -88,6 +88,7 @@ Still open:
 | `NOTICE.md` | Index of the notices that ship with the DLL | (text file, not hashed) |
 | `THIRD_PARTY_LICENSES_RUST.md` | Licences of the Rust crates linked into the DLL (`cargo about`) | (text file, not hashed) |
 | `THIRD_PARTY_LICENSES_LIBWEBRTC.md` | libwebrtc's `LICENSE.md`, from the pinned libwebrtc build | (text file, not hashed) |
+| `PATENTS_LIBWEBRTC.txt`, `PATENTS_LIBVPX.txt`, `PATENTS_LIBAOM.txt` | Patent grants: Google's for webrtc and for libvpx (VP8/VP9), and the AOMedia Patent License 1.0 for AV1 | (text files, not hashed) |
 
 Only Win64 artifacts are shipped. `Open3DTransportWebRTC.Build.cs` throws if the
 `.lib`, header, or DLL is missing, so other platforms currently cannot build this
@@ -109,6 +110,12 @@ zip while one is missing.
   `livekit-protocol` are Apache-2.0 and are statically linked (with LTO) into
   the shipped DLL, Apache-2.0 section 4 attribution and NOTICE obligations attach to
   redistributing it regardless of the wrapper's MIT declaration.
+- **Patent grants.** The pinned libwebrtc zip has no `PATENTS` files, so livekit-ffi commits
+  the grants of webrtc, libvpx and libaom (`PATENTS_LIBWEBRTC.txt`, `PATENTS_LIBVPX.txt`,
+  `PATENTS_LIBAOM.txt`; livekit-ffi PR #22) and ships them in every release zip from the next
+  release on. The v0.6.0 asset predates them, so they and the matching `NOTICE.md` are taken
+  from livekit-ffi `main` at `c9ec7009246a75c263cdbb51b3a64adb91f6634a`; the DLL is unchanged.
+  At the next refresh they come from the asset like the other notices.
 - **No MPL-2.0 code.** TLS trusts the OS certificate store, so `webpki-roots` is not linked in.
 - Do not edit the notices by hand: the Rust file is regenerated for every release from
   `livekit_ffi/about.toml` and `about.hbs` in livekit-ffi.
