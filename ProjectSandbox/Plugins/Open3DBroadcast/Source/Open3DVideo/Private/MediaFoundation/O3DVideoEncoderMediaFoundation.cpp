@@ -432,7 +432,7 @@ bool FO3DMftH264Session::OpenDevice(IDXGIAdapter* Adapter, FString& OutError)
 		return false;
 	}
 	// The MFT's threads and Encode share the device (IMFDXGIDeviceManager requires this).
-	Multithread->SetMultithreadProtected(TRUE);
+	Multithread->SetMultithreadProtected(1);
 	if (FAILED(Device->QueryInterface(IID_PPV_ARGS(&VideoDevice))) || FAILED(Context->QueryInterface(IID_PPV_ARGS(&VideoContext))))
 	{
 		OutError = TEXT("the D3D11 device has no video support");
@@ -474,23 +474,23 @@ bool FO3DMftH264Session::OpenTransform(IMFActivate* InActivate, FString& OutErro
 		return false;
 	}
 	// Hardware MFTs are asynchronous; the event loop in Encode drives only that model.
-	if (!MFGetAttributeUINT32(Attributes, MF_TRANSFORM_ASYNC, FALSE))
+	if (!MFGetAttributeUINT32(Attributes, MF_TRANSFORM_ASYNC, 0))
 	{
 		OutError = TEXT("the MFT is not asynchronous");
 		return false;
 	}
-	Result = Attributes->SetUINT32(MF_TRANSFORM_ASYNC_UNLOCK, TRUE);
+	Result = Attributes->SetUINT32(MF_TRANSFORM_ASYNC_UNLOCK, 1);
 	if (FAILED(Result))
 	{
 		OutError = FString::Printf(TEXT("MF_TRANSFORM_ASYNC_UNLOCK was refused (%ls)"), *HResultText(Result));
 		return false;
 	}
-	if (!MFGetAttributeUINT32(Attributes, MF_SA_D3D11_AWARE, FALSE))
+	if (!MFGetAttributeUINT32(Attributes, MF_SA_D3D11_AWARE, 0))
 	{
 		OutError = TEXT("the MFT does not take D3D11 surfaces");
 		return false;
 	}
-	Attributes->SetUINT32(MF_LOW_LATENCY, TRUE);
+	Attributes->SetUINT32(MF_LOW_LATENCY, 1);
 	Result = Transform->ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, reinterpret_cast<ULONG_PTR>(DeviceManager.Get()));
 	if (FAILED(Result))
 	{
@@ -645,12 +645,12 @@ bool FO3DMftH264Session::CreateConverter(FString& OutError)
 	VideoContext->VideoProcessorSetStreamColorSpace(Processor, 0, &InputSpace);
 	VideoContext->VideoProcessorSetOutputColorSpace(Processor, &OutputSpace);
 	VideoContext->VideoProcessorSetStreamFrameFormat(Processor, 0, D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE);
-	VideoContext->VideoProcessorSetStreamAutoProcessingMode(Processor, 0, FALSE);
+	VideoContext->VideoProcessorSetStreamAutoProcessingMode(Processor, 0, 0);
 	// The capture's texture may be larger than the picture, and an odd picture loses its last row or column.
 	const RECT Rect = { 0, 0, static_cast<LONG>(Settings.Width), static_cast<LONG>(Settings.Height) };
-	VideoContext->VideoProcessorSetStreamSourceRect(Processor, 0, TRUE, &Rect);
-	VideoContext->VideoProcessorSetStreamDestRect(Processor, 0, TRUE, &Rect);
-	VideoContext->VideoProcessorSetOutputTargetRect(Processor, TRUE, &Rect);
+	VideoContext->VideoProcessorSetStreamSourceRect(Processor, 0, 1, &Rect);
+	VideoContext->VideoProcessorSetStreamDestRect(Processor, 0, 1, &Rect);
+	VideoContext->VideoProcessorSetOutputTargetRect(Processor, 1, &Rect);
 
 	for (int32 Index = 0; Index < NumInputSurfaces; ++Index)
 	{
@@ -676,7 +676,7 @@ bool FO3DMftH264Session::CreateConverter(FString& OutError)
 		TComPtr<IMFMediaBuffer> Buffer;
 		if (SUCCEEDED(Result))
 		{
-			Result = MFCreateDXGISurfaceBuffer(__uuidof(ID3D11Texture2D), Surface.Texture, 0, FALSE, &Buffer);
+			Result = MFCreateDXGISurfaceBuffer(__uuidof(ID3D11Texture2D), Surface.Texture, 0, 0, &Buffer);
 		}
 		if (SUCCEEDED(Result))
 		{
@@ -829,7 +829,7 @@ bool FO3DMftH264Session::Encode(ID3D11VideoProcessorInputView* Input, double Cap
 	FInputSurface& Surface = Surfaces[SurfaceIndex];
 
 	D3D11_VIDEO_PROCESSOR_STREAM Stream = {};
-	Stream.Enable = TRUE;
+	Stream.Enable = 1;
 	Stream.pInputSurface = Input;
 	HRESULT Result = VideoContext->VideoProcessorBlt(Processor, Surface.View, 0, 1, &Stream);
 	if (FAILED(Result))
@@ -1000,7 +1000,7 @@ bool FO3DMftH264Session::ProcessOneOutput(TArray<FO3DVideoAccessUnit>& OutAccess
 	TArray<uint8> Data(Bytes, static_cast<int32>(FMath::Min<DWORD>(Length, MAX_int32)));
 	Contiguous->Unlock();
 
-	bool bKeyframe = MFGetAttributeUINT32(Sample, MFSampleExtension_CleanPoint, FALSE) != 0;
+	bool bKeyframe = MFGetAttributeUINT32(Sample, MFSampleExtension_CleanPoint, 0) != 0;
 	O3DVideo::PrepareMftH264AccessUnit(Data, bKeyframe, ParameterSets);
 
 	if (Pending.Num() == 0)
