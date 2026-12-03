@@ -20,7 +20,7 @@ at the end, along with the evidence for that claim.
 Up to livekit_ffi v0.2.7, `livekit_ffi.dll` (the WebRTC transport's LiveKit
 client) statically linked ffmpeg (LGPL) and OpenH264, which LiveKit's prebuilt
 libwebrtc brought in with H.264 enabled (ADR 0002, ADR 0018). The DLL here is livekit_ffi
-v0.6.0, built against a libwebrtc with H.264 disabled (`rtc_use_h264 = false`),
+v0.6.1, built against a libwebrtc with H.264 disabled (`rtc_use_h264 = false`),
 so neither is in it. CI checks every binary of the plugin and of the Fab package
 for them (`Build/Scripts/check-no-video-codecs.sh`); plan and history:
 `docs/webrtc-codec-removal-plan.md` in the repository.
@@ -66,7 +66,7 @@ no CRC++ code ships.
 | Component | Version | License | Text | Consumed by | Shipped binaries |
 | --- | --- | --- | --- | --- | --- |
 | NNG (nanomsg-next-gen) | 1.12.5 | MIT | [`Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt`](Source/Open3DTransportNNG/ThirdParty/nng/LICENSE.txt) | `Open3DTransportNNG` | `Source/Open3DTransportNNG/ThirdParty/nng/lib/Win64/nng.lib` |
-| livekit_ffi | 0.6.0 | MIT | [`Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/LICENSE`](Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/LICENSE); bundled code: see "livekit_ffi" below | `Open3DTransportWebRTC` | `Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/bin/Win64/livekit_ffi.dll`, `Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/lib/Win64/livekit_ffi.dll.lib` |
+| livekit_ffi | 0.6.1 | MIT | [`Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/LICENSE`](Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/LICENSE); bundled code: see "livekit_ffi" below | `Open3DTransportWebRTC` | `Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/bin/Win64/livekit_ffi.dll`, `Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/lib/Win64/livekit_ffi.dll.lib` |
 | moq-ffi | `v0.2.3`, commit `2306053` (IETF draft-18) | MIT | [`Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE`](Source/Open3DTransportMoQ/ThirdParty/moq-ffi/LICENSE) | `Open3DTransportMoQ` | `Source/Open3DTransportMoQ/ThirdParty/moq-ffi/bin/Win64/Release/moq_ffi.dll`, `Source/Open3DTransportMoQ/ThirdParty/moq-ffi/lib/Win64/Release/moq_ffi.dll.lib` |
 
 The "Shipped binaries" column is machine-checked: `Build/Scripts/fab-package.py` fails the Fab zip
@@ -82,7 +82,7 @@ The plugin ships no Opus code: `Open3DShared` links Unreal Engine's own `libOpus
 
 `livekit_ffi.dll` is a statically linked Rust binary built from
 [`lifelike-and-believable/livekit-ffi`](https://github.com/lifelike-and-believable/livekit-ffi).
-Provenance (release v0.6.0) and artifact hashes are in
+Provenance (release v0.6.1) and artifact hashes are in
 [`README.md`](Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/README.md) next to it, and
 the notice index in
 [`NOTICE.md`](Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/NOTICE.md).
@@ -142,7 +142,7 @@ Two components get files of their own, both detailed in the notices file:
    copyright lines and licence text are in
    [`JITTERENTROPY-LICENSE.txt`](Source/Open3DTransportMoQ/ThirdParty/moq-ffi/JITTERENTROPY-LICENSE.txt).
 
-Like `livekit_ffi.dll` v0.6.0, this binary was scanned and contains **no**
+Like `livekit_ffi.dll` v0.6.1, this binary was scanned and contains **no**
 ffmpeg or OpenH264.
 
 ---
@@ -180,7 +180,7 @@ election if it shipped. It does not, and this was verified rather than assumed:
 - Every binary in the plugin tree was scanned for `mbedtls_*` symbols —
   `flatbuffers.lib` (since removed), `opus.lib` (since replaced by the engine's `libOpus`), `nng.lib`, `moq_ffi.dll`,
   `moq_ffi.dll.lib`, and `livekit_ffi.dll` and `livekit_ffi.dll.lib` (the v0.2.x build that
-  was scanned then; this file records no scan of v0.4.0 or v0.6.0).
+  was scanned then; this file records no scan of v0.4.0, v0.6.0 or v0.6.1).
   **All seven contain zero matches.** The o3ds core, FlatBuffers and CRC++ now ship as
   source (§1, §2) and contain no Mbed TLS code.
 - `nng.lib` does export the `nng_tls_config_*` / `nng_tls_engine_*` API surface,
