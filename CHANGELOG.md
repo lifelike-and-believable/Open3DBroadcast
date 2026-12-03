@@ -752,6 +752,20 @@ implements the video seams of WP-V2 and changes none of them.
 
 ### Fixed
 
+- **WebRTC: a second video track is sent in the codec it asked for** (WP-F12; livekit_ffi
+  v0.6.1). On LiveKit Cloud, a video track published on a connection after another one with a
+  different codec was answered with, and sent as, the first track's codec. The LiveKit SFU takes
+  its codec list for a connection from the first video m-section, and the LiveKit SDK offered
+  only the requested codec. livekit_ffi now offers the sender's other video codecs after the
+  requested one, which stays first and is the one negotiated (livekit-ffi PR #23). A local
+  `livekit-server` did not show the problem. `ThirdParty/livekit_ffi` moves to the v0.6.1 release
+  asset (commit `85d84a9`): `livekit_ffi.dll` is new; the import library and `livekit_ffi.h` are
+  unchanged (ABI 1.1), and of the notices only the crate's own version number in
+  `THIRD_PARTY_LICENSES_RUST.md` changes. The patent grants now come from the release zip
+  (same text). No plugin source change, not a wire change. Not verified: the UE build and the
+  automation tests (CI runs them), and two tracks with different codecs from the plugin on
+  LiveKit Cloud (livekit-ffi's own end-to-end test covers the library).
+
 - WebRTC video with a host encoder (WP-VC6; [ADR 0016](docs/adr/0016-video-over-moq.md),
   [ADR 0018](docs/adr/0018-webrtc-and-video-in-fab-1-0.md)): the sender no longer hands
   livekit_ffi a texture whose copy the GPU has not finished. The video capture component writes

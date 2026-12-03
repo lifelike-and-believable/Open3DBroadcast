@@ -5864,7 +5864,7 @@ SOFTWARE.
 ## MIT License
 
 Used by:
-- [livekit_ffi 0.6.0](https://crates.io/crates/livekit_ffi)
+- [livekit_ffi 0.6.1](https://crates.io/crates/livekit_ffi)
 - [pbjson-types 0.6.0](https://github.com/influxdata/pbjson)
 - [pbjson 0.6.0](https://github.com/influxdata/pbjson)
 

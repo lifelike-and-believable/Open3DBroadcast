@@ -17,26 +17,40 @@ without pulling a WebRTC stack into the Unreal build.
 | Item | Value |
 | --- | --- |
 | Repository | https://github.com/lifelike-and-believable/livekit-ffi (crate directory `livekit_ffi/`; formerly `livekit-ffi-ue`) |
-| Release tag | `v0.6.0` (2026-12-01), livekit_ffi 0.6.0, ABI 1.1 |
-| Commit | `ec1ebfe30ffb54025e8780ed84fff0cba3a07981` (`main`) |
-| Release asset | `livekit-ffi-plugin-windows-x64.zip`, SHA256 `FFE2D1419D3ED5FD32775505A6038B361AAF962BC261CDD7FFE13C41E411E2DE` |
-| Build host | GitHub Actions `windows-latest`, via `.github/workflows/build-ffi.yml` (`workflow_dispatch` run 46746965828, 2026-12-01) |
+| Release tag | `v0.6.1` (2026-12-03), livekit_ffi 0.6.1, ABI 1.1 |
+| Commit | `85d84a9ad2fac583416f3d4dcce6ed879c8eb976` (`main`) |
+| Release asset | `livekit-ffi-plugin-windows-x64.zip`, SHA256 `70C77D718021384961DCFC4661A1E633C9F5EFA92DF98876A1A33B44AC01029A` |
+| Build host | GitHub Actions `windows-latest`, via `.github/workflows/build-ffi.yml` (`release` run 47181275601, 2026-12-03) |
 | Build profile | `cargo build --release --features with_livekit`, target `x86_64-pc-windows-msvc`, `lto = true`, `RUSTFLAGS: -C target-feature=+crt-static` |
 | Toolchain | rustc 1.87.0 (pinned by the workflow) |
 | LiveKit SDK | `livekit` 0.7.24 / `livekit-api` 0.4.9 / `livekit-protocol` 0.5.1 (all `=`-pinned upstream, with the `rustls-tls-native-roots` feature so TLS uses the OS certificate store) |
-| WebRTC | `libwebrtc` 0.3.19 via `webrtc-sys` 0.3.16 (both vendored in the fork's `vendor/` with the host-codec patches of PR #21), statically linked against the H.264-free libwebrtc pinned in the fork's `libwebrtc.lock.json`: release `libwebrtc-m137-noh264-1` (`libwebrtc-win-x64-release-noh264.zip`, SHA256 `25d0d7aeea722fc9688e39e3f391f5bb88740ec4d740dd7d3993a4436317163d`), `m137_release`, built from fork commit `9a7481070fddd1e8baacd07d5c228cec468c56a6` with `rtc_use_h264 = false`. The pin is unchanged from v0.4.0 |
+| WebRTC | `libwebrtc` 0.3.19 via `webrtc-sys` 0.3.16 (both vendored in the fork's `vendor/` with the host-codec patches of PR #21 and the codec-preference patch of PR #23), statically linked against the H.264-free libwebrtc pinned in the fork's `libwebrtc.lock.json`: release `libwebrtc-m137-noh264-1` (`libwebrtc-win-x64-release-noh264.zip`, SHA256 `25d0d7aeea722fc9688e39e3f391f5bb88740ec4d740dd7d3993a4436317163d`), `m137_release`, built from fork commit `9a7481070fddd1e8baacd07d5c228cec468c56a6` with `rtc_use_h264 = false`. The pin is unchanged from v0.4.0 |
 | Wrapper license | MIT, `LICENSE` in this folder (copied from the fork's root) |
 
 The DLL, import library, header and notices in this tree are the files of the release asset
 (the zip stores the DLL and `.lib` under `bin/Win64/Release/` and `lib/Win64/Release/`; here they
 are in `bin/Win64/` and `lib/Win64/`). The DLL and import library are byte-identical to the asset.
 The header has the same content with LF line endings (the zip has CRLF; `.gitattributes` stores
-text as LF), and the three notice files are likewise stored with LF. The crate versions are read
+text as LF), and the notice files are likewise stored with LF. The crate versions are read
 from the fork's `Cargo.toml` and `Cargo.lock` at the tag. The `.pdb` is not in the tree.
 
 `build-ffi.yml` runs `tools/check-no-video-codecs.ps1` on the release DLL as a hard gate, and
 `Build/Scripts/check-no-video-codecs.sh` passes on this DLL (no ffmpeg or OpenH264; see
 `docs/webrtc-codec-removal-plan.md`).
+
+### What changed from v0.6.0
+
+- Each video track gets the codec it asked for (livekit-ffi PR #23). On LiveKit Cloud a second
+  video track on the same connection with another codec was answered with, and sent as, the
+  first track's codec: the LiveKit SFU takes its codec list for a connection from the first
+  video m-section, and the SDK offered only the requested codec. The vendored `webrtc-sys` now
+  lists the sender's other video codecs after the requested one, which stays first and is the
+  one negotiated. A local `livekit-server` did not show the problem.
+- Notices (PR #22): the patent grants and the matching `NOTICE.md` are now in the release zip.
+  The copies here were already those files; only `THIRD_PARTY_LICENSES_RUST.md` changes, by the
+  crate's own version number.
+- Not changed: the C ABI (1.1), `include/livekit_ffi.h` and the import library, which is
+  byte-identical to the v0.6.0 one. The plugin's source is unchanged.
 
 ### What changed from v0.4.0
 
@@ -80,8 +94,8 @@ Still open:
 
 | Relative Path | Description | SHA256 |
 | --- | --- | --- |
-| `bin/Win64/livekit_ffi.dll` | Runtime DLL loaded by the WebRTC transport (20,961,280 bytes) | `20D7DEEDB9D7EC28252769B2DF79013CEA3AB76BC480B3E1A929447C40D14202` |
-| `livekit_ffi.pdb` (not in the tree; in the v0.6.0 release asset, see `Build/README.md`, "Debug symbols") | Debug symbols for crash triage (15,060,992 bytes) | `4C92A02221344B3DE68E5E4FC0BA91C218A45BBF753027A5D1C9F8B54A7ECB4F` |
+| `bin/Win64/livekit_ffi.dll` | Runtime DLL loaded by the WebRTC transport (20,965,888 bytes) | `DE3502F4426C830073478BA7D2588B8D4A27C5A44B7F296BBC6F67CF4FE2885A` |
+| `livekit_ffi.pdb` (not in the tree; in the v0.6.1 release asset, see `Build/README.md`, "Debug symbols") | Debug symbols for crash triage (15,069,184 bytes) | `B897D407458D61D4394718CD4397609434703C04623FF7C0BC58B200A1CA4BDC` |
 | `lib/Win64/livekit_ffi.dll.lib` | Import library linked at build time (135,680 bytes) | `FC5A15FCB4F2FECC6407ABE2C963E926DB387D42671D4AF07467581E36155D4E` |
 | `include/livekit_ffi.h` | C API header, ABI 1.1 (matches the DLL) | (text file, not hashed) |
 | `LICENSE` | The wrapper's MIT license | (text file, not hashed) |
@@ -112,10 +126,8 @@ zip while one is missing.
   redistributing it regardless of the wrapper's MIT declaration.
 - **Patent grants.** The pinned libwebrtc zip has no `PATENTS` files, so livekit-ffi commits
   the grants of webrtc, libvpx and libaom (`PATENTS_LIBWEBRTC.txt`, `PATENTS_LIBVPX.txt`,
-  `PATENTS_LIBAOM.txt`; livekit-ffi PR #22) and ships them in every release zip from the next
-  release on. The v0.6.0 asset predates them, so they and the matching `NOTICE.md` are taken
-  from livekit-ffi `main` at `c9ec7009246a75c263cdbb51b3a64adb91f6634a`; the DLL is unchanged.
-  At the next refresh they come from the asset like the other notices.
+  `PATENTS_LIBAOM.txt`; livekit-ffi PR #22) and ships them in every release zip since v0.6.1.
+  The copies here are the ones in the v0.6.1 asset, like the other notices.
 - **No MPL-2.0 code.** TLS trusts the OS certificate store, so `webpki-roots` is not linked in.
 - Do not edit the notices by hand: the Rust file is regenerated for every release from
   `livekit_ffi/about.toml` and `about.hbs` in livekit-ffi.
