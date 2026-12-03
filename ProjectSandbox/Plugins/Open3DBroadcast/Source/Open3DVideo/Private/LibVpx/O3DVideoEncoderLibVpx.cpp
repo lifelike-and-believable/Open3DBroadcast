@@ -14,7 +14,9 @@
 
 namespace
 {
-	int32 ClampBitrate(int64 BitrateBps)
+	// Named for this file, as IsEncoderSupportedOnCpu: a unity build puts the other encoders' and
+	// the LibVpx decoder's anonymous namespaces in the same translation unit.
+	int32 ClampLibVpxBitrate(int64 BitrateBps)
 	{
 		// AVCodecs keeps bitrates as int32; 1 kbit/s is the least that makes sense.
 		return static_cast<int32>(FMath::Clamp<int64>(BitrateBps, 1000, MAX_int32));
@@ -24,7 +26,7 @@ namespace
 	void ApplyRates(FVideoEncoderConfig& Out, const FO3DVideoEncoderConfig& In)
 	{
 		Out.TargetFramerate = static_cast<uint32>(FMath::Max(1.0, FMath::RoundToDouble(In.FrameRate)));
-		Out.TargetBitrate = ClampBitrate(In.BitrateBps);
+		Out.TargetBitrate = ClampLibVpxBitrate(In.BitrateBps);
 		// The VP9 wrapper opens its session at MinBitrate (VideoEncoderLibVpxVP9.hpp,
 		// InitAndSetControlSettings) and takes later changes from Bitrates[0][0] (ApplyConfig).
 		Out.MinBitrate = Out.TargetBitrate;
@@ -61,7 +63,7 @@ namespace
 	}
 
 	template <typename TAVConfig>
-	bool IsSupportedOnCpu()
+	bool IsEncoderSupportedOnCpu()
 	{
 		return FVideoEncoder::IsSupported<FVideoResourceCPU, TAVConfig>(FAVDevice::GetSoftwareDevice(), MakeShared<FAVInstance>());
 	}
@@ -72,9 +74,9 @@ bool FO3DVideoEncoderLibVpx::IsCodecSupported(EO3DVideoCodec Codec)
 	switch (Codec)
 	{
 	case EO3DVideoCodec::VP8:
-		return IsSupportedOnCpu<FVideoEncoderConfigVP8>();
+		return IsEncoderSupportedOnCpu<FVideoEncoderConfigVP8>();
 	case EO3DVideoCodec::VP9:
-		return IsSupportedOnCpu<FVideoEncoderConfigVP9>();
+		return IsEncoderSupportedOnCpu<FVideoEncoderConfigVP9>();
 	default:
 		return false;
 	}

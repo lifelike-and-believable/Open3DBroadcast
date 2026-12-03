@@ -98,6 +98,82 @@ namespace
 		return O3DVideo::Nv12ToI420(Nv12, Crop.Left, Crop.Top, Picture.GetWidth(), Picture.GetHeight(), OutFrame);
 	}
 #endif
+
+#if PLATFORM_WINDOWS && UE_VERSION_NEWER_THAN_OR_EQUAL(5, 9, 0)
+	/**
+	 * Copies a UE 5.9 AV1DecoderElectra picture as I420. 5.9 replaced the NV12 image buffer with
+	 * separate Y, U and V planes in CPU memory (5.9 ElectraMediaAV1Decoder.cpp,
+	 * FVideoDecoderOutputAV1Electra::GetYUVAPlaneDesc; ElectraTextureSampleYUVAPlanes.h), each in
+	 * its own buffer or all in one. 8-bit samples only: the sender encodes AV1 Main, 8-bit.
+	 */
+	bool CopyYuvaPlanes(const IElectraDecoderVideoOutput& Picture, FO3DDecodedVideoFrame& OutFrame)
+	{
+		IElectraDecoderVideoOutputYUVAPlanes* Planes = static_cast<IElectraDecoderVideoOutputYUVAPlanes*>(
+			Picture.GetPlatformOutputHandle(EElectraDecoderPlatformOutputHandleType::YUVAPlanes));
+		if (Planes == nullptr)
+		{
+			return false;
+		}
+		// The decoder moves the description out, so it is asked once per picture.
+		const TOptional<FElectraTextureSampleYUVAPlaneDesc> Desc = Planes->GetYUVAPlaneDesc();
+		const FElectraVideoDecoderOutputCropValues Crop = Picture.GetCropValues();
+		const int32 Width = Picture.GetWidth();
+		const int32 Height = Picture.GetHeight();
+		if (!Desc.IsSet() || Width <= 0 || Height <= 0 || Crop.Left < 0 || Crop.Top < 0 || (Crop.Left % 2) != 0 || (Crop.Top % 2) != 0)
+		{
+			return false;
+		}
+
+		// Copies the Columns by Rows window at (Left, Top) of one plane; false when it is not inside
+		// the plane or the plane's storage.
+		const FElectraTextureSampleYUVAPlaneDesc& Description = Desc.GetValue();
+		auto CopyPlane = [&Description](int32 Index, int32 Left, int32 Top, int32 Columns, int32 Rows, TArray<uint8>& Out) -> bool
+		{
+			const FElectraTextureSampleYUVAPlaneDesc::FPlane& Plane = Description.Planes[Index];
+			const int64 Pitch = Plane.BytesPerRow;
+			if (Plane.Address == nullptr || Plane.BytesPerPixel != 1 || Pitch < Plane.Dimension.X
+				|| Left + Columns > Plane.Dimension.X || Top + Rows > Plane.Dimension.Y)
+			{
+				return false;
+			}
+			const uint8* Source = static_cast<const uint8*>(Plane.Address);
+			const TSharedPtr<TArray64<uint8>, ESPMode::ThreadSafe>& Storage = Plane.Buffer.IsValid() ? Plane.Buffer : Description.Buffer;
+			const int64 EndOfWindow = (Top + Rows - 1) * Pitch + Left + Columns;
+			if (Storage.IsValid() && (Source < Storage->GetData() || (Source - Storage->GetData()) + EndOfWindow > Storage->Num()))
+			{
+				return false;
+			}
+			Out.SetNumUninitialized(Columns * Rows);
+			for (int32 Row = 0; Row < Rows; ++Row)
+			{
+				FMemory::Memcpy(Out.GetData() + Row * Columns, Source + (Top + Row) * Pitch + Left, Columns);
+			}
+			return true;
+		};
+
+		const int32 ChromaWidth = (Width + 1) / 2;
+		const int32 ChromaHeight = (Height + 1) / 2;
+		TArray<uint8> PlaneY;
+		TArray<uint8> PlaneU;
+		TArray<uint8> PlaneV;
+		if (!CopyPlane(FElectraTextureSampleYUVAPlaneDesc::Y, Crop.Left, Crop.Top, Width, Height, PlaneY)
+			|| !CopyPlane(FElectraTextureSampleYUVAPlaneDesc::U, Crop.Left / 2, Crop.Top / 2, ChromaWidth, ChromaHeight, PlaneU)
+			|| !CopyPlane(FElectraTextureSampleYUVAPlaneDesc::V, Crop.Left / 2, Crop.Top / 2, ChromaWidth, ChromaHeight, PlaneV))
+		{
+			return false;
+		}
+		OutFrame.Format = EO3DDecodedVideoFormat::I420;
+		OutFrame.Width = Width;
+		OutFrame.Height = Height;
+		OutFrame.StrideY = Width;
+		OutFrame.StrideU = ChromaWidth;
+		OutFrame.StrideV = ChromaWidth;
+		OutFrame.PlaneY = MoveTemp(PlaneY);
+		OutFrame.PlaneU = MoveTemp(PlaneU);
+		OutFrame.PlaneV = MoveTemp(PlaneV);
+		return true;
+	}
+#endif
 }
 
 FO3DVideoDecoderElectra::~FO3DVideoDecoderElectra()
@@ -326,6 +402,12 @@ bool FO3DVideoDecoderElectra::CopyPicture(const IElectraDecoderVideoOutput& Pict
 	IMFSample* Sample = static_cast<IMFSample*>(Picture.GetPlatformOutputHandle(EElectraDecoderPlatformOutputHandleType::MFSample));
 	if (Sample == nullptr)
 	{
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 9, 0)
+		if (Picture.GetPlatformOutputHandle(EElectraDecoderPlatformOutputHandleType::YUVAPlanes) != nullptr)
+		{
+			return CopyYuvaPlanes(Picture, OutFrame);
+		}
+#endif
 #if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
 		return CopyImageBuffer(Picture, OutFrame);
 #else

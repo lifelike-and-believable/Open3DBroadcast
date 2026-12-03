@@ -81,8 +81,17 @@ protected:
 		}
 		// FVideoResourceCUDA does not destroy an array it is given (its destructor frees only
 		// what it imported), so this class does.
+		// UE 5.9 adds FVideoDescriptor::ColorMatrix and takes it before the raw descriptor; the
+		// picture keeps the matrix NVDEC asked for.
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 9, 0)
+		const FVideoDescriptor PictureDescriptor(EVideoFormat::NV12, Descriptor.Width, Descriptor.Height, Descriptor.ColorMatrix,
+			FVideoDescriptor(EVideoFormat::R8, Descriptor.Width, RawHeight));
+#else
+		const FVideoDescriptor PictureDescriptor(EVideoFormat::NV12, Descriptor.Width, Descriptor.Height,
+			FVideoDescriptor(EVideoFormat::R8, Descriptor.Width, RawHeight));
+#endif
 		return MakeShared<FVideoResourceCUDA>(Device.ToSharedRef(), Array, FAVLayout(Descriptor.Width, 0, Descriptor.Width * RawHeight),
-			FVideoDescriptor(EVideoFormat::NV12, Descriptor.Width, Descriptor.Height, FVideoDescriptor(EVideoFormat::R8, Descriptor.Width, RawHeight)));
+			PictureDescriptor);
 	}
 
 private:

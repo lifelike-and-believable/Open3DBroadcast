@@ -49,7 +49,9 @@ namespace
 		return false;
 	}
 
-	uint32 ClampBitrate(int64 BitrateBps)
+	// Not ClampBitrate: a unity build puts the AVCodecs helpers' anonymous namespace in the same
+	// translation unit.
+	uint32 ClampMftBitrate(int64 BitrateBps)
 	{
 		return static_cast<uint32>(FMath::Clamp<int64>(BitrateBps, 1000, MAX_int32));
 	}
@@ -105,7 +107,7 @@ FO3DMftH264Settings O3DVideo::MakeMftH264Settings(const FO3DVideoEncoderConfig& 
 		Settings.FrameRateDenominator = Denominator / A;
 	}
 
-	Settings.MeanBitrateBps = ClampBitrate(Config.BitrateBps);
+	Settings.MeanBitrateBps = ClampMftBitrate(Config.BitrateBps);
 	if (Config.RateControl == EO3DVideoRateControl::CBR)
 	{
 		Settings.RateControlMode = MftRateControlCbr;
@@ -114,7 +116,7 @@ FO3DMftH264Settings O3DVideo::MakeMftH264Settings(const FO3DVideoEncoderConfig& 
 	else
 	{
 		Settings.RateControlMode = MftRateControlPeakConstrainedVbr;
-		Settings.MaxBitrateBps = ClampBitrate(Config.BitrateBps * 2);
+		Settings.MaxBitrateBps = ClampMftBitrate(Config.BitrateBps * 2);
 	}
 	Settings.GopSizeFrames = KeyframeIntervalFrames(Config.KeyframeIntervalSec, FrameRate);
 	Settings.BPictureCount = 0;
