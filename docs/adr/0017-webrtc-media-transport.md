@@ -1,13 +1,14 @@
 # 0017: WebRTC media transport: mocap, audio and video
 
-- **Status:** Proposed (pending maintainer sign-off). The maintainer approved working to this plan on 2026-12-01; open questions W1 to W11 are not answered.
+- **Status:** Proposed (pending maintainer sign-off), and implemented. The maintainer approved working to this plan on 2026-12-01 and the work packages have merged. [As built](#as-built-2026-12-04) records what was built, where it differs from the text below, and which questions are still open.
 - **Date:** 2026-12-01
 - **Work package:** WR-1 (this ADR). WR-0 to WR-8 are listed under *Implementation outline*.
-- **Related:** [ADR 0002](0002-webrtc-and-moq-in-first-fab-release.md) (WebRTC outside Fab, the codec scan, counsel questions L1 to L5), [ADR 0005](0005-wire-resync-and-loss-contract.md) (loss contract), [ADR 0007](0007-transport-abstraction-and-registry.md) (transport building blocks, PR 4f addendum), [ADR 0008](0008-sender-pipeline-threading.md) (sender clock), [ADR 0011](0011-control-channel.md) (`__o3d.ctl`), [ADR 0015](0015-webrtc-reconnect.md) (reconnect), ADR 0016 (video over MoQ, to be written); [`docs/webrtc-codec-removal-plan.md`](../webrtc-codec-removal-plan.md), [`docs/livekit_ffi_feature_request.md`](../livekit_ffi_feature_request.md)
+- **Related:** [ADR 0002](0002-webrtc-and-moq-in-first-fab-release.md) (WebRTC outside Fab, the codec scan, counsel questions L1 to L5), [ADR 0005](0005-wire-resync-and-loss-contract.md) (loss contract), [ADR 0007](0007-transport-abstraction-and-registry.md) (transport building blocks, PR 4f addendum), [ADR 0008](0008-sender-pipeline-threading.md) (sender clock), [ADR 0011](0011-control-channel.md) (`__o3d.ctl`), [ADR 0015](0015-webrtc-reconnect.md) (reconnect), [ADR 0016](0016-video-over-moq.md) (video over MoQ), [ADR 0018](0018-webrtc-and-video-in-fab-1-0.md) (WebRTC and video in Fab 1.0); [`docs/webrtc-codec-removal-plan.md`](../webrtc-codec-removal-plan.md), [`docs/livekit_ffi_feature_request.md`](../livekit_ffi_feature_request.md)
 
 Citations used below:
 
 - `AddOn/` is `ProjectSandbox/Plugins/Open3DBroadcastWebRTC/Source/Open3DTransportWebRTC/`; `Plugin/` is the main plugin, as in the [README](README.md).
+  The add-on is gone since WP-F12 (#488): the module is now `Plugin/Source/Open3DTransportWebRTC/`, so read `AddOn/` as that folder. The line numbers are those of 2026-12-01.
 - `livekit-ffi:` is `lifelike-and-believable/livekit-ffi` at tag `v0.4.0` (e2f21ef); `livekit-ffi@v0.2.7:` is the release the add-on ships.
 - `livekit 0.7.24:`, `libwebrtc 0.3.19:` and `webrtc-sys 0.3.16:` are the Rust SDK crates both FFI versions pin, read from the published crate sources.
 - `UE:` is the `lifelike-and-believable/UnrealEngine` `release` branch, which is UE 5.8.4 (`UE:Engine/Build/Build.version:2-4`). UE 5.7 was not read; see V5.
@@ -413,6 +414,91 @@ Recorded while the ADR is still Proposed; they narrow it, they do not accept it.
 - **Shared video seams.** The video-over-MoQ work (ADR 0016) owns and lands the shared seams first: the `Open3DVideo`
   module, the sinks, a CPU BGRA readback off the game thread, and a receiver sink that takes I420 planes as well as a
   texture. WR-5 and WR-6 build the WebRTC sink and receiver on top of them.
+
+## As built, 2026-12-04
+
+Everything above is the proposal of 2026-12-01 and is left as written. This section records what `develop` holds on
+2026-12-04 and where it differs. Paths are as in the README; `ffi.h` is
+`Plugin/Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/include/livekit_ffi.h` (livekit_ffi v0.6.1, ABI 1.1).
+
+**Work packages.**
+
+| WP | Where it landed | State |
+|---|---|---|
+| WR-0 | #484: livekit_ffi v0.4.0, the codec scan passes | Merged |
+| WR-1 | This ADR (#483). The shared seams came with ADR 0016's WP-V2 | Merged |
+| WR-2 | #485: send queue and worker, optional unreliable frames, the lifetime gate | Merged |
+| WR-3, WR-4 | livekit-ffi #19 (video tracks, ABI 1.1) and #21 (host encoder and decoder); released as v0.6.0 | Merged |
+| WR-5, WR-6 | #490, with #498 (frame storage) and the GPU fence wait (WP-VC6) | Merged |
+| WR-7 | Notices: livekit-ffi #20 and #22, plugin #509. User guide: done. Conformance profile: **not done**, still deferred to WP-T2e (`Plugin/Source/Open3DBroadcastTests/Private/Conformance/O3DConformanceProfiles.cpp:487`) | Partly |
+| WR-8 | Desk verification | **Not run** |
+| WR-9 | ADR 0018, WP-F12: #488 moved WebRTC into the main plugin (`Open3DBroadcast.uplugin:86`); the add-on is gone | Merged |
+
+livekit_ffi went 0.4.0, 0.6.0, 0.6.1 (#510: each video track gets the codec it asked for, which LiveKit Cloud needs).
+The libwebrtc pin is unchanged: m137, `libwebrtc-m137-noh264-1`, with a vendored webrtc-sys 0.3.16 carrying the
+host-codec patches (W4).
+
+**Where the build differs from the Decision.**
+
+- **Item 2, mocap is reliable by default.** The queue and worker are in (`Plugin/Source/Open3DTransportWebRTC/Private/Sender/WebRTCSender.cpp:364`),
+  `SendSerialized` only enqueues, and the worker sends under the lifetime gate (`:747`). But frames go unreliable only
+  with the sender option `webrtc.prefer_lossy`, which is off by default (`:1539`); then full sync stays reliable and a
+  frame over 1,300 bytes goes reliable too (`ChooseReliability`, `:54-57`). The transport reports `Unreliable` only
+  with the option on (`:1113`). The default waits on real frame sizes (W5) and a live test, as AGENTS.md asks of any
+  default change.
+- **Item 3, Path B.** Both paths are built. Host encoders are registered for H.264 and AV1 only, and only when the
+  encoder factory reports a hardware backend (`Plugin/Source/Open3DTransportWebRTC/Private/Shared/WebRTCHostVideoCodecs.cpp:264-270`);
+  VP8 and VP9 always go through libwebrtc's software encoders (Path A), and VP9 cannot be a host codec. Native frames
+  stay on the GPU (`lk_video_track_capture_native`, `WebRTCSender.cpp:1307`). There is no "keep resolution"
+  degradation setting: the FFI skips resolution adaptation for native frames and fixes rotation at 0 (`ffi.h:942-950`),
+  which settles V9. Simulcast must be 0 on a host-encoded track (`ffi.h:612-613`) and the plugin sets it to 0 always (W11).
+- **Item 4, codecs.** The table is superseded twice: by the 2026-12-01 decisions above, then by
+  [ADR 0016, Amendment 1](0016-video-over-moq.md#amendment-1-2026-12-02-vp8-default-h264-opt-in) (2026-12-02).
+  `webrtc.video_codec` takes `auto`, `h264`, `vp8`, `vp9` or `av1`; **`auto` is VP8**, and H.264 is sent only when
+  chosen and a host encoder is registered, otherwise VP8 with a warning
+  (`Plugin/Source/Open3DTransportWebRTC/Private/Shared/WebRTCVideo.h:17-23`). AV1 is selectable, never the default.
+  H.264 is encoded by NVENC, AMF or the Media Foundation encoder, picked per GPU (ADR 0016 item 7), so not by Media
+  Foundation alone as the 2026-12-01 decision says.
+- **Item 5, receive.** The host decoder hook is in 1.0, for H.264 only (`WebRTCHostVideoCodecs.cpp:291`); Electra's
+  Media Foundation decoder does the work. libwebrtc decodes VP8, VP9 and AV1.
+- **Item 6, timing.** Unchanged from the fallback: video shows when decoded. Subscribers do not receive the capture
+  time (`ffi.h:658-661`), and W6 was answered "no" (ADR 0016 Q4).
+- **Item 7, shared pipeline.** The module is `Open3DVideo`. The encoder is the interface `IO3DVideoEncoder` with
+  `IO3DVideoEncoderFactory` (`Plugin/Source/Open3DShared/Public/O3DVideoEncoder.h:77`, `:118`), not a class
+  `FO3DVideoEncoder`, and there is a matching `IO3DVideoDecoder`. MoQ has its own sink pair for encoded access units
+  (`IO3DSenderEncodedVideoSink`, `IO3DReceiverEncodedVideoSink`). The other names are as proposed. The capability flags
+  were folded into `O3D_TRANSPORT_API_VERSION` 5 (`Plugin/Source/Open3DShared/Public/Transport/O3DTransportTypes.h:182`, `:187`).
+- **Item 8, FFI.** The sketch's functions exist with small changes, plus `lk_register_video_decoder` and
+  `lk_decoder_deliver` (`ffi.h:933`, `:939`). `lk_set_video_subscription` was not built: every remote video track is
+  subscribed (`ffi.h:756-758`). `LkVideoTrackConfig` has no `degradation` field. Registration after the first connect
+  returns 607.
+- **Item 9, notices.** Generated notices replaced the hand-recovered list: `NOTICE.md`,
+  `THIRD_PARTY_LICENSES_RUST.md` (`cargo about`), `THIRD_PARTY_LICENSES_LIBWEBRTC.md` and the libwebrtc, libvpx and
+  libaom patent grants sit beside the DLL, and `fab-package.py` requires them (ADR 0018, G-W2).
+
+**Open questions, as they stand.**
+
+| # | State |
+|---|---|
+| W1 | Cleared by counsel on 2026-12-01, then reopened on 2026-12-02: H.264 on NVIDIA and AMD goes through the engine's NVCodecs and AMFCodecs, not only Media Foundation as counsel had been told. Until counsel answers the revised question, H.264 is opt-in (ADR 0016, Amendment 1) |
+| W2 | Open; with counsel (ADR 0018, G-W3) |
+| W3 | Yes, documented (ADR 0016 Q3) |
+| W4 | Vendored and patched on the current pin; a newer SDK was not taken |
+| W5 | Open: real frame sizes are not measured, so unreliable mocap stays opt-in |
+| W6 | No: show when decoded (ADR 0016 Q4) |
+| W7 | No record; NVENC is tested at the desk only |
+| W8 | In scope as a desk check (ADR 0018, G-W5); not run |
+| W9 | Two ADRs (0016, 0017), with 0018 for the Fab scope |
+| W10 | Open: desk check owed (ADR 0018, G-W5) |
+| W11 | Off (`WebRTCSender.cpp:1379`) |
+
+Of the needs-verification items, V3 is answered (delivery may come from any thread, `ffi.h:781-786`), V4 is confirmed
+as a limit (no capture time reaches receivers) and V9 is settled in the FFI. V1, V2, V5, V6, V7 and V8 have no recorded
+result; a live room at the desk covers V1, V7 and V8.
+
+**Not verified.** No live-room run is recorded for WebRTC video: two machines, a browser viewer, LiveKit Cloud with
+v0.6.1, H.264 through each hardware backend, mocap latency with video on, and Pixel Streaming in the same process
+(W10). These are the WR-8 list above and gate G-W5 of ADR 0018.
 
 ## References
 
