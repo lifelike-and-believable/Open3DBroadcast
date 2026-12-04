@@ -412,7 +412,8 @@ implements the video seams of WP-V2 and changes none of them.
   drops GPU frames, as before. Tests: `Video.Sender.PathACapturesBgra` and
   `Video.Sender.HostEncoderEncodesAndDelivers` check it (no new tests, the floor is unchanged).
 - **`webrtc.video_codec`** (sender): `auto` (default), `h264`, `vp8`, `vp9`, `av1`. `auto` is
-  H.264 when a host H.264 encoder was registered, VP8 otherwise. `h264` without one logs a
+  H.264 when a host H.264 encoder was registered, VP8 otherwise (changed since by WP-VC7: `auto`
+  is always VP8 and H.264 is sent only when `h264` is chosen). `h264` without one logs a
   warning and sends VP8; a codec this livekit_ffi build cannot send (602) logs a warning and
   sends VP8.
 - **Receiver** (`SetVideoSink`): decoded pictures arrive as I420 on LiveKit's thread and go to
