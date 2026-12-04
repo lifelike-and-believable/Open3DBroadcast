@@ -33,6 +33,16 @@ namespace O3DElectraCompat
 		int32 Width, int32 Height, TMap<FString, FVariant>& OutDecodeOptions, FString& OutError);
 
 	/**
+	 * Creates Electra's AV1 decoder for a stream: on UE 5.8 the AV1DecoderElectra plugin's dav1d
+	 * decoder; nullptr, with OutError set, on 5.7, which has none. CodecString is the RFC 6381
+	 * string (O3DVideo::AV1CodecString), Width and Height the stream's display size.
+	 * OutDecodeOptions receives the options to pass to every DecodeAccessUnit. Any thread but the
+	 * game and render threads.
+	 */
+	TSharedPtr<IElectraDecoder, ESPMode::ThreadSafe> CreateAV1Decoder(const FString& CodecString, int32 Width, int32 Height,
+		TMap<FString, FVariant>& OutDecodeOptions, FString& OutError);
+
+	/**
 	 * Makes Electra's H.264 decoder keep the IMFSample on every picture. A no-op on 5.8, where
 	 * CreateH264Decoder passes force_cpu_output. Game thread; called at module startup.
 	 */

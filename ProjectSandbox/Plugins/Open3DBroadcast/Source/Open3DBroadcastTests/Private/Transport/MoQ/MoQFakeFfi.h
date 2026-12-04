@@ -40,7 +40,7 @@ public:
 		 * As FailWithoutCallback, with the URL it was given in the thread-local last error. The
 		 * draft-07 and draft-14 builds do this for a URL that does not start with https://
 		 * (moq_ffi/src/backend_moq.rs, moq_connect: "Invalid URL scheme: {url}"). The Draft 18 build
-		 * no longer does: moq_ffi.h (v0.2.1, moq_connect) says the text of a failed connect or a
+		 * no longer does: moq_ffi.h (v0.2.3, moq_connect) says the text of a failed connect or a
 		 * session end has the URL's path, path segments, query and userinfo replaced by
 		 * "<redacted>". This is the worst case the plugin's own redaction is tested against.
 		 */
@@ -96,7 +96,7 @@ public:
 	 * error, so moq_last_error() still returns whatever an earlier call on the thread left there.
 	 * moq-ffi documents its last error as thread-local and not cleared by successful calls
 	 * (moq_ffi.h, moq_last_error: "A later successful call does not clear it"). The same header
-	 * (v0.2.1) says both calls set it whenever they return NULL, so this models a breach of that
+	 * (v0.2.3) says both calls set it whenever they return NULL, so this models a breach of that
 	 * contract: the worst case the session wrapper's redaction of a stale error guards against.
 	 */
 	bool bHandlesFailWithoutLastError = false;
@@ -315,7 +315,7 @@ public:
 					const FClient* Owner = Self->FindClientById(Source.ClientId);
 					if (Owner && Owner->bSessionEnded)
 					{
-						// moq_ffi.h (v0.2.1), moq_publish_data: once the publisher's session has
+						// moq_ffi.h (v0.2.3), moq_publish_data: once the publisher's session has
 						// ended it returns MOQ_ERROR_NOT_CONNECTED; a publisher does not outlive its session.
 						Self->SetLastErrorLocked(TEXT("Not connected: the publisher's session has ended"));
 						return MoqResult{MOQ_ERROR_NOT_CONNECTED, Self->AllocMessageLocked("Not connected: the publisher's session has ended")};

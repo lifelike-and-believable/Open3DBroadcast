@@ -6,9 +6,9 @@
 #include "CoreTypes.h"
 
 /**
- * Version of the transport interface that Open3DBroadcast exports to transport modules in other
- * plugins, such as the Open3DBroadcastWebRTC add-on (ADR 0007 item 2, ADR 0002, WP-F11; the
- * minimal form of SHR-14).
+ * Version of the transport interface that Open3DBroadcast exports to transport modules, including
+ * ones in other plugins (ADR 0007 item 2, WP-F11; the minimal form of SHR-14). The WebRTC
+ * transport was such an add-on until WP-F12 moved it back into this plugin.
  *
  * The interface is every exported type and function an add-on transport uses: IOpen3DSender and
  * IOpen3DReceiver (with their audio sinks), FO3DTransportRegistry and FO3DTransportDescriptor,
@@ -122,6 +122,10 @@
 // WP-V4 is part of 5 as well: IO3DVideoDecoderFactory::Create gained an EO3DVideoDecodeOutput
 // parameter (default GpuNv12, so callers compile unchanged; implementations must add it), and
 // FO3DRuntimeContext gained the video bus (FO3DVideoBus, GetVideoBus) and changed layout again.
+// WP-VC1 is part of 5 as well: FO3DVideoEncoderConfig gained PreferredBackend (unset: Auto), and
+// IO3DVideoEncoderFactory::Create creates only that backend when it is set, with no fallback.
+// WP-VC6 is part of 5 as well: FO3DVideoFrame gained IsReadable (inline), the fence test every
+// video sink makes before it reads a frame's pixels.
 
 namespace O3DTransport
 {
@@ -136,7 +140,7 @@ namespace O3DTransport
 	 * The check an add-on transport runs in StartupModule before it registers anything. Inline, so
 	 * the logic is compiled into the add-on and does not depend on the host build it meets.
 	 *
-	 * @param AddOnName      Plugin name for the message, e.g. "Open3DBroadcastWebRTC".
+	 * @param AddOnName      Plugin name for the message, e.g. "MyTransportPlugin".
 	 * @param AddOnVersion   O3D_TRANSPORT_API_VERSION as the add-on saw it at compile time.
 	 * @param HostVersion    GetHostApiVersion() of the loaded Open3DBroadcast.
 	 * @param OutError       Empty on success; otherwise a message for an Error log line.

@@ -83,6 +83,20 @@ struct FO3DVideoFrame
 		}
 		return StrideBytes >= Width * 4 && static_cast<int64>(Bgra.Num()) >= static_cast<int64>(StrideBytes) * Height;
 	}
+
+	/**
+	 * Whether the pixels can be read now: always for CpuBgra; for GpuTexture once the copy's fence
+	 * has been written and has signalled (the test FRHIGPUTextureReadback::IsReady makes,
+	 * RHIGPUReadback.h). Any thread; a consumer that gets false keeps the frame and polls again.
+	 */
+	bool IsReadable() const
+	{
+		if (Storage == EO3DVideoFrameStorage::CpuBgra)
+		{
+			return true;
+		}
+		return Fence.IsValid() && Fence->NumPendingWriteCommands.GetValue() == 0 && Fence->Poll();
+	}
 };
 
 /**
@@ -92,7 +106,7 @@ struct FO3DVideoFrame
  */
 struct FO3DVideoAccessUnit
 {
-	EO3DVideoCodec Codec = EO3DVideoCodec::H264;
+	EO3DVideoCodec Codec = EO3DVideoCodec::VP8;
 	/** A decoder can start here (an H.264 IDR, an AV1 key frame, a VP8 or VP9 key frame). */
 	bool bKeyframe = false;
 	/** The codec configuration is in Data (H.264 SPS and PPS, the AV1 sequence header). Only with bKeyframe. */

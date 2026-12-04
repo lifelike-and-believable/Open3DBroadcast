@@ -26,9 +26,7 @@ public class Open3DBroadcastBuildFlags : ModuleRules
 ///   O3D_WITH_TRANSPORT_SOCKETS  (default 1)
 ///   O3D_WITH_TRANSPORT_NNG      (default 1; forced to 0 on every platform except Win64)
 ///   O3D_WITH_TRANSPORT_MOQ      (default 1; forced to 0 on every platform except Win64)
-///
-/// O3D_WITH_TRANSPORT_WEBRTC is not here: the WebRTC transport lives in the Open3DBroadcastWebRTC
-/// add-on plugin, whose Open3DTransportWebRTC.Build.cs reads it (WP-F11, SHR-19).
+///   O3D_WITH_TRANSPORT_WEBRTC   (default 1; forced to 0 on every platform except Win64)
 ///
 /// A transport switched off still has its module entry in the .uplugin, so UBT still builds it.
 /// Its Build.cs then adds only Core, and every translation unit of the module is wrapped in
@@ -45,6 +43,7 @@ internal static class O3DBuildFlags
         public bool WithSockets;
         public bool WithNNG;
         public bool WithMoQ;
+        public bool WithWebRTC;
     }
 
     /// <summary>
@@ -61,14 +60,16 @@ internal static class O3DBuildFlags
 
     /// <summary>
     /// Flags that selected code which has been removed (BUILD-4): no source reads O3D_ENABLE_LEGACY.
-    /// They are ignored. The removed WebRTC backend flags are reported by the add-on (WP-F11).
+    /// The WebRTC backend flags are ignored too: LiveKit is the only WebRTC backend (BUILD-4).
     /// </summary>
     private static readonly string[] IgnoredFlags =
     {
-        "O3D_ENABLE_LEGACY"
+        "O3D_ENABLE_LEGACY",
+        "O3D_WEBRTC_BACKEND_LIVEKIT",
+        "O3D_WEBRTC_BACKEND_LIBDC"
     };
 
-    /// <summary>NNG and MoQ link prebuilt binaries that exist for Win64 only (ADR 0001).</summary>
+    /// <summary>NNG, MoQ and WebRTC link prebuilt binaries that exist for Win64 only (ADR 0001).</summary>
     public static bool HasPrebuiltTransportBinaries(ReadOnlyTargetRules Target)
     {
         return Target.Platform == UnrealTargetPlatform.Win64;
@@ -83,6 +84,7 @@ internal static class O3DBuildFlags
         Result.WithSockets = ReadBool("O3D_WITH_TRANSPORT_SOCKETS", true);
         Result.WithNNG = ReadBool("O3D_WITH_TRANSPORT_NNG", true) && bBinaries;
         Result.WithMoQ = ReadBool("O3D_WITH_TRANSPORT_MOQ", true) && bBinaries;
+        Result.WithWebRTC = ReadBool("O3D_WITH_TRANSPORT_WEBRTC", true) && bBinaries;
         return Result;
     }
 
@@ -143,6 +145,7 @@ internal static class O3DBuildFlags
         Rules.PublicDefinitions.Add($"O3D_WITH_TRANSPORT_SOCKETS={(Flags.WithSockets ? 1 : 0)}");
         Rules.PublicDefinitions.Add($"O3D_WITH_TRANSPORT_NNG={(Flags.WithNNG ? 1 : 0)}");
         Rules.PublicDefinitions.Add($"O3D_WITH_TRANSPORT_MOQ={(Flags.WithMoQ ? 1 : 0)}");
+        Rules.PublicDefinitions.Add($"O3D_WITH_TRANSPORT_WEBRTC={(Flags.WithWebRTC ? 1 : 0)}");
     }
 
     /// <summary>
@@ -160,4 +163,5 @@ internal static class O3DBuildFlags
     public static bool IsSocketsEnabled(ReadOnlyTargetRules Target) => Get(Target).WithSockets;
     public static bool IsNNGEnabled(ReadOnlyTargetRules Target) => Get(Target).WithNNG;
     public static bool IsMoQEnabled(ReadOnlyTargetRules Target) => Get(Target).WithMoQ;
+    public static bool IsWebRTCEnabled(ReadOnlyTargetRules Target) => Get(Target).WithWebRTC;
 }

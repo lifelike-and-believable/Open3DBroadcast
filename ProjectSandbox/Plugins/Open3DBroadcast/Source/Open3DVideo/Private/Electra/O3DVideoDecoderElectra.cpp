@@ -5,6 +5,7 @@
 #include "Electra/O3DElectraCompat.h"
 #include "IElectraDecoder.h"
 #include "IElectraDecoderOutputVideo.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Misc/ScopeExit.h"
 #include "Modules/ModuleManager.h"
 #include "O3DEngineCompat.h"
@@ -16,6 +17,9 @@
 #include "Windows/AllowWindowsPlatformTypes.h"
 THIRD_PARTY_INCLUDES_START
 #include <mfobjects.h>
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
+#include <d3d12.h>
+#endif
 THIRD_PARTY_INCLUDES_END
 #include "Windows/HideWindowsPlatformTypes.h"
 #endif
@@ -30,6 +34,146 @@ namespace
 	 * picture's real time travels in FPictureInfo.
 	 */
 	constexpr int64 PtsStepTicks = ETimespan::TicksPerSecond / 30;
+
+#if PLATFORM_WINDOWS && UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
+	/**
+	 * Copies an AV1DecoderElectra picture as I420. Its one image buffer is NV12, Pitch bytes a
+	 * row, the chroma rows after Align(height, 2) luma rows (5.8 ElectraMediaAV1Decoder.cpp,
+	 * ConvertDecodedImageToNV12orP010): a CPU array, or under a D3D12 RHI an upload-heap buffer
+	 * the decoder wrote from the CPU and then signalled.
+	 */
+	bool CopyImageBuffer(const IElectraDecoderVideoOutput& Picture, FO3DDecodedVideoFrame& OutFrame)
+	{
+		const IElectraDecoderVideoOutputImageBuffers* Buffers = static_cast<const IElectraDecoderVideoOutputImageBuffers*>(
+			Picture.GetPlatformOutputHandle(EElectraDecoderPlatformOutputHandleType::ImageBuffers));
+		if (Buffers == nullptr || Buffers->GetNumberOfBuffers() != 1 || Buffers->GetBufferFormatByIndex(0) != PF_NV12)
+		{
+			return false;
+		}
+		const FElectraVideoDecoderOutputCropValues Crop = Picture.GetCropValues();
+		O3DVideo::FNv12Picture Nv12;
+		Nv12.Pitch = Buffers->GetBufferPitchByIndex(0);
+		Nv12.PlaneHeight = Align(Crop.Top + Picture.GetHeight() + Crop.Bottom, 2);
+
+		const TSharedPtr<TArray64<uint8>, ESPMode::ThreadSafe> CpuBuffer = Buffers->GetBufferDataByIndex(0);
+		if (CpuBuffer.IsValid())
+		{
+			Nv12.Data = CpuBuffer->GetData();
+			Nv12.NumBytes = CpuBuffer->Num();
+			return O3DVideo::Nv12ToI420(Nv12, Crop.Left, Crop.Top, Picture.GetWidth(), Picture.GetHeight(), OutFrame);
+		}
+
+		ID3D12Resource* Resource = static_cast<ID3D12Resource*>(Buffers->GetBufferTextureByIndex(0));
+		if (Resource == nullptr || Resource->GetDesc().Dimension != D3D12_RESOURCE_DIMENSION_BUFFER)
+		{
+			return false;
+		}
+		FElectraDecoderOutputSync Sync;
+		if (Buffers->GetBufferTextureSyncByIndex(0, Sync) && Sync.Sync.IsValid())
+		{
+			TRefCountPtr<ID3D12Fence> Fence;
+			if (FAILED(Sync.Sync->QueryInterface(__uuidof(ID3D12Fence), reinterpret_cast<void**>(Fence.GetInitReference())))
+				|| Fence->GetCompletedValue() < Sync.SyncValue)
+			{
+				return false;
+			}
+		}
+		// Upload-heap memory is write-combined, slow to read piecemeal: one bulk copy out, then
+		// the conversion from the copy.
+		const uint64 NumBytes = Resource->GetDesc().Width;
+		const D3D12_RANGE ReadRange = { 0, static_cast<SIZE_T>(NumBytes) };
+		void* Mapped = nullptr;
+		if (FAILED(Resource->Map(0, &ReadRange, &Mapped)) || Mapped == nullptr)
+		{
+			return false;
+		}
+		TArray64<uint8> Bytes;
+		Bytes.SetNumUninitialized(static_cast<int64>(NumBytes));
+		FMemory::Memcpy(Bytes.GetData(), Mapped, NumBytes);
+		const D3D12_RANGE NothingWritten = { 0, 0 };
+		Resource->Unmap(0, &NothingWritten);
+
+		Nv12.Data = Bytes.GetData();
+		Nv12.NumBytes = Bytes.Num();
+		return O3DVideo::Nv12ToI420(Nv12, Crop.Left, Crop.Top, Picture.GetWidth(), Picture.GetHeight(), OutFrame);
+	}
+#endif
+
+#if PLATFORM_WINDOWS && UE_VERSION_NEWER_THAN_OR_EQUAL(5, 9, 0)
+	/**
+	 * Copies a UE 5.9 AV1DecoderElectra picture as I420. 5.9 replaced the NV12 image buffer with
+	 * separate Y, U and V planes in CPU memory (5.9 ElectraMediaAV1Decoder.cpp,
+	 * FVideoDecoderOutputAV1Electra::GetYUVAPlaneDesc; ElectraTextureSampleYUVAPlanes.h), each in
+	 * its own buffer or all in one. 8-bit samples only: the sender encodes AV1 Main, 8-bit.
+	 */
+	bool CopyYuvaPlanes(const IElectraDecoderVideoOutput& Picture, FO3DDecodedVideoFrame& OutFrame)
+	{
+		IElectraDecoderVideoOutputYUVAPlanes* Planes = static_cast<IElectraDecoderVideoOutputYUVAPlanes*>(
+			Picture.GetPlatformOutputHandle(EElectraDecoderPlatformOutputHandleType::YUVAPlanes));
+		if (Planes == nullptr)
+		{
+			return false;
+		}
+		// The decoder moves the description out, so it is asked once per picture.
+		const TOptional<FElectraTextureSampleYUVAPlaneDesc> Desc = Planes->GetYUVAPlaneDesc();
+		const FElectraVideoDecoderOutputCropValues Crop = Picture.GetCropValues();
+		const int32 Width = Picture.GetWidth();
+		const int32 Height = Picture.GetHeight();
+		if (!Desc.IsSet() || Width <= 0 || Height <= 0 || Crop.Left < 0 || Crop.Top < 0 || (Crop.Left % 2) != 0 || (Crop.Top % 2) != 0)
+		{
+			return false;
+		}
+
+		// Copies the Columns by Rows window at (Left, Top) of one plane; false when it is not inside
+		// the plane or the plane's storage.
+		const FElectraTextureSampleYUVAPlaneDesc& Description = Desc.GetValue();
+		auto CopyPlane = [&Description](int32 Index, int32 Left, int32 Top, int32 Columns, int32 Rows, TArray<uint8>& Out) -> bool
+		{
+			const FElectraTextureSampleYUVAPlaneDesc::FPlane& Plane = Description.Planes[Index];
+			const int64 Pitch = Plane.BytesPerRow;
+			if (Plane.Address == nullptr || Plane.BytesPerPixel != 1 || Pitch < Plane.Dimension.X
+				|| Left + Columns > Plane.Dimension.X || Top + Rows > Plane.Dimension.Y)
+			{
+				return false;
+			}
+			const uint8* Source = static_cast<const uint8*>(Plane.Address);
+			const TSharedPtr<TArray64<uint8>, ESPMode::ThreadSafe>& Storage = Plane.Buffer.IsValid() ? Plane.Buffer : Description.Buffer;
+			const int64 EndOfWindow = (Top + Rows - 1) * Pitch + Left + Columns;
+			if (Storage.IsValid() && (Source < Storage->GetData() || (Source - Storage->GetData()) + EndOfWindow > Storage->Num()))
+			{
+				return false;
+			}
+			Out.SetNumUninitialized(Columns * Rows);
+			for (int32 Row = 0; Row < Rows; ++Row)
+			{
+				FMemory::Memcpy(Out.GetData() + Row * Columns, Source + (Top + Row) * Pitch + Left, Columns);
+			}
+			return true;
+		};
+
+		const int32 ChromaWidth = (Width + 1) / 2;
+		const int32 ChromaHeight = (Height + 1) / 2;
+		TArray<uint8> PlaneY;
+		TArray<uint8> PlaneU;
+		TArray<uint8> PlaneV;
+		if (!CopyPlane(FElectraTextureSampleYUVAPlaneDesc::Y, Crop.Left, Crop.Top, Width, Height, PlaneY)
+			|| !CopyPlane(FElectraTextureSampleYUVAPlaneDesc::U, Crop.Left / 2, Crop.Top / 2, ChromaWidth, ChromaHeight, PlaneU)
+			|| !CopyPlane(FElectraTextureSampleYUVAPlaneDesc::V, Crop.Left / 2, Crop.Top / 2, ChromaWidth, ChromaHeight, PlaneV))
+		{
+			return false;
+		}
+		OutFrame.Format = EO3DDecodedVideoFormat::I420;
+		OutFrame.Width = Width;
+		OutFrame.Height = Height;
+		OutFrame.StrideY = Width;
+		OutFrame.StrideU = ChromaWidth;
+		OutFrame.StrideV = ChromaWidth;
+		OutFrame.PlaneY = MoveTemp(PlaneY);
+		OutFrame.PlaneU = MoveTemp(PlaneU);
+		OutFrame.PlaneV = MoveTemp(PlaneV);
+		return true;
+	}
+#endif
 }
 
 FO3DVideoDecoderElectra::~FO3DVideoDecoderElectra()
@@ -46,15 +190,33 @@ bool FO3DVideoDecoderElectra::IsAvailable()
 #endif
 }
 
+bool FO3DVideoDecoderElectra::IsAV1Available()
+{
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
+	return IsAvailable() && FModuleManager::Get().IsModuleLoaded(TEXT("AV1DecoderElectra"));
+#else
+	return false;
+#endif
+}
+
 bool FO3DVideoDecoderElectra::Initialize()
 {
-	// The Electra decoder itself needs the SPS and PPS, so it is created at the first keyframe.
-	return IsAvailable();
+	// The Electra decoder itself needs the SPS and PPS or the sequence header, so it is created
+	// at the first keyframe.
+	switch (Codec)
+	{
+	case EO3DVideoCodec::H264:
+		return IsAvailable();
+	case EO3DVideoCodec::AV1:
+		return IsAV1Available();
+	default:
+		return false;
+	}
 }
 
 bool FO3DVideoDecoderElectra::Decode(const FO3DVideoAccessUnit& AccessUnit, TArray<FO3DDecodedVideoFrame>& OutFrames)
 {
-	if (AccessUnit.Codec != EO3DVideoCodec::H264 || AccessUnit.Data.Num() == 0)
+	if (AccessUnit.Codec != Codec || AccessUnit.Data.Num() == 0)
 	{
 		return false;
 	}
@@ -133,16 +295,30 @@ bool FO3DVideoDecoderElectra::PollFrames(TArray<FO3DDecodedVideoFrame>& OutFrame
 
 bool FO3DVideoDecoderElectra::OpenSession(const FO3DVideoAccessUnit& Keyframe)
 {
-	TArray<uint8> Sps;
-	TArray<uint8> Pps;
-	if (!O3DVideo::ExtractH264ParameterSets(Keyframe.Data, Sps, Pps))
-	{
-		O3D_LOG(LogO3DVideo, Warning, "H.264 keyframe of stream '%ls' carries no SPS and PPS; waiting for the next keyframe", *Keyframe.StreamLabel);
-		return false;
-	}
-	const FString CodecString = O3DVideo::H264CodecString(Sps);
+	FString CodecString;
 	FString Error;
-	Decoder = O3DElectraCompat::CreateH264Decoder(CodecString, Sps, Pps, Keyframe.Width, Keyframe.Height, DecodeOptions, Error);
+	if (Codec == EO3DVideoCodec::AV1)
+	{
+		CodecString = O3DVideo::AV1CodecString(Keyframe.Data);
+		if (CodecString.IsEmpty())
+		{
+			O3D_LOG(LogO3DVideo, Warning, "AV1 keyframe of stream '%ls' carries no sequence header; waiting for the next keyframe", *Keyframe.StreamLabel);
+			return false;
+		}
+		Decoder = O3DElectraCompat::CreateAV1Decoder(CodecString, Keyframe.Width, Keyframe.Height, DecodeOptions, Error);
+	}
+	else
+	{
+		TArray<uint8> Sps;
+		TArray<uint8> Pps;
+		if (!O3DVideo::ExtractH264ParameterSets(Keyframe.Data, Sps, Pps))
+		{
+			O3D_LOG(LogO3DVideo, Warning, "H.264 keyframe of stream '%ls' carries no SPS and PPS; waiting for the next keyframe", *Keyframe.StreamLabel);
+			return false;
+		}
+		CodecString = O3DVideo::H264CodecString(Sps);
+		Decoder = O3DElectraCompat::CreateH264Decoder(CodecString, Sps, Pps, Keyframe.Width, Keyframe.Height, DecodeOptions, Error);
+	}
 	if (!Decoder.IsValid())
 	{
 		O3D_LOG(LogO3DVideo, Warning, "No Electra decoder for stream '%ls' (%ls %dx%d): %ls", *Keyframe.StreamLabel, *CodecString, Keyframe.Width, Keyframe.Height, *Error);
@@ -226,7 +402,17 @@ bool FO3DVideoDecoderElectra::CopyPicture(const IElectraDecoderVideoOutput& Pict
 	IMFSample* Sample = static_cast<IMFSample*>(Picture.GetPlatformOutputHandle(EElectraDecoderPlatformOutputHandleType::MFSample));
 	if (Sample == nullptr)
 	{
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 9, 0)
+		if (Picture.GetPlatformOutputHandle(EElectraDecoderPlatformOutputHandleType::YUVAPlanes) != nullptr)
+		{
+			return CopyYuvaPlanes(Picture, OutFrame);
+		}
+#endif
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
+		return CopyImageBuffer(Picture, OutFrame);
+#else
 		return false;
+#endif
 	}
 	TRefCountPtr<IMFMediaBuffer> MediaBuffer;
 	if (FAILED(Sample->GetBufferByIndex(0, MediaBuffer.GetInitReference())))

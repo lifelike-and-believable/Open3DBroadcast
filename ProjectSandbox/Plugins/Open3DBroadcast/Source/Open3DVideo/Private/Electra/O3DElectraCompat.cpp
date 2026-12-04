@@ -31,6 +31,23 @@ namespace
 		Csd.Append(Pps.GetData(), Pps.Num());
 		return Csd;
 	}
+
+	/** Decoder, or nullptr with OutError set when Electra gave none or one that is not a video decoder. */
+	TSharedPtr<IElectraDecoder, ESPMode::ThreadSafe> CheckVideoDecoder(TSharedPtr<IElectraDecoder, ESPMode::ThreadSafe> Decoder, const FString& CodecString, FString& OutError)
+	{
+		if (!Decoder.IsValid())
+		{
+			OutError = FString::Printf(TEXT("Electra has no decoder for %s"), *CodecString);
+			return nullptr;
+		}
+		if (Decoder->GetType() != IElectraDecoder::EType::Video)
+		{
+			Decoder->Close();
+			OutError = FString::Printf(TEXT("Electra returned a decoder that is not a video decoder for %s"), *CodecString);
+			return nullptr;
+		}
+		return Decoder;
+	}
 }
 
 TSharedPtr<IElectraDecoder, ESPMode::ThreadSafe> O3DElectraCompat::CreateH264Decoder(const FString& CodecString, TConstArrayView<uint8> Sps, TConstArrayView<uint8> Pps,
@@ -90,18 +107,46 @@ TSharedPtr<IElectraDecoder, ESPMode::ThreadSafe> O3DElectraCompat::CreateH264Dec
 	}
 #endif
 
-	if (!Decoder.IsValid())
+	return CheckVideoDecoder(Decoder, CodecString, OutError);
+}
+
+TSharedPtr<IElectraDecoder, ESPMode::ThreadSafe> O3DElectraCompat::CreateAV1Decoder(const FString& CodecString, int32 Width, int32 Height,
+	TMap<FString, FVariant>& OutDecodeOptions, FString& OutError)
+{
+	OutDecodeOptions.Reset();
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
+	IElectraCodecFactoryModule* FactoryModule = FModuleManager::Get().GetModulePtr<IElectraCodecFactoryModule>(TEXT("ElectraCodecFactory"));
+	if (FactoryModule == nullptr)
 	{
-		OutError = FString::Printf(TEXT("Electra has no decoder for %s"), *CodecString);
+		OutError = TEXT("the ElectraCodecFactory module is not loaded");
 		return nullptr;
 	}
-	if (Decoder->GetType() != IElectraDecoder::EType::Video)
+	// The AV1 decoder sizes its output pool from these (5.8 ElectraMediaAV1Decoder.cpp,
+	// FVideoDecoderAV1Electra's constructor) and feeds each temporal unit to dav1d as it is, so
+	// no configuration record is needed: the codec string's profile, level and bit depth pick
+	// the decoder (SupportsDecoding).
+	OutDecodeOptions.Emplace(TEXT("max_width"), FVariant(static_cast<int64>(Width)));
+	OutDecodeOptions.Emplace(TEXT("max_height"), FVariant(static_cast<int64>(Height)));
+	Electra::FCodecTypeFormat Format;
+	Format.RFC6381 = CodecString;
+	if (!ElectraDecodersUtil::PrepareCodecTypeFormat(Format) || !Format.Properties.IsType<Electra::FCodecTypeFormat::FVideo>())
 	{
-		Decoder->Close();
-		OutError = FString::Printf(TEXT("Electra returned a decoder that is not a video decoder for %s"), *CodecString);
+		OutError = FString::Printf(TEXT("Electra does not recognise the format %s"), *CodecString);
 		return nullptr;
 	}
-	return Decoder;
+	TMap<FString, FVariant> FormatInfo;
+	TSharedPtr<IElectraDecoder, ESPMode::ThreadSafe> Decoder;
+	const TSharedPtr<IElectraCodecFactory, ESPMode::ThreadSafe> Factory = FactoryModule->GetBestDecoderFactoryForFormat(FormatInfo, Format, OutDecodeOptions);
+	if (Factory.IsValid())
+	{
+		Decoder = Factory->CreateDecoder(Format, OutDecodeOptions);
+	}
+	return CheckVideoDecoder(Decoder, CodecString, OutError);
+#else
+	// AV1DecoderElectra arrived in UE 5.8; 5.7 receives AV1 through NVDEC only.
+	OutError = TEXT("Electra has no AV1 decoder before UE 5.8");
+	return nullptr;
+#endif
 }
 
 void O3DElectraCompat::EnableCpuOutput()

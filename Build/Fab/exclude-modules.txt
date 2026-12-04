@@ -9,9 +9,8 @@
 # ignored. A listed module that does not exist in the plugin is reported and
 # skipped, so a name can be listed before the module lands.
 #
-# WebRTC is not listed: since WP-F11 it is not part of this plugin at all but
-# the separate Open3DBroadcastWebRTC add-on (ADR 0002). fab-package.py fails
-# if a WebRTC module or livekit file appears in the plugin, listed or not.
+# WebRTC (Open3DTransportWebRTC) is not listed: it ships in the Fab package
+# (ADR 0018, WP-F12). fab-package.py checks its codec scan and notices.
 
 # ADR 0006: developer tests never ship to Fab users.
 Open3DBroadcastTests

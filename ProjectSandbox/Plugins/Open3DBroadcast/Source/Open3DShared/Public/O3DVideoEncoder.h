@@ -44,7 +44,7 @@ enum class EO3DVideoRateControl : uint8
 /** What an encoder is created for. */
 struct FO3DVideoEncoderConfig
 {
-	EO3DVideoCodec Codec = EO3DVideoCodec::H264;
+	EO3DVideoCodec Codec = EO3DVideoCodec::VP8;
 	/** Display size in pixels, 1 to 8192 (the video payload's limit). */
 	int32 Width = 0;
 	int32 Height = 0;
@@ -58,6 +58,12 @@ struct FO3DVideoEncoderConfig
 	 * for a keyframe on MoQ, so this bounds a late join and the recovery from a loss (ADR 0005 Q6).
 	 */
 	double KeyframeIntervalSec = 1.0;
+	/**
+	 * The backend to encode with. Unset (Auto): the factory picks the first backend that supports
+	 * the config. Set: that backend or none; the factory never falls back to another, so a user who
+	 * forced a backend does not silently get a different one.
+	 */
+	TOptional<EO3DVideoEncoderBackend> PreferredBackend;
 };
 
 /**
@@ -97,7 +103,7 @@ public:
 /** The encoder backends this machine has for one codec. */
 struct FO3DVideoEncoderCapability
 {
-	EO3DVideoCodec Codec = EO3DVideoCodec::H264;
+	EO3DVideoCodec Codec = EO3DVideoCodec::VP8;
 	/** In the order Create picks them. Never empty: a codec with no backend is not listed. */
 	TArray<EO3DVideoEncoderBackend> Backends;
 };
@@ -118,9 +124,9 @@ public:
 	virtual TArray<FO3DVideoEncoderCapability> GetCapabilities() const = 0;
 
 	/**
-	 * An encoder of the first backend that supports Config (codec, size, frame rate), not yet
-	 * initialized: the caller calls Initialize(Config) on its encode worker. nullptr when no
-	 * backend can.
+	 * An encoder of the first backend that supports Config (codec, size, frame rate), or of
+	 * Config.PreferredBackend alone when it is set, not yet initialized: the caller calls
+	 * Initialize(Config) on its encode worker. nullptr when no backend (or not the preferred one) can.
 	 */
 	virtual TUniquePtr<IO3DVideoEncoder> Create(const FO3DVideoEncoderConfig& Config) const = 0;
 };

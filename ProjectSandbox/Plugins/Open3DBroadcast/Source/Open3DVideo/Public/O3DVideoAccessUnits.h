@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "O3DVideoEncoder.h"
 #include "Transport/O3DVideoTypes.h"
 
 /*
@@ -33,6 +34,27 @@ namespace O3DVideo
 	OPEN3DVIDEO_API uint32 KeyframeIntervalFrames(double IntervalSec, double FrameRate);
 
 	/**
+	 * The frames an encoder forces as keyframes when it repeats the codec configuration only on
+	 * keyframes it is asked for (AMF, ADR 0016 item 3): the first frame, each frame a keyframe was
+	 * requested for, and every IntervalFrames frames after the last keyframe (never when 0).
+	 */
+	class FKeyframeSchedule
+	{
+	public:
+		explicit FKeyframeSchedule(uint32 InIntervalFrames = 0) : IntervalFrames(InIntervalFrames) {}
+
+		void SetIntervalFrames(uint32 InIntervalFrames) { IntervalFrames = InIntervalFrames; }
+
+		/** Whether the next frame is a keyframe, bRequested when one was asked for it; counts the frame. */
+		OPEN3DVIDEO_API bool Next(bool bRequested);
+
+	private:
+		uint32 IntervalFrames = 0;
+		uint32 FramesSinceKeyframe = 0;
+		bool bStarted = false;
+	};
+
+	/**
 	 * The first SPS and the first PPS (NAL unit types 7 and 8) of an Annex B access unit, each
 	 * without its start code and without the zero bytes before the next start code. False, and
 	 * both outputs empty, unless both are there.
@@ -48,6 +70,17 @@ namespace O3DVideo
 	 */
 	OPEN3DVIDEO_API FString H264CodecString(TConstArrayView<uint8> Sps);
 
+	/**
+	 * The RFC 6381 codec string of an AV1 stream, "av01.P.LLT.DD" (AV1 Codec ISOBMFF Binding
+	 * 5, e.g. "av01.0.08M.08"): seq_profile, seq_level_idx[0], seq_tier[0] and the bit depth of
+	 * the first sequence header OBU in Data, a temporal unit in the low-overhead format. Electra
+	 * picks its AV1 decoder by it (UE 5.8). Empty when Data has no well-formed sequence header.
+	 */
+	OPEN3DVIDEO_API FString AV1CodecString(TConstArrayView<uint8> Data);
+
 	/** "H.264", "AV1", "VP8" or "VP9", for logs. */
 	OPEN3DVIDEO_API const TCHAR* CodecName(EO3DVideoCodec Codec);
+
+	/** "NVENC", "AMF", "MediaFoundation" or "LibVpx", for logs. */
+	OPEN3DVIDEO_API const TCHAR* EncoderBackendName(EO3DVideoEncoderBackend Backend);
 }

@@ -1,6 +1,6 @@
 # 0016: Video over MoQ
 
-- **Status:** Proposed (pending maintainer sign-off). On 2026-12-01 the maintainer decided the default codec (Decision item 6) and how H.264 is encoded (item 7), and counsel cleared H.264 on the condition that no H.264 code ships with the plugin (Q1); the other open questions are not answered.
+- **Status:** Accepted (maintainer sign-off 2026-12-03, after the work packages merged); the open questions and needs-verification items that are still open keep the default or state given beside them, and the desk checks stay owed (ADR 0018, G-W5). Before that: on 2026-12-01 the maintainer decided the default codec (Decision item 6) and how H.264 is encoded (item 7), and counsel cleared H.264 on the condition that no H.264 code ships with the plugin (Q1); the other open questions are not answered.
 - **Date:** 2026-12-01
 - **Work package:** WP-V1 (this ADR and the wire definition). WP-V2 to WP-V6 are listed under *Implementation outline*.
 - **Related:** [ADR 0005](0005-wire-resync-and-loss-contract.md) (loss contract; MoQ is `Unreliable`; Q6, no receiver keyframe request), [ADR 0007](0007-transport-abstraction-and-registry.md) (transport building blocks, the send queue), [ADR 0008](0008-sender-pipeline-threading.md) (sender clock, item 7; audio bypasses the pose pipe, item 8), [ADR 0009](0009-protocol-versioning.md) (versioning), [ADR 0011](0011-control-channel.md) (unknown envelope kinds are ignored; eager MoQ publishers), [ADR 0012](0012-runtime-services-and-global-state.md) (runtime context), [ADR 0013](0013-livelink-timecode.md) (timecode representation), [ADR 0014](0014-supported-engine-versions.md) (UE 5.7 and 5.8), ADR 0017 (WebRTC media, proposed in PR #483; its Decision item 7 fixes the seams shared with this ADR); [`docs/wire-format.md`](../wire-format.md)
@@ -194,10 +194,10 @@ later PRs need a fixed wire contract.
 
    | Codec | Encoder backend | Decoder | Status |
    |---|---|---|---|
-   | H.264 | NVENC, AMF or the Media Foundation encoder MFT, picked per GPU (item 7) | Electra Media Foundation | **Default.** Proven by the spike on NVIDIA (NVENC, MF decode); AMF and the MFT unverified (Q7) |
-   | AV1 | NVENC, where the GPU reports AV1 (RTX 40 and newer) | Electra `AV1DecoderElectra`, or NVDEC | Selectable. Unproven on MoQ: desk check owed (Q7) |
-   | VP8 | LibVpx (AVCodecs), software | LibVpx (AVCodecs) or Electra VPx | Selectable. Unproven on MoQ: desk check owed (Q7) |
-   | VP9 | LibVpx (AVCodecs), software | LibVpx (AVCodecs) or Electra VPx | Selectable. Unproven on MoQ: desk check owed (Q7) |
+   | H.264 | NVENC, AMF or the Media Foundation encoder MFT, picked per GPU (item 7) | Electra Media Foundation | Default until 2026-12-02; selectable since ([Amendment 1](#amendment-1-2026-12-02-vp8-default-h264-opt-in)). Proven by the spike on NVIDIA (NVENC, MF decode); AMF and the MFT unverified (Q7) |
+   | AV1 | NVENC, where the GPU reports AV1 (RTX 40 and newer) | NVDEC (AVCodecs, UE 5.7 and 5.8, NVIDIA RTX 30 and newer) first, else Electra `AV1DecoderElectra` (dav1d, UE 5.8 only); none on a 5.7 receiver without NVDEC AV1 (maintainer, 2026-12-02; WP-VC5) | Selectable. Unproven on MoQ: desk check owed (Q7) |
+   | VP8 | LibVpx (AVCodecs), software | LibVpx (AVCodecs) | **Default** since 2026-12-02 ([Amendment 1](#amendment-1-2026-12-02-vp8-default-h264-opt-in)), and the fallback when no encoder takes the chosen codec (WP-VC2). Encode and decode tested in CI; unproven on MoQ: desk check owed (Q7) |
+   | VP9 | LibVpx (AVCodecs), software | LibVpx (AVCodecs) | Selectable (WP-VC2). Encode and decode tested in CI; unproven on MoQ: desk check owed (Q7) |
 
    **Counsel's condition, which the code keeps:** H.264 is encoded only by OS and driver hardware encoders and decoded
    only by Electra's Media Foundation decoder; no H.264 code ships with the plugin; `check-no-video-codecs.sh` is the
@@ -211,10 +211,31 @@ later PRs need a fixed wire contract.
    **NVENC | AMF | MediaFoundation | LibVpx**, picked per codec and GPU:
    - NVENC (AVCodecs): H.264 and AV1 on NVIDIA. AMF (AVCodecs): H.264 on AMD. LibVpx (AVCodecs): VP8 and VP9 anywhere.
      For H.264 the backend is picked per GPU: NVENC on NVIDIA, AMF on AMD, the MFT otherwise.
+     The factory holds the backends as an ordered table and, by default (Auto), takes the first that encodes the
+     codec; the user can name one instead (`FO3DVideoEncoderConfig::PreferredBackend`, the capture component's
+     **Encoder Backend**), and then gets that backend or no encoder, never a silent fallback (WP-VC1).
+   - **AMF** (WP-VC3): the engine's AMFCodecs (enabled by the `.uplugin`) behind the same AVCodecs RHI encoder as
+     NVENC, on an AMD GPU under D3D12 or D3D11; H.264 High, low-latency usage, no B-frames. AMFCodecs inserts SPS
+     and PPS only into keyframes it is asked for, so AMF's own IDR period is off and the encoder forces every
+     keyframe on the configured interval (`O3DVideo::FKeyframeSchedule`). **Unverified:** not yet run on AMD
+     hardware (Q7).
+   - **LibVpx** (WP-VC2): the engine's LibVpxCodecs plugin, enabled from the `.uplugin`, in libvpx's realtime one-pass
+     CBR mode with no lag. It encodes from CPU memory (tightly packed I420), so the encoding sink asks the capture for
+     read-back BGRA frames (`GetFrameStorage`) when the codec's first backend is LibVpx, and GPU frames otherwise.
+     When the chosen codec has no encoder on the machine (H.264 or AV1 without a hardware encoder) and the backend is
+     Auto, the capture sends **VP8** instead, logs one warning naming both codecs, and reports VP8 in its stats. VP8 rather than VP9
+     as the fallback is a guess pending the CPU cost measurements at the desk (V4). A named backend never falls back
+     to VP8; forcing LibVpx makes the sink take CPU frames whatever the codec.
    - **MediaFoundation**: the Windows Media Foundation H.264 encoder MFT, an operating-system component that reaches
      Intel Quick Sync and other vendors' hardware MFTs. AVCodecs has no Media Foundation video encoder (WMFCodecs is
-     audio only), so this backend is our own small wrapper behind `IO3DVideoEncoder`. **Unverified:** nothing has
-     been built or measured with it.
+     audio only), so this backend is our own small wrapper behind `IO3DVideoEncoder` (WP-VC4,
+     `FO3DVideoEncoderMediaFoundation`). It enumerates hardware MFTs only (never Microsoft's software H.264 MFT,
+     never another vendor's than the rendering adapter's), opens the capture's Shared texture on its own D3D11 device
+     on the RHI's adapter, converts it to NV12 with the D3D11 video processor and feeds the asynchronous MFT through
+     an `IMFDXGIDeviceManager`, so frames never leave the GPU. It is the last hardware row of the factory's table
+     (NVENC, AMF, MediaFoundation, then LibVpx): in Auto the GPU vendors' own encoders come first, the MFT catches
+     Intel and the rest, and the software fallback comes after it. **Unverified:** not yet run on
+     Intel hardware or measured against the 1080p30 budget.
    - H.264 on MoQ and WebRTC uses only these OS and driver encoders (maintainer, 2026-12-01; counsel's condition,
      Q1). The plugin ships no H.264 code, and no codec library of its own: NVENC and AMF are in the GPU driver, the
      MFT in Windows, and libvpx in the engine's LibVpxCodecs. **So `Build/Scripts/check-no-video-codecs.sh` stays
@@ -313,7 +334,7 @@ later PRs need a fixed wire contract.
 | # | Question | Who | Assumed until answered |
 |---|---|---|---|
 | Q1 | May the plugin drive H.264 through NVENC, AMF or the Media Foundation MFT with no codec bytes shipped? (ADR 0017 W1.) **Answered 2026-12-01:** counsel cleared H.264 as long as no H.264 code ships with the plugin: OS and driver hardware encoders and Electra Media Foundation decode only, with `check-no-video-codecs.sh` as the guard. | Counsel, through the maintainer | Answered |
-| Q2 | Default codec. **Decided 2026-12-01:** H.264 through the hardware backends (option D2), after first matching ADR 0017 (option D1) while Q1 was open. | Maintainer | Answered |
+| Q2 | Default codec. **Decided 2026-12-01:** H.264 through the hardware backends (option D2), after first matching ADR 0017 (option D1) while Q1 was open. **Reversed 2026-12-02:** VP8 by default, H.264 opt-in ([Amendment 1](#amendment-1-2026-12-02-vp8-default-h264-opt-in)). | Maintainer | Answered |
 | Q3 | Is it acceptable that hardware AV1 is NVIDIA RTX 40 and newer only, with software VP8/VP9 as the other selectable codecs? (ADR 0017 W3.) | Maintainer | Yes, documented |
 | Q4 | Does the receiver need video aligned to LiveLink time? (ADR 0017 W6.) | Maintainer | No: show when decoded |
 | Q5 | Are external fMP4 feeds (`moq-pub`, OBS) in scope? | Maintainer | No, not for 1.0 |
@@ -329,6 +350,23 @@ later PRs need a fixed wire contract.
 - **V2.** The Media Foundation H.264 encoder MFT takes BGRA (or an NV12 conversion) at 1080p30 within the encode budget.
 - **V3.** UE 5.7's AVCodecs registers the same encoders as UE 5.8.4 (ADR 0017 V5).
 - **V4.** CPU cost of LibVpx VP8 encode and decode at 1080p30.
+
+## Amendments
+
+### Amendment 1 (2026-12-02): VP8 default, H.264 opt-in
+
+The maintainer decided on 2026-12-02 (decision card in the Fab readiness thread): "VP8 default, H.264 opt-in" for
+1.0. This reverses Q2 and option D2 above, which stay as written for the record. Reason (counsel question W1):
+encoding H.264 on NVIDIA and AMD goes through the engine's NVCodecs and AMFCodecs, vendor SDKs whose terms put codec
+licensing on the developer, and not only through Media Foundation as counsel had been told.
+
+- VP8 (LibVpx, software, on any machine) is the default codec of the capture component and of the encoder types;
+  WebRTC's `webrtc.video_codec` = `auto` is VP8 too, through libwebrtc's own encoder (WP-VC7).
+- H.264 stays fully available when the user chooses it, through the same backends (item 7); AV1 and VP9 are
+  unchanged. VP8 remains the fallback when no encoder takes the chosen codec.
+- Video stays off by default (item 1). No wire change.
+- The *Consequences* line that the default codec is the one the spike proved, hardware-encoded on every GPU vendor,
+  no longer holds: VP8 costs CPU on the sender (V4, unmeasured) and is unproven on MoQ (Q7).
 
 ## References
 

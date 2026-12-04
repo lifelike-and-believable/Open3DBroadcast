@@ -14,7 +14,6 @@ accepted = [
     "BSD-3-Clause",
     "Zlib",
     "Unicode-3.0",
-    "OpenSSL",
     "BSL-1.0",
     "Unlicense",
 ]
