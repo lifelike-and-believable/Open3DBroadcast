@@ -489,7 +489,7 @@ host-codec patches (W4).
 | W7 | No record; NVENC is tested at the desk only |
 | W8 | In scope as a desk check (ADR 0018, G-W5); not run |
 | W9 | Two ADRs (0016, 0017), with 0018 for the Fab scope |
-| W10 | Open: desk check owed (ADR 0018, G-W5) |
+| W10 | Dropped (maintainer, 2026-12-03): Pixel Streaming in the same process is not a use case, so no desk check |
 | W11 | Off (`WebRTCSender.cpp:1379`) |
 
 Of the needs-verification items, V3 is answered (delivery may come from any thread, `ffi.h:781-786`), V4 is confirmed
@@ -497,8 +497,8 @@ as a limit (no capture time reaches receivers) and V9 is settled in the FFI. V1,
 result; a live room at the desk covers V1, V7 and V8.
 
 **Not verified.** No live-room run is recorded for WebRTC video: two machines, a browser viewer, LiveKit Cloud with
-v0.6.1, H.264 through each hardware backend, mocap latency with video on, and Pixel Streaming in the same process
-(W10). These are the WR-8 list above and gate G-W5 of ADR 0018.
+v0.6.1, H.264 through each hardware backend, and mocap latency with video on. These are the WR-8 list above, less
+Pixel Streaming (W10, dropped), and gate G-W5 of ADR 0018.
 
 ## References
 
