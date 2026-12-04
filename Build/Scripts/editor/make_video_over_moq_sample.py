@@ -147,7 +147,6 @@ def make_sender(rt):
 
     _, video = add_component(bp, unreal.O3DSenderVideoCaptureComponent, "O3DVideoCapture")
     video.set_editor_property("source_texture", rt)
-    video.set_editor_property("codec", unreal.O3DVideoCaptureCodec.H264)
     video.set_editor_property("target_frame_rate", 30.0)
     video.set_editor_property("bitrate_kbps", 6000)
     video.set_editor_property("stream_label", STREAM_LABEL)
