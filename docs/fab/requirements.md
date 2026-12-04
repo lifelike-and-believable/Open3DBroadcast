@@ -65,7 +65,7 @@ At the desk:
 
 - Check the S rows against the live TR page; answer rows 5, 6 and 15 with Fab support if the page is silent.
 - WP-F10: install the CI Fab zip into a clean UE 5.7 project (and 5.8) under `Engine/Plugins/Marketplace`, enable it, run the USER_GUIDE quick start.
-- Video over MoQ and WebRTC between two machines, and a browser viewer on WebRTC (ADR 0018, G-W5). The Pixel Streaming coexistence check (W10) was dropped 2026-12-03: the maintainer ruled Pixel Streaming in the same process out as a use case.
+- Video over MoQ and WebRTC between two machines, a browser viewer on WebRTC, and a receiving machine with the engine's Pixel Streaming running in the same process (ADR 0018, G-W5; W10, receiver side only since 2026-12-03).
 - MoQ against Cloudflare's draft-18 relay (`docs/dev/Open3DTransportMoQ/CLOUDFLARE_RELAY_TESTING.md`); never run with the plugin.
 - A release dry run (`open3dbroadcast-plugin-release.yml`, manual), which produces the Fab zips; then the tag.
 - Fab seller account, listing text (Beta; MoQ Experimental, draft-18; video codecs and GPU note; the Experimental AVCodecs dependency; any counsel-required acknowledgement), media, and the upload.
