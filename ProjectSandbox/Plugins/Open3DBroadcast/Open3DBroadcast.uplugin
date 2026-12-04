@@ -10,7 +10,7 @@
 	"DocsURL": "https://www.lifelikeandbelievable.com/plugins/open3dbroadcast/docs/1.0.0",
 	"MarketplaceURL": "",
 	"SupportURL": "https://github.com/lifelike-and-believable/Open3DBroadcast/issues",
-	"CanContainContent": false,
+	"CanContainContent": true,
 	"IsBetaVersion": true,
 	"IsExperimentalVersion": false,
 	"Installed": false,

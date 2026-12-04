@@ -28,6 +28,9 @@ Plugins/Open3DBroadcast/**
 !Plugins/Open3DBroadcast/Source/**
 !Plugins/Open3DBroadcast/Config/
 !Plugins/Open3DBroadcast/Config/**
+# Plugin content (sample maps, "CanContainContent": true).
+!Plugins/Open3DBroadcast/Content/
+!Plugins/Open3DBroadcast/Content/**
 
 # FAB-4 (WP-F3): debug symbols never live in the plugin tree. They are published
 # as release assets (see Build/README.md, "Debug symbols"); fab-package.py fails

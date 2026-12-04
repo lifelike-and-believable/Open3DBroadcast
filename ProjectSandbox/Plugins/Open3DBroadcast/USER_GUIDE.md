@@ -66,7 +66,7 @@ The **Open3DBroadcast Plugin** is a comprehensive Unreal Engine plugin for strea
 
 ### Your First Stream
 
-This example streams the Third Person template's mannequin to a second mannequin in the same level, over the **Loopback** transport (in-process, no network). No sample map ships with the plugin, so it starts from a new project.
+This example streams the Third Person template's mannequin to a second mannequin in the same level, over the **Loopback** transport (in-process, no network). It starts from a new project; the plugin's one sample map is for video (see [Sending Video](#sending-video-experimental)).
 
 #### Step 1: Create a Project with a Mannequin
 
@@ -305,6 +305,8 @@ It encodes through the engine's AVCodecs plugins, which Open3DBroadcast enables,
 4. Optionally set **Stream Label** (default `video`), **Target Frame Rate** (default 30), and under **Encoding**: **Codec** (VP8 by default; H.264, AV1 or VP9), **Encoder Backend** (**Auto**, the default, **NVIDIA NVENC**, **AMD AMF**, **Media Foundation (hardware)** or **libvpx (software)**; Auto tries NVENC, then AMF, then Media Foundation, then libvpx), **Rate Control** (CBR by default), **Bitrate Kbps** (default 6000) and **Keyframe Interval Seconds** (default 1; a receiver that joins or loses a frame waits up to this long for a picture).
 
 The component starts with Play and binds to the sender once its transport runs; until then the Output Log shows one warning. With **Encoder Backend** on **Auto**, if the machine cannot encode the chosen codec (for example AV1 on a GPU without it, AV1 on an AMD GPU, or H.264 on a GPU with neither NVENC, AMF nor a hardware Media Foundation encoder), the component sends **VP8** instead and the Output Log shows one warning naming both codecs. If you choose an **Encoder Backend** rather than **Auto** and it cannot encode the codec on this machine, the Output Log shows a warning and no video is sent; neither another backend nor VP8 is used in its place. **Get Capture Stats** returns the frames captured and dropped, the codec actually sent and the encoder backend in use; frames are dropped, newest first, when the encoder or the network falls behind.
+The sample map **VideoOverMoQ** (Content Browser, **Plugins > Open3DBroadcast Content > Samples > Video**; turn on **Show Plugin Content**) has a sender and a receiver set up this way over MoQ. Set the relay on its `VideoSender` actor's **O3D Sender** and follow the notes in the level.
+
 
 ---
 
