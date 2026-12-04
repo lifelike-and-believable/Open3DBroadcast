@@ -1,4 +1,4 @@
-mlkem-native (linked into moq_ffi.dll through aws-lc-sys 0.34.0,
+mlkem-native (linked into moq_ffi.dll through aws-lc-sys 0.47.0,
 crypto/fipsmodule/ml_kem/mlkem/). Its sources are offered under
 Apache-2.0 OR ISC OR MIT; Open3DBroadcast redistributes it under the MIT License.
 

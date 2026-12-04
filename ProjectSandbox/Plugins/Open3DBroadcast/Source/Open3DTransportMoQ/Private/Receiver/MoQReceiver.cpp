@@ -41,6 +41,7 @@ FO3DMoQReceiver::FO3DMoQReceiver(FMoQFfiApiRef InApi, TFunction<double()> InCloc
 	Limits.Mocap.MaxBytes = kMaxQueueBytes;
 	Limits.MocapOverflow = EO3DMocapOverflow::RefuseNewest;
 	Limits.Audio.MaxBytes = kMaxQueueBytes;
+	Limits.Video.MaxBytes = kMaxQueueBytes;
 	ReceiveQueue.SetLimits(Limits);
 }
 
@@ -80,6 +81,7 @@ bool FO3DMoQReceiver::ParseOptions(const FO3DTransportConfig& Config, FString& O
 	Options.MocapNamespace = BuildDefaultMocapNamespace(Config);
 	Options.AudioNamespace = BuildDefaultAudioNamespace(Config);
 	Options.ControlNamespace = BuildDefaultControlNamespace(Config);
+	Options.VideoNamespace = BuildDefaultVideoNamespace(Config);
 	Options.TrackName = BuildDefaultTrackName(Config);
 	
 	if (Options.MocapNamespace.IsEmpty() || Options.TrackName.IsEmpty())
@@ -90,7 +92,8 @@ bool FO3DMoQReceiver::ParseOptions(const FO3DTransportConfig& Config, FString& O
 
 	if (!ValidateNamespaceFields(Options.MocapNamespace, TEXT("mocap"), OutError)
 		|| !ValidateNamespaceFields(Options.AudioNamespace, TEXT("audio"), OutError)
-		|| !ValidateNamespaceFields(Options.ControlNamespace, TEXT("control"), OutError))
+		|| !ValidateNamespaceFields(Options.ControlNamespace, TEXT("control"), OutError)
+		|| !ValidateNamespaceFields(Options.VideoNamespace, TEXT("video"), OutError))
 	{
 		return false;
 	}
@@ -149,6 +152,7 @@ FO3DTransportResult FO3DMoQReceiver::Initialize(const FO3DTransportConfig& Confi
 	ActiveConfig = Config;
 	ActiveAudioConfig = Config.Audio;
 	ResetStats();
+	VideoRejects = O3DVideo::FParseRejectCounts();
 
 	// The consumer gets Options.StreamId as its stream, as does the control sink (ADR 0011).
 	FO3DReceiveDemuxSettings DemuxSettings = Demux.GetSettings();
@@ -164,12 +168,14 @@ FO3DTransportResult FO3DMoQReceiver::Initialize(const FO3DTransportConfig& Confi
 	bMocapSubscribed = false;
 	bAudioSubscribed = false;
 	bControlSubscribed = false;
+	bVideoSubscribed = false;
 	ConsecutiveFailures = 0;
 	LastConnectAttemptTimeSeconds = 0.0;
 	NextConnectAttemptTimeSeconds = 0.0;
 	MocapSubscribeRetry.Reset();
 	AudioSubscribeRetry.Reset();
 	ControlSubscribeRetry.Reset();
+	VideoSubscribeRetry.Reset();
 	LastErrorLogTimeSeconds = 0.0;
 
 	bInitialized = true;
@@ -200,6 +206,19 @@ void FO3DMoQReceiver::SetControlSink(const TSharedPtr<IO3DReceiverControlSink, E
 	else if (CachedState.Load() == MOQ_STATE_CONNECTED && !bControlSubscribed)
 	{
 		AttemptControlSubscribe();
+	}
+}
+
+void FO3DMoQReceiver::SetEncodedVideoSink(const TSharedPtr<IO3DReceiverEncodedVideoSink, ESPMode::ThreadSafe>& Sink)
+{
+	EncodedVideoSink = Sink;
+	if (!Sink.IsValid())
+	{
+		DestroyVideoSubscriber();
+	}
+	else if (CachedState.Load() == MOQ_STATE_CONNECTED && !bVideoSubscribed)
+	{
+		AttemptVideoSubscribe();
 	}
 }
 
@@ -243,8 +262,9 @@ FO3DTransportResult FO3DMoQReceiver::Start()
 
 void FO3DMoQReceiver::Stop()
 {
-	// The consumer and both sinks are released here, never called again after Stop (TRF-38).
+	// The consumer and the sinks are released here, never called again after Stop (TRF-38).
 	Demux.ReleaseSinks();
+	EncodedVideoSink.Reset();
 
 	if (!bInitialized && !bRunning)
 	{
@@ -254,9 +274,7 @@ void FO3DMoQReceiver::Stop()
 
 	bRunning = false;
 
-	DestroySubscriber();
-	DestroyAudioSubscriber();
-	DestroyControlSubscriber();
+	DestroyAllSubscribers();
 
 	if (Session.IsValid())
 	{
@@ -275,6 +293,7 @@ void FO3DMoQReceiver::Stop()
 	bMocapSubscribed = false;
 	bAudioSubscribed = false;
 	bControlSubscribed = false;
+	bVideoSubscribed = false;
 	ConnectionState.End(EO3DConnectionState::Idle);
 }
 
@@ -349,9 +368,7 @@ void FO3DMoQReceiver::HandleConnectTimeout(double Now)
 	bConnectInFlight = false;
 	CachedState = MOQ_STATE_FAILED;
 	ConsecutiveFailures++;
-	DestroySubscriber();
-	DestroyAudioSubscriber();
-	DestroyControlSubscriber();
+	DestroyAllSubscribers();
 	DropQueued();
 	ScheduleReconnect(Now);
 	ReportSessionLost(TEXT("The MoQ connect attempt timed out."));
@@ -373,6 +390,7 @@ void FO3DMoQReceiver::HandleConnectionStateChanged(MoqConnectionState NewState)
 		MocapSubscribeRetry.Reset();
 		AudioSubscribeRetry.Reset();
 		ControlSubscribeRetry.Reset();
+		VideoSubscribeRetry.Reset();
 		// Subscribe to mocap track
 		AttemptSubscribe();
 		// Subscribe to audio track if audio sink is configured
@@ -384,6 +402,11 @@ void FO3DMoQReceiver::HandleConnectionStateChanged(MoqConnectionState NewState)
 		if (Demux.HasControlSink())
 		{
 			AttemptControlSubscribe();
+		}
+		// And to video only while an encoded video sink is set (ADR 0016 item 5)
+		if (EncodedVideoSink.IsValid())
+		{
+			AttemptVideoSubscribe();
 		}
 		ConnectionState.Set(EO3DConnectionState::Connected);
 		break;
@@ -412,9 +435,7 @@ void FO3DMoQReceiver::HandleConnectionStateChanged(MoqConnectionState NewState)
 		{
 			O3D_LOG(LogO3DMoQReceiver, Warning, "%ls", *LossText);
 		}
-		DestroySubscriber();
-		DestroyAudioSubscriber();
-		DestroyControlSubscriber();
+		DestroyAllSubscribers();
 		// WP-R3 (TR-10): what the lost session queued is stale by the time a new one connects.
 		DropQueued();
 		bMocapSubscribed = false;
@@ -483,6 +504,11 @@ bool FO3DMoQReceiver::AttemptSubscribe()
 	if (Demux.HasControlSink() && !bControlSubscribed)
 	{
 		AttemptControlSubscribe();
+	}
+	// Video is announced on connect too (ADR 0016 item 5).
+	if (EncodedVideoSink.IsValid() && !bVideoSubscribed)
+	{
+		AttemptVideoSubscribe();
 	}
 	return true;
 }
@@ -585,6 +611,52 @@ bool FO3DMoQReceiver::AttemptControlSubscribe()
 	return true;
 }
 
+bool FO3DMoQReceiver::AttemptVideoSubscribe()
+{
+	if (!Session.IsValid() || !Session->IsConnected() || !EncodedVideoSink.IsValid())
+	{
+		return false;
+	}
+
+	if (bVideoSubscribed && VideoSubscriberHandle.IsValid())
+	{
+		return true;
+	}
+
+	FMoQSubscriptionConfig SubscriptionConfig;
+	SubscriptionConfig.Namespace = Options.VideoNamespace;
+	SubscriptionConfig.TrackName = Options.TrackName;
+
+	TSharedPtr<FThreadSafeBool, ESPMode::ThreadSafe> AliveFlagCopy = AliveFlag;
+
+	SubscriptionConfig.OnData = [this, AliveFlagCopy](const TArray64<uint8>& Payload)
+	{
+		if (!AliveFlagCopy.IsValid() || !(*AliveFlagCopy))
+		{
+			return;
+		}
+		HandleVideoDataReceived(Payload);
+	};
+
+	TSharedPtr<FMoQSubscriberHandle> NewSubscriber;
+	const FMoQResult Result = Session->Subscribe(SubscriptionConfig, NewSubscriber);
+	if (!Result.IsOk())
+	{
+		// Verbose, as control: a sender built before video never announces the track.
+		const double Now = NowSeconds();
+		ScheduleSubscribeRetry(VideoSubscribeRetry, Now, /*SeedSalt=*/0x766964656Full);
+		O3D_LOG(LogO3DMoQReceiver, Verbose, "Failed to subscribe to video track %ls/%ls (retry in %.2f s): %ls",
+			*Options.VideoNamespace, *Options.TrackName, VideoSubscribeRetry.NextAttemptTimeSeconds - Now, *Result.Message);
+		return false;
+	}
+
+	VideoSubscribeRetry.Reset();
+	VideoSubscriberHandle = NewSubscriber;
+	bVideoSubscribed = true;
+	O3D_LOG(LogO3DMoQReceiver, Log, "Subscribed to MoQ video track: %ls/%ls", *Options.VideoNamespace, *Options.TrackName);
+	return true;
+}
+
 bool FO3DMoQReceiver::EnqueueReceived(const TArray64<uint8>& Payload, EO3DSendItemKind Kind)
 {
 	if (Payload.Num() <= 0 || Payload.Num() > static_cast<int64>(MAX_int32))
@@ -603,6 +675,10 @@ bool FO3DMoQReceiver::EnqueueReceived(const TArray64<uint8>& Payload, EO3DSendIt
 	case EO3DSendItemKind::Control:
 		Item = FO3DSendItem::MakeControl(MoveTemp(Bytes));
 		Item.CaptureTimeSec = ReceiveTime;
+		break;
+	case EO3DSendItemKind::Video:
+		// Keyframe and subject come from the payload header, read in Poll.
+		Item = FO3DSendItem::MakeVideo(MoveTemp(Bytes), FString(), ReceiveTime, false);
 		break;
 	default:
 		Item = FO3DSendItem::MakeMocap(MoveTemp(Bytes), FString(), ReceiveTime);
@@ -655,6 +731,20 @@ void FO3DMoQReceiver::HandleControlDataReceived(const TArray64<uint8>& Payload)
 	}
 }
 
+void FO3DMoQReceiver::HandleVideoDataReceived(const TArray64<uint8>& Payload)
+{
+	if (!bRunning || Payload.IsEmpty())
+	{
+		return;
+	}
+
+	// Not a frame. The decoder waits for the next keyframe after a gap it sees in the frame seq.
+	if (!EnqueueReceived(Payload, EO3DSendItemKind::Video))
+	{
+		O3D_LOG(LogO3DMoQReceiver, Verbose, "MoQ receiver queue overflow; dropping incoming video payload");
+	}
+}
+
 void FO3DMoQReceiver::DestroySubscriber()
 {
 	if (MocapSubscriberHandle.IsValid())
@@ -677,6 +767,20 @@ void FO3DMoQReceiver::DestroyControlSubscriber()
 {
 	ControlSubscriberHandle.Reset();
 	bControlSubscribed = false;
+}
+
+void FO3DMoQReceiver::DestroyVideoSubscriber()
+{
+	VideoSubscriberHandle.Reset();
+	bVideoSubscribed = false;
+}
+
+void FO3DMoQReceiver::DestroyAllSubscribers()
+{
+	DestroySubscriber();
+	DestroyAudioSubscriber();
+	DestroyControlSubscriber();
+	DestroyVideoSubscriber();
 }
 
 int32 FO3DMoQReceiver::Poll()
@@ -719,6 +823,10 @@ int32 FO3DMoQReceiver::Poll()
 	{
 		AttemptControlSubscribe();
 	}
+	if (State == MOQ_STATE_CONNECTED && !bVideoSubscribed && EncodedVideoSink.IsValid() && Now >= VideoSubscribeRetry.NextAttemptTimeSeconds)
+	{
+		AttemptVideoSubscribe();
+	}
 
 	int32 FramesProcessed = 0;
 	int32 ControlProcessed = 0;
@@ -736,7 +844,7 @@ int32 FO3DMoQReceiver::Poll()
 			// Not a frame: never reaches the frame consumer and moves no frame counter (ADR 0011).
 			++ControlProcessed;
 		}
-		else if (Item.Kind == EO3DSendItemKind::Audio)
+		else if (Item.Kind == EO3DSendItemKind::Audio || Item.Kind == EO3DSendItemKind::Video)
 		{
 			++FramesProcessed; // bounds the work per Poll, as before; not counted as a received frame
 		}
@@ -759,6 +867,28 @@ bool FO3DMoQReceiver::RouteReceived(FO3DSendItem& Item)
 	// One classification for every track (ADR 0007 item 7). The wire format per track is
 	// unchanged: a bare O3DS frame, a bare audio payload, a control envelope.
 	const int32 NumBytes = Item.Bytes.Num();
+	if (Item.Kind == EO3DSendItemKind::Video)
+	{
+		// The demux has no video path: the payload is parsed here and goes to the encoded video
+		// sink only (ADR 0016 items 3 and 5).
+		FO3DVideoAccessUnit AccessUnit;
+		O3DVideo::EVideoParseError Error = O3DVideo::EVideoParseError::None;
+		if (!O3DVideo::DeserializeVideoPayload(Item.Bytes.GetData(), NumBytes, AccessUnit, &Error))
+		{
+			VideoRejects.Record(Error);
+			FScopeLock Lock(&StatsMutex);
+			Stats.ReceiveErrors++;
+			return false;
+		}
+		// A local reference: the sink may stop this receiver, which releases the member.
+		const TSharedPtr<IO3DReceiverEncodedVideoSink, ESPMode::ThreadSafe> Sink = EncodedVideoSink;
+		if (Sink.IsValid())
+		{
+			Sink->SubmitAccessUnit(MoveTemp(AccessUnit));
+		}
+		return false;
+	}
+
 	EO3DDemuxResult Result = EO3DDemuxResult::Malformed;
 	switch (Item.Kind)
 	{

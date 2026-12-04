@@ -41,10 +41,12 @@ namespace
 		return Config;
 	}
 
-	const FString MocapNamespace = TEXT("mocap/wp_s8");
+	const FString FunctionalMocapNamespace = TEXT("mocap/wp_s8");
 	const FString AudioNamespace = TEXT("audio/wp_s8");
 	/** ADR 0011 (CTL-5): the sender announces a control track on every connect. */
-	const FString ControlNamespace = TEXT("control/wp_s8");
+	const FString FunctionalControlNamespace = TEXT("control/wp_s8");
+	/** ADR 0016 item 5 (WP-V2): and a video track. */
+	const FString FunctionalVideoNamespace = TEXT("video/wp_s8");
 
 	bool HasDuplicates(const TArray<FString>& Values)
 	{
@@ -169,17 +171,18 @@ bool FMoQSenderReconnectReannounceTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Audio sink created"), Sink.IsValid());
 
 		TestEqual(TEXT("One client so far"), Fake->GetClientsCreated(), 1);
-		TestEqual(TEXT("Client 1 announced mocap, control and audio once each"), Fake->GetAnnounced(1).Num(), 3);
-		TestTrue(TEXT("Client 1 announced mocap"), Fake->GetAnnounced(1).Contains(MocapNamespace));
+		TestEqual(TEXT("Client 1 announced mocap, control, video and audio once each"), Fake->GetAnnounced(1).Num(), 4);
+		TestTrue(TEXT("Client 1 announced mocap"), Fake->GetAnnounced(1).Contains(FunctionalMocapNamespace));
 		TestTrue(TEXT("Client 1 announced audio"), Fake->GetAnnounced(1).Contains(AudioNamespace));
-		TestTrue(TEXT("Client 1 announced control"), Fake->GetAnnounced(1).Contains(ControlNamespace));
+		TestTrue(TEXT("Client 1 announced control"), Fake->GetAnnounced(1).Contains(FunctionalControlNamespace));
+		TestTrue(TEXT("Client 1 announced video"), Fake->GetAnnounced(1).Contains(FunctionalVideoNamespace));
 
 		// Ticking while connected must not announce again.
 		for (int32 Index = 0; Index < 5; ++Index)
 		{
 			Sender.Tick(0.0f);
 		}
-		TestEqual(TEXT("No extra announces while connected"), Fake->GetAnnounceLog().Num(), 3);
+		TestEqual(TEXT("No extra announces while connected"), Fake->GetAnnounceLog().Num(), 4);
 
 		// Unexpected drop reported by moq-ffi, on a session that had been up for a while: a
 		// session that ends right after connecting counts as a failed connect and waits longer
@@ -187,7 +190,7 @@ bool FMoQSenderReconnectReannounceTest::RunTest(const FString& Parameters)
 		Clock.Advance(16.0);
 		TestTrue(TEXT("Fake fired DISCONNECTED"), Fake->FireConnectionState(1, MOQ_STATE_DISCONNECTED));
 		MoQFakeTest::Pump();
-		TestEqual(TEXT("All three publishers released on disconnect"), Fake->GetPublishersDestroyed(), 3);
+		TestEqual(TEXT("All four publishers released on disconnect"), Fake->GetPublishersDestroyed(), 4);
 
 		// Base delay for zero failures is 0.5 s, jittered down to at least 0.375 s.
 		Clock.Advance(0.25);
@@ -200,12 +203,13 @@ bool FMoQSenderReconnectReannounceTest::RunTest(const FString& Parameters)
 		MoQFakeTest::Pump(); // CONNECTED on client 2 -> publishers again
 
 		TestEqual(TEXT("Reconnect used a new client"), Fake->GetClientsCreated(), 2);
-		TestTrue(TEXT("Client 2 re-announced mocap"), Fake->GetAnnounced(2).Contains(MocapNamespace));
+		TestTrue(TEXT("Client 2 re-announced mocap"), Fake->GetAnnounced(2).Contains(FunctionalMocapNamespace));
 		TestTrue(TEXT("Client 2 re-announced audio"), Fake->GetAnnounced(2).Contains(AudioNamespace));
-		TestTrue(TEXT("Client 2 re-announced control"), Fake->GetAnnounced(2).Contains(ControlNamespace));
+		TestTrue(TEXT("Client 2 re-announced control"), Fake->GetAnnounced(2).Contains(FunctionalControlNamespace));
+		TestTrue(TEXT("Client 2 re-announced video"), Fake->GetAnnounced(2).Contains(FunctionalVideoNamespace));
 		TestFalse(TEXT("Client 1 announced nothing twice"), HasDuplicates(Fake->GetAnnounced(1)));
 		TestFalse(TEXT("Client 2 announced nothing twice"), HasDuplicates(Fake->GetAnnounced(2)));
-		TestEqual(TEXT("Six announces in total"), Fake->GetAnnounceLog().Num(), 6);
+		TestEqual(TEXT("Eight announces in total"), Fake->GetAnnounceLog().Num(), 8);
 		TestTrue(TEXT("The old client was destroyed"), Fake->IsClientDestroyed(1));
 
 		Sender.Stop();
@@ -277,8 +281,8 @@ bool FMoQSenderConnectTimeoutTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Abandoned attempt 2 was closed once"), Fake->GetDisconnectCalls(2), 1);
 		TestEqual(TEXT("Nothing announced on abandoned client 1"), Fake->GetAnnounced(1).Num(), 0);
 		TestEqual(TEXT("Nothing announced on abandoned client 2"), Fake->GetAnnounced(2).Num(), 0);
-		TestTrue(TEXT("Current attempt announced mocap"), Fake->GetAnnounced(3).Contains(MocapNamespace));
-		TestEqual(TEXT("Mocap and control publishers, on the current client only"), Fake->GetPublishersCreated(), 2);
+		TestTrue(TEXT("Current attempt announced mocap"), Fake->GetAnnounced(3).Contains(FunctionalMocapNamespace));
+		TestEqual(TEXT("Mocap, control and video publishers, on the current client only"), Fake->GetPublishersCreated(), 3);
 		TestTrue(TEXT("Abandoned client 1 destroyed"), Fake->IsClientDestroyed(1));
 		TestTrue(TEXT("Abandoned client 2 destroyed"), Fake->IsClientDestroyed(2));
 
@@ -317,7 +321,7 @@ bool FMoQSenderConnectErrorWithoutCallbackTest::RunTest(const FString& Parameter
 		Sender.Tick(0.0f);
 		TestEqual(TEXT("Retried again"), Fake->GetBlockingLaunches(), 3);
 		MoQFakeTest::Pump();
-		TestEqual(TEXT("Connected on the third attempt (mocap and control publishers)"), Fake->GetPublishersCreated(), 2);
+		TestEqual(TEXT("Connected on the third attempt (mocap, control and video publishers)"), Fake->GetPublishersCreated(), 3);
 
 		Sender.Stop();
 	}
@@ -376,7 +380,7 @@ bool FMoQLastErrorHandlingTest::RunTest(const FString& Parameters)
 
 	Fake->bSubscribeFails = true;
 	bool bSubscribed = false;
-	const FMoQTestResult SubscribeResult = Session.Subscribe(MocapNamespace, TEXT("actor"), [](const TArray64<uint8>&) {}, bSubscribed);
+	const FMoQTestResult SubscribeResult = Session.Subscribe(FunctionalMocapNamespace, TEXT("actor"), [](const TArray64<uint8>&) {}, bSubscribed);
 	TestFalse(TEXT("No subscriber handle"), bSubscribed);
 	TestFalse(TEXT("Subscribe failed"), SubscribeResult.IsOk());
 	TestTrue(TEXT("Subscribe error carries moq_last_error"), SubscribeResult.Message.Contains(TEXT("fake: track not announced")));
@@ -628,7 +632,7 @@ bool FMoQLifetimeStartStressTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Every cycle produced a sink"), SinksCreated, O3DLifetimeTest::StressCycles);
 	TestEqual(TEXT("No sink accepts PCM after its sender stopped"), StaleSinkAccepted, 0);
 	TestEqual(TEXT("Every publisher destroyed"), Fake->GetPublishersDestroyed(), Fake->GetPublishersCreated());
-	TestEqual(TEXT("Mocap, control and audio publisher per cycle"), Fake->GetPublishersCreated(), 3 * O3DLifetimeTest::StressCycles);
+	TestEqual(TEXT("Mocap, control, video and audio publisher per cycle"), Fake->GetPublishersCreated(), 4 * O3DLifetimeTest::StressCycles);
 
 	int32 LiveClients = 0;
 	for (int32 ClientId = 1; ClientId <= Fake->GetClientsCreated(); ++ClientId)
@@ -669,7 +673,7 @@ bool FMoQReceiverSessionLossDropsQueuedTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Start"), Receiver.Start().IsOk());
 		MoQFakeTest::Pump(); // CONNECTED -> mocap subscription
 
-		TestTrue(TEXT("A frame reaches the subscription"), Fake->DeliverData(MocapNamespace, Frames[0]));
+		TestTrue(TEXT("A frame reaches the subscription"), Fake->DeliverData(FunctionalMocapNamespace, Frames[0]));
 		MoQFakeTest::Pump(); // data callback -> receive queue
 		Receiver.Poll();
 		TestEqual(TEXT("A frame received while connected is delivered"), FrameConsumer->Num(), 1);
@@ -677,7 +681,7 @@ bool FMoQReceiverSessionLossDropsQueuedTest::RunTest(const FString& Parameters)
 		// Three frames are queued, then the session drops before the game thread polls them.
 		for (int32 Index = 1; Index < Frames.Num(); ++Index)
 		{
-			Fake->DeliverData(MocapNamespace, Frames[Index]);
+			Fake->DeliverData(FunctionalMocapNamespace, Frames[Index]);
 		}
 		MoQFakeTest::Pump(); // data callbacks -> receive queue
 		const int64 DroppedBefore = Receiver.GetStats().DroppedFrames;
@@ -699,7 +703,7 @@ bool FMoQReceiverSessionLossDropsQueuedTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("No frame from the lost session is delivered after the reconnect"), FrameConsumer->Num(), 1);
 		TestEqual(TEXT("The three queued frames count as dropped"), Receiver.GetStats().DroppedFrames - DroppedBefore, static_cast<int64>(3));
 
-		TestTrue(TEXT("A frame on the new session reaches the subscription"), Fake->DeliverData(MocapNamespace, Frames[0]));
+		TestTrue(TEXT("A frame on the new session reaches the subscription"), Fake->DeliverData(FunctionalMocapNamespace, Frames[0]));
 		MoQFakeTest::Pump();
 		Receiver.Poll();
 		TestEqual(TEXT("Frames on the new session are delivered"), FrameConsumer->Num(), 2);

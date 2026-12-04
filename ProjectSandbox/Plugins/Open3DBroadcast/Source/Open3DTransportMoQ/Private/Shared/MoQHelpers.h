@@ -119,6 +119,9 @@ namespace MoQHelpers
 
 	/** Default namespace prefix for control tracks (ADR 0011) */
 	static constexpr TCHAR kControlNamespacePrefix[] = TEXT("control");
+
+	/** Default namespace prefix for video tracks (ADR 0016 item 5) */
+	static constexpr TCHAR kVideoNamespacePrefix[] = TEXT("video");
 	
 	/** Default track name when none specified */
 	static constexpr TCHAR kDefaultTrackName[] = TEXT("primary");
@@ -188,6 +191,16 @@ namespace MoQHelpers
 	 * @return Namespace string (e.g., "control/session1")
 	 */
 	FString BuildDefaultControlNamespace(const FO3DTransportConfig& Config);
+
+	/**
+	 * Build the namespace for the video track (ADR 0016 item 5) from config, as the control
+	 * namespace: "video" prefix, and "video/" prepended to a custom namespace without a mocap/ or
+	 * audio/ prefix, so video never shares the mocap track.
+	 *
+	 * @param Config Transport configuration
+	 * @return Namespace string (e.g., "video/session1")
+	 */
+	FString BuildDefaultVideoNamespace(const FO3DTransportConfig& Config);
 	
 	/**
 	 * Build a default track name from config.
@@ -209,8 +222,8 @@ namespace MoQHelpers
 	
 	/**
 	 * False, with OutError naming the option, when Namespace has more than kMaxNamespaceFields
-	 * fields. TrackLabel ("mocap", "audio", "control") says which track's namespace it is: the
-	 * audio and control namespaces can have one field more than the one the user set.
+	 * fields. TrackLabel ("mocap", "audio", "control", "video") says which track's namespace it
+	 * is: the audio, control and video namespaces can have one field more than the one the user set.
 	 */
 	bool ValidateNamespaceFields(const FString& Namespace, const TCHAR* TrackLabel, FString& OutError);
 
@@ -259,7 +272,8 @@ namespace MoQHelpers
 	 * not. moq-ffi v0.2.1 makes the payloads published within 20 ms one group on one QUIC stream,
 	 * in order; groups are separate streams, which are not ordered against each other (objects
 	 * 20 ms apart arrived swapped through Cloudflare's relay on 2026-12-01, with one stream per
-	 * object). The same for every config today. Any thread.
+	 * object). The same for every config today. Video both ways (ADR 0016 item 5): access units
+	 * through CreateEncodedVideoSink and SetEncodedVideoSink. Any thread.
 	 */
 	FO3DTransportCapabilities GetCapabilities(const FO3DTransportConfig& Config);
 	

@@ -1,6 +1,6 @@
 # 0002: WebRTC and MoQ in the first Fab release
 
-- **Status:** Accepted (maintainer sign-off 2026-09-29)
+- **Status:** Accepted (maintainer sign-off 2026-09-29). Decision item 1 (WebRTC as a separate add-on) is superseded by [ADR 0018](0018-webrtc-and-video-in-fab-1-0.md) (2026-12-01): WebRTC ships inside the Fab plugin.
 - **Date:** 2026-09-29
 - **Plan decision:** D2 in [`plugin-hardening-and-fab-readiness.md`](../roadmap/plugin-hardening-and-fab-readiness.md) §3
 - **Related:** [ADR 0001](0001-platform-scope-first-fab-release.md) (D1), [`docs/webrtc-codec-removal-plan.md`](../webrtc-codec-removal-plan.md); feeds WP-F5, WP-F8, WP-F9, WP-S7, WP-S8, WP-D2
@@ -243,8 +243,16 @@ The Context and Decision above record MoQ as built against draft-ietf-moq-transp
 - **What changes:** the module registers MoQ only when `moq_ffi.dll` reports the IETF Draft 18 build (`FMoQFfiSupport::IsSupportedVersion`); the label and every user-facing statement say draft-18; the relay connection token Cloudflare requires is a declared secret, `relay_token` (ADR 0004 addendum of the same date). The label wording in §4 becomes "relays must speak draft-18".
 - **What does not change:** the Decision. MoQ stays Experimental in the main plugin, under the same gates G1 to G4. G3 applies again to the new `moq_ffi.dll`: its licence notices, `THIRD_PARTY_NOTICES.md` and the moq-ffi README provenance are regenerated when the Draft 18 binary lands, in its own change. The O3DS wire protocol is unchanged; only the MoQ carrier changes.
 - **Consequence:** draft-07 relays no longer work with the plugin.
-- **Binary (2026-12-01):** moq-ffi `v0.2.1` (commit `2922b81`; `v0.2.0` before it) is vendored, with its provenance and generated licence notices (`Source/Open3DTransportMoQ/ThirdParty/moq-ffi/README.md`). G3 is still open for the mlkem-native attribution and the OpenSSL/SSLeay acknowledgement (counsel).
+- **Binary (2026-12-02):** moq-ffi `v0.2.3` (commit `2306053`; `v0.2.2`, `v0.2.1` and `v0.2.0` before it) is vendored, with its provenance and generated licence notices (`Source/Open3DTransportMoQ/ThirdParty/moq-ffi/README.md`). The mlkem-native attribution is in place (#477). The OpenSSL/SSLeay acknowledgement (L2) no longer applies: `v0.2.3` links `aws-lc-sys` 0.47.0, whose licence has no OpenSSL term (AWS-LC relicensed that code to Apache-2.0 from `aws-lc-sys` 0.39). G3 is still open for L3 (counsel).
 - **Not verified:** a live run of the plugin against Cloudflare's draft-18 relay (`docs/dev/Open3DTransportMoQ/CLOUDFLARE_RELAY_TESTING.md`). The library's own live suite passes against it.
+
+## Implementation note (WR-0, 2026-12-01): condition (a) met
+
+- **Condition (a) holds.** The add-on now ships livekit_ffi `v0.4.0` (commit `e2f21ef`), built against the fork's H.264-free libwebrtc (`libwebrtc-m137-noh264-1`, `rtc_use_h264 = false`). `check-no-video-codecs.sh --addon` passes on it and is a required step of the plugin CI. The script had to stop counting MSVC's mangled `PEAVCodec...` (a WebRTC class name) as `avcodec`; the old DLL still fails it. Detail: `docs/webrtc-codec-removal-plan.md` §7.
+- **Condition (b) partly holds.** The wrapper's MIT `LICENSE` is now in `ThirdParty/livekit_ffi/`. The notices are still hand-made, and the libwebrtc `LICENSE.md` is not yet vendored.
+- **Condition (c) is open.** Counsel has not signed off. Question L1 concerned the old DLL with ffmpeg and OpenH264; whether it still needs an answer is the maintainer's call.
+- **What does not change:** the Decision. The maintainer distributes the add-on from the Open3DBroadcast website, not through Fab (2026-10-05, AGENTS.md), so whether WebRTC returns to the Fab package is a separate decision.
+- **Not verified:** mocap and Opus audio through a real LiveKit room with the new DLL.
 
 ## References
 

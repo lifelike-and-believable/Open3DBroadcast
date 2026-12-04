@@ -6,8 +6,10 @@ dependency that a user could substitute.
 
 ## How this list was produced
 
-For `v0.2.1` (commit `2922b81`), from the moq-ffi sources at that commit, with its
-`Cargo.lock`:
+For `v0.2.3` (commit `2306053`), from the moq-ffi sources at that commit, with its
+`Cargo.lock`. `v0.2.3` changes only `Cargo.lock` against `v0.2.2`: `aws-lc-rs` 1.15.1 → 1.19.0
+and `aws-lc-sys` 0.34.0 → 0.47.0 (plus `pkg-config`, a build-dependency of `aws-lc-sys` that is
+not linked). Every other crate below is the version `v0.2.1` and `v0.2.2` linked:
 
 - **What is linked.** `cargo tree --locked --features with_moq_draft18 --target
   x86_64-pc-windows-msvc -e normal,no-proc-macro`: the crates the DLL is built from,
@@ -38,8 +40,8 @@ shipped DLL.
 | Crate | Version | Licence (SPDX, as declared) | Text reproduced | Source path in DLL |
 | --- | --- | --- | --- | --- |
 | anyhow | 1.0.100 | MIT OR Apache-2.0 | Apache-2.0 |  |
-| aws-lc-rs | 1.15.1 | ISC AND (Apache-2.0 OR ISC) | ISC | yes |
-| aws-lc-sys | 0.34.0 | ISC AND (Apache-2.0 OR ISC) AND OpenSSL | ISC, OpenSSL | yes |
+| aws-lc-rs | 1.19.0 | ISC AND (Apache-2.0 OR ISC) | ISC | yes |
+| aws-lc-sys | 0.47.0 | ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) | Apache-2.0, ISC, MIT, BSD-3-Clause | yes |
 | base64 | 0.22.1 | MIT OR Apache-2.0 | Apache-2.0 | yes |
 | bytes | 1.11.0 | MIT | MIT | yes |
 | cfg-if | 1.0.4 | MIT OR Apache-2.0 | Apache-2.0 |  |
@@ -148,7 +150,9 @@ Where a crate's expression is `A OR B`, this distribution takes the licence list
 (`Apache-2.0 / MIT`) and the `MIT/Apache-2.0` crates. Options not taken: `Zlib` (`lru-slab`,
 `tinyvec`, `tinyvec_macros`), `BSD-2-Clause` (`zerocopy`), `BSL-1.0` (`ryu`), `Unlicense`
 (`memchr`, which takes MIT) and `ISC` or `MIT` where Apache-2.0 is taken. `aws-lc-rs`'s
-`ISC AND (Apache-2.0 OR ISC)` is satisfied by ISC alone.
+`ISC AND (Apache-2.0 OR ISC)` is satisfied by ISC alone. `aws-lc-sys` takes Apache-2.0 for each
+of its three choices (`Apache-2.0 OR ISC`, `Apache-2.0 OR ISC OR MIT`, `Apache-2.0 OR ISC OR
+MIT-0`), next to the ISC, Apache-2.0, MIT and BSD-3-Clause terms it applies unconditionally.
 
 ### Note on `subtle`
 
@@ -177,93 +181,122 @@ older Unicode-DFS-2016 — it carries its own attribution clause.
 ## 2. AWS-LC — the significant obligation in this binary
 
 `aws-lc-rs` / `aws-lc-sys` provide the cryptographic backend, and they are the
-reason this DLL's licensing is materially heavier than the crate table above
-suggests. `aws-lc-sys` bundles a full C cryptography toolkit derived from
-BoringSSL and OpenSSL, and its SPDX string
-`ISC AND (Apache-2.0 OR ISC) AND OpenSSL` is a **conjunction**: the ISC and
-OpenSSL terms both apply, and only the middle term is a choice. `aws-lc-sys` is
-the same version (0.34.0) as in the previous drop (`v0.1.7`), and so is
-`aws-lc-rs` (1.15.1).
+reason this DLL's licensing is heavier than the crate table above suggests.
+`aws-lc-sys` bundles a full C cryptography toolkit derived from BoringSSL and
+OpenSSL. Its SPDX string in 0.47.0 is
 
-The upstream license text is vendored here as
-[`AWS-LC-LICENSE.txt`](AWS-LC-LICENSE.txt) (489 lines, copied verbatim from the
-published `aws-lc-sys` 0.34.0 crate; re-checked byte for byte against the crate
-in the Cargo registry on 2026-12-01). It is self-contained and reproduces
-the full text of every license it enumerates:
+`ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)`
 
-| Component | License | Notes |
+a **conjunction**: the ISC, Apache-2.0, MIT and BSD-3-Clause terms all apply, and
+only the parenthesised terms are choices. It has **no `OpenSSL` term**. AWS-LC
+relicensed its OpenSSL-derived code to Apache-2.0, and `aws-lc-sys` dropped the
+`OpenSSL` term from its expression in 0.39; 0.34.0, which `v0.2.2` and earlier
+linked, still declared `ISC AND (Apache-2.0 OR ISC) AND OpenSSL`. This DLL links
+`aws-lc-sys` 0.47.0 and `aws-lc-rs` 1.19.0 (moq-ffi `v0.2.3`).
+
+The upstream licence text is vendored here as
+[`AWS-LC-LICENSE.txt`](AWS-LC-LICENSE.txt): the crate's `aws-lc/LICENSE`, copied
+verbatim from `aws-lc-sys` 0.47.0 in the Cargo registry (316 lines, 2026-12-02).
+In 0.47.0 the crate's root `LICENSE` has the same text (it differs only by a
+trailing space on its last line); in 0.34.0 the root `LICENSE`, which this file
+used to be, lacked the mlkem-native section that `aws-lc/LICENSE` had. The file
+names each component with its copyright line and SPDX expression and reproduces
+the full Apache-2.0, ISC, MIT, BSD-3-Clause and MIT-0 texts:
+
+| Component | Licence | Notes |
 | --- | --- | --- |
-| OpenSSL toolkit | OpenSSL License | Carries **advertising clauses** (3 and 6) |
-| SSLeay (Eric Young / Tim Hudson) | Original SSLeay License | Also carries an advertising clause; applies cumulatively with the above |
-| BoringSSL (Google) | ISC | |
-| AWS-LC (Amazon) | ISC | |
-| — | Apache-2.0 | Full text included |
-| `third_party/fiat` (fiat-crypto) | MIT | Compiled into non-test libraries; also vendored as [`AWS-LC-fiat-LICENSE.txt`](AWS-LC-fiat-LICENSE.txt) |
-| `third_party/jitterentropy` (Stephan Mueller) | BSD-3-Clause | Amazon expressly elects BSD-3-Clause over GPLv2 |
-| Kyber / Keccak / AES reference code | Public domain / CC0 | |
+| AWS-LC (Amazon) | Apache-2.0 OR ISC | |
+| BoringSSL (Google) | ISC (older code), Apache-2.0 (newer code) | |
+| OpenSSL toolkit, and the original SSLeay code (Eric Young) | Apache-2.0 | Relicensed: no OpenSSL or SSLeay licence and **no advertising clause** any more |
+| mlkem-native | Apache-2.0 OR ISC OR MIT | Linked; the plugin takes MIT, see [`MLKEM-NATIVE-LICENSE.txt`](MLKEM-NATIVE-LICENSE.txt) |
+| mldsa-native | Apache-2.0 OR ISC OR MIT | |
+| `third_party/fiat` (fiat-crypto) | MIT | Also vendored as [`AWS-LC-fiat-LICENSE.txt`](AWS-LC-fiat-LICENSE.txt), byte-identical to the crate's `aws-lc/third_party/fiat/LICENSE` in 0.47.0 |
+| `third_party/s2n-bignum` | Apache-2.0 OR ISC OR MIT-0 | Not linked into this Windows DLL (below) |
+| `third_party/jitterentropy` (Stephan Mueller) | BSD-3-Clause | Amazon elects BSD over GPLv2; linked, see [`JITTERENTROPY-LICENSE.txt`](JITTERENTROPY-LICENSE.txt) |
+| Keccak / AES reference code | Public domain / CC0 | |
 
-`aws-lc-sys` ships **no `NOTICE` file** — `AWS-LC-LICENSE.txt` is the whole of
-the upstream attribution material.
+The licence lists the build and test tooling it uses (Google Test, the Go standard
+library, Wycheproof test vectors) as not compiled into libcrypto/libssl.
+`aws-lc-sys` ships **no `NOTICE` file**.
 
 ### What is actually linked into *this* Windows DLL
 
 Rather than assume the bundled-source list maps to the shipped binary, symbols
-were located directly in `bin/Win64/Release/moq_ffi.dll` (`v0.2.1`, scanned
-2026-12-01 with `strings`; the counts are matching lines):
+were located directly in `bin/Win64/Release/moq_ffi.dll` (`v0.2.3`, scanned
+2026-12-02 on Linux with `strings`; the counts are matching lines):
 
 | Component | Present? | Evidence |
 | --- | --- | --- |
-| OpenSSL / BoringSSL / AWS-LC core | **Yes** | ~1090 `aws-lc` / BoringSSL and 26 `OpenSSL` markers |
-| jitterentropy | **Yes** | `jent_entropy_init`, `jent_read_entropy`, `jent_entropy_collector_alloc`, … (the DLL even exports nine `aws_lc_0_34_0_jent_*` functions) |
-| mlkem-native | **Yes** | `MLKEM512`, `MLKEM768`, `MLKEM1024`, `MlKem…` |
-| s2n-bignum | **No** | The only `BIGNUM` hits are BoringSSL error strings (`BIGNUM_TOO_LONG`, `BIGNUM_OUT_OF_RANGE`), not s2n-bignum routines — consistent with `crypto/fipsmodule/CMakeLists.txt` gating it on `UNIX` |
-| ffmpeg / OpenH264 | **No** | 0 hits (unlike `livekit_ffi.dll` — see that directory's notices) |
+| OpenSSL / BoringSSL / AWS-LC core | **Yes** | 192 `aws-lc` / `aws_lc` / BoringSSL and 9 `OpenSSL` markers (such as `OpenSSL EC algorithm` and the CRYPTOGAMS module strings); the `v0.2.2` DLL gives 1541 and 9 with the same command, nearly all of the difference being embedded `aws-lc-sys` source-file paths (1044 lines in `v0.2.2`, 83 here) |
+| jitterentropy | **Yes** | `jent_entropy_init`, `jent_read_entropy`, `jent_entropy_collector_alloc`, … (the DLL exports nine `aws_lc_0_47_0_jent_*` functions) |
+| mlkem-native | **Yes** | `MLKEM512`, `MLKEM768`, `MLKEM1024`, `X25519MLKEM768`, … (14 lines) |
+| s2n-bignum | **No** | 0 `s2n` hits, and none of its routine names (`bignum_*`, `curve25519_x25519*`, `edwards25519_*`, `p384_montj*`, `sha3_keccak*`); the only `BIGNUM` hits are BoringSSL error strings (`BIGNUM_TOO_LONG`, `BIGNUM_OUT_OF_RANGE`, `EXPAND_ON_STATIC_BIGNUM_DATA`) |
+| ffmpeg / OpenH264 | **No** | 0 hits (unlike older `livekit_ffi.dll` builds — see that directory's notices) |
 | Mbed TLS | **No** | 0 `mbedtls_` hits |
+
+The scan ran `strings -a` and `strings -a -el` on Linux; the counts are matching lines.
 
 So the BSD-3-Clause jitterentropy attribution **does** attach on Windows, and
 s2n-bignum's `Apache-2.0 OR ISC OR MIT-0` terms do **not** (though they would on
 a Linux/macOS build, which is worth remembering when those platforms are
-vendored).
+vendored). For `x86_64-pc-windows-msvc`, `aws-lc-sys` 0.47.0 compiles no
+s2n-bignum source on either of its build paths: the cc builder's source list
+for the target (`builder/cc_builder/win_x86_64.rs`, plus
+`builder/cc_builder/universal.rs`) names none, unlike `linux_x86_64.rs`; the
+CMake build adds s2n-bignum only `if((x86_64 … OR aarch64) AND UNIX)`
+(`aws-lc/crypto/fipsmodule/CMakeLists.txt`, at "s2n-bignum files can be
+compiled on Unix platforms"); and none of the 26 objects in
+`builder/prebuilt-nasm/` is s2n-bignum code.
 
-### ⚠️ Two licence items (the second still open)
+### Licence items
 
-1. **mlkem-native is not covered by the vendored LICENSE, and `cargo about`
-   does not find it either.** The `crypto/fipsmodule/ml_kem/mlkem/` sources in
-   `aws-lc-sys` 0.34.0 carry only per-file headers, no licence file: 63 files say
+1. **mlkem-native.** In 0.34.0 the vendored LICENSE did not cover it, and
+   `cargo about` does not find it either: the `crypto/fipsmodule/ml_kem/mlkem/`
+   sources carry only per-file headers. In 0.47.0, 68 files say
    `Copyright (c) The mlkem-native project authors` and
-   `SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT` (a few also name Hanno
-   Becker, Amin Abdulrahman and Matthias Kannwischer, or Arm Limited). It is a
-   distinct upstream project from the older pqcrystals Kyber code that
-   `AWS-LC-LICENSE.txt` *does* mention, built into libcrypto on all platforms and
-   confirmed present in this DLL. The upstream LICENSE omission does not
-   discharge the obligation, so the plugin carries its own entry: it takes the
-   MIT option and ships the text as
-   [`MLKEM-NATIVE-LICENSE.txt`](MLKEM-NATIVE-LICENSE.txt) (2026-12-01).
-2. **The OpenSSL/SSLeay advertising clauses need a decision.** Both require an
-   acknowledgement string ("This product includes software developed by the
-   OpenSSL Project…" / "This product includes cryptographic software written by
-   Eric Young…") in advertising or documentation mentioning the product's
-   features. Whether that must surface in the plugin's Fab listing or in-editor
-   documentation — as opposed to being satisfied by this file — is a question
-   for counsel. It is a genuine obligation here, not a theoretical one, and it
-   is the clause most likely to be flagged in a commercial marketplace review.
+   `SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT`; the only other names
+   (Hanno Becker, Amin Abdulrahman and Matthias Kannwischer, Arm Limited) are in
+   the two AArch64 assembly files, which an x86-64 build does not compile. It is
+   built into libcrypto on all platforms and confirmed present in this DLL.
+   `AWS-LC-LICENSE.txt` now names it too; the plugin still carries its own entry,
+   takes the MIT option and ships the text as
+   [`MLKEM-NATIVE-LICENSE.txt`](MLKEM-NATIVE-LICENSE.txt) (re-checked against
+   0.47.0 on 2026-12-02).
+2. **The OpenSSL/SSLeay advertising clauses no longer apply.** Up to `v0.2.2`
+   (`aws-lc-sys` 0.34.0) the OpenSSL and original SSLeay licences each required an
+   acknowledgement ("This product includes software developed by the OpenSSL
+   Project…" / "This product includes cryptographic software written by Eric
+   Young…") in advertising or documentation mentioning the product's features,
+   and where it had to appear was a question for counsel (ADR 0002, L2). AWS-LC
+   relicensed that code to Apache-2.0: the `OpenSSL` term is gone from
+   `aws-lc-sys`'s expression as of 0.39, and this DLL is on 0.47.0, whose
+   licence carries no OpenSSL or SSLeay licence text. No acknowledgement string
+   is required for `moq_ffi.dll`.
+3. **jitterentropy's copyright lines.** `AWS-LC-LICENSE.txt` gives one line
+   (`Copyright (C) 2017 - 2025, Stephan Mueller`) and a generic BSD-3-Clause text,
+   and `cargo about` reproduces that generic text with `<year> <owner>`
+   placeholders; the jitterentropy sources carry the actual notices and their own
+   BSD-style wording. [`JITTERENTROPY-LICENSE.txt`](JITTERENTROPY-LICENSE.txt)
+   reproduces every distinct copyright line in
+   `aws-lc/third_party/jitterentropy/jitterentropy-library/` of 0.47.0 (Stephan
+   Mueller 2013 - 2025, 2014 - 2025 and 2021 - 2025; Joshua E. Hill 2021 - 2025, in
+   `jitterentropy-gcd.c` and `jitterentropy-health.c`) and the licence text from
+   `jitterentropy.h`.
 
 Windows builds may additionally consume `builder/prebuilt-nasm/*.obj` — 26
-pre-assembled x86-64 object files in the `aws-lc-sys` 0.34.0 crate (the previous
-version of this file said 30; 26 is the count in the crate), used when no NASM
-is installed on the build machine. They carry the same licensing as the assembly
-they were built from. Whether the `v0.2.1` build used them is not recorded: its
-dependencies came from the CI cache (`README.md`, "Provenance verified").
+pre-assembled x86-64 object files in the `aws-lc-sys` 0.47.0 crate, used when
+no NASM is installed on the build machine. They carry the same licensing as the
+assembly they were built from. Whether the `v0.2.3` build used them is not
+recorded (`README.md`, "Provenance verified").
 
 ---
 
 ## 3. What is *not* in this binary
 
-`moq_ffi.dll` was scanned for the copyleft components that are present in
-`livekit_ffi.dll` (ffmpeg, OpenH264) and contains **none of them**. The MoQ
-transport does not carry the unresolved blocker described in the WebRTC
-add-on's `Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/THIRD_PARTY_NOTICES.md`
-(the Open3DBroadcastWebRTC plugin; WebRTC is not part of Open3DBroadcast).
+`moq_ffi.dll` was scanned for the copyleft components that older builds of
+`livekit_ffi.dll` contained (ffmpeg, OpenH264) and contains **none of them**.
+`Build/Scripts/check-no-video-codecs.sh` checks every binary of the plugin,
+`livekit_ffi.dll` included, for them in CI.
 
 ---
 
@@ -272,8 +305,11 @@ add-on's `Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/THIRD_PARTY_NOTICE
 On every DLL refresh, regenerate `CRATE_LICENSES.md` and the §1 table with the
 commands in `README.md`, "Licence notices", from the same moq-ffi commit, and
 re-run the symbol scan in §2 — the set of native components linked on Windows is
-a property of the build, not of the crate version alone. Re-vendor
-`AWS-LC-LICENSE.txt` if the `aws-lc-sys` version changes.
+a property of the build, not of the crate version alone. If the `aws-lc-sys` version
+changes, re-vendor `AWS-LC-LICENSE.txt` from the crate's `aws-lc/LICENSE`, take the
+jitterentropy copyright lines in `JITTERENTROPY-LICENSE.txt` from the crate's
+`aws-lc/third_party/jitterentropy/` sources, and re-check the mlkem-native headers and the
+s2n-bignum gating (§2).
 
 The licence texts are generated here, from the release commit's sources, not by
 moq-ffi's own CI. Generating them in the moq-ffi release workflow and publishing

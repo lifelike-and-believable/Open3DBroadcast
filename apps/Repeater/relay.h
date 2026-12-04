@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
 #include <string>
 
 #include <nng/nng.h>
@@ -55,11 +56,13 @@ namespace Repeater
 		//! Opens and listens on both sockets. False, with error set, when either fails.
 		bool Start(const RelayOptions& options, std::string& error);
 
-		//! Relays until Stop() or until the sockets close. Backs off (10 ms, doubling to 1 s) on
-		//! receive errors other than a timeout, so a failing socket never spins. Call from one thread.
+		//! Relays until Stop() or until the sockets close, then closes the sockets. Backs off (10 ms,
+		//! doubling to 1 s) on receive errors other than a timeout, so a failing socket never spins.
+		//! Call from one thread.
 		void Run();
 
-		//! Ends Run and closes the sockets. Any thread; idempotent.
+		//! Ends Run within one receive timeout; Run closes the sockets as it returns. Without a
+		//! running Run, closes them here. Any thread; idempotent.
 		void Stop();
 
 		const RelayStats& Stats() const { return mStats; }
@@ -73,12 +76,15 @@ namespace Repeater
 
 	private:
 		void Count(nng_msg* msg);
+		void CloseSockets();
 		static void OnPipeEvent(nng_pipe pipe, nng_pipe_ev event, void* arg);
 
 		nng_socket mPull = NNG_SOCKET_INITIALIZER;
 		nng_socket mPub = NNG_SOCKET_INITIALIZER;
 		nng_listener mPullListener = NNG_LISTENER_INITIALIZER;
 		nng_listener mPubListener = NNG_LISTENER_INITIALIZER;
+		std::mutex mRunLock; //!< guards mRunning, mStop's transition to true, and closing
+		bool mRunning = false;
 		std::atomic<bool> mOpen{false};
 		std::atomic<bool> mStop{false};
 		RelayStats mStats;

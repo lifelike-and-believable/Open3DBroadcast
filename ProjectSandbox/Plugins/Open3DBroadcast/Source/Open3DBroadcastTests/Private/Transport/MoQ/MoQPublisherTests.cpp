@@ -89,7 +89,7 @@ bool FMoQPublisherRefusedRecoversTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Initialize"), Sender->Initialize(MakeConfig()).IsOk());
 		TestTrue(TEXT("Start"), Sender->Start().IsOk());
 		MoQFakeTest::Pump();
-		TestEqual(TEXT("Mocap and control publishers created; the refusal is not known yet"), Fake->GetPublishersCreated(), 2);
+		TestEqual(TEXT("Mocap, control and video publishers created; the refusal is not known yet"), Fake->GetPublishersCreated(), 3);
 
 		TestTrue(TEXT("A frame was handled"), SendAndWait(*Sender, 64, EOutcome::Refused));
 		TestEqual(TEXT("The relay refused it: a send error"), Sender->GetStats().SendErrors, static_cast<int64>(1));
@@ -102,16 +102,16 @@ bool FMoQPublisherRefusedRecoversTest::RunTest(const FString& Parameters)
 		{
 			Sender->Tick(0.0f);
 		}
-		TestEqual(TEXT("No retry before the backoff, however often Tick runs"), Fake->GetPublishersCreated(), 2);
+		TestEqual(TEXT("No retry before the backoff, however often Tick runs"), Fake->GetPublishersCreated(), 3);
 		TestEqual(TEXT("Not announced again yet"), CountAnnounces(Fake, 1, MocapNamespace), 1);
 		Clock.Advance(0.5);
 		Sender->Tick(0.0f);
-		TestEqual(TEXT("Still inside the first backoff"), Fake->GetPublishersCreated(), 2);
+		TestEqual(TEXT("Still inside the first backoff"), Fake->GetPublishersCreated(), 3);
 
 		Clock.Advance(0.5);
 		Sender->Tick(0.0f);
 		TestEqual(TEXT("Announced again after the backoff"), CountAnnounces(Fake, 1, MocapNamespace), 2);
-		TestEqual(TEXT("A new publisher"), Fake->GetPublishersCreated(), 3);
+		TestEqual(TEXT("A new publisher"), Fake->GetPublishersCreated(), 4);
 
 		// Still refused: the next wait is longer.
 		TestTrue(TEXT("A second frame was handled"), SendAndWait(*Sender, 64, EOutcome::Refused));
@@ -119,14 +119,14 @@ bool FMoQPublisherRefusedRecoversTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Dropped again"), O3DTests::PollUntil(5.0, [&Fake]() { return Fake->GetPublishersDestroyed() == 2; }));
 		Clock.Advance(1.25);
 		Sender->Tick(0.0f);
-		TestEqual(TEXT("No retry inside the second, longer backoff"), Fake->GetPublishersCreated(), 3);
+		TestEqual(TEXT("No retry inside the second, longer backoff"), Fake->GetPublishersCreated(), 4);
 
 		// The relay accepts the namespace from now on (the token was replaced, say).
 		Fake->AcceptNamespace(MocapNamespace);
 		Clock.Advance(0.75);
 		Sender->Tick(0.0f);
 		TestEqual(TEXT("Announced a third time"), CountAnnounces(Fake, 1, MocapNamespace), 3);
-		TestEqual(TEXT("A third publisher"), Fake->GetPublishersCreated(), 4);
+		TestEqual(TEXT("A third publisher"), Fake->GetPublishersCreated(), 5);
 		TestTrue(TEXT("A third frame was handled"), SendAndWait(*Sender, 64, EOutcome::Sent));
 		TestEqual(TEXT("It was published"), Sender->GetStats().FramesSent, static_cast<int64>(1));
 
@@ -161,7 +161,7 @@ bool FMoQPublisherRefusedAtCreateTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Initialize"), Sender->Initialize(MakeConfig()).IsOk());
 		TestTrue(TEXT("Start"), Sender->Start().IsOk());
 		MoQFakeTest::Pump(); // connected; mocap refused at create: 1 failure, retry in [0.75, 1.0] s
-		TestEqual(TEXT("Only the control publisher exists"), Fake->GetPublishersCreated(), 1);
+		TestEqual(TEXT("Only the control and video publishers exist"), Fake->GetPublishersCreated(), 2);
 		TestTrue(TEXT("The sender is Connected all the same"), Sender->GetConnectionState() == EO3DConnectionState::Connected);
 
 		for (int32 Index = 0; Index < 5; ++Index)
@@ -173,7 +173,7 @@ bool FMoQPublisherRefusedAtCreateTest::RunTest(const FString& Parameters)
 		Clock.Advance(1.0);
 		Sender->Tick(0.0f); // announced again, refused again: 2 failures, retry in [1.5, 2.0] s
 		TestEqual(TEXT("Announced again after the backoff"), CountAnnounces(Fake, 1, MocapNamespace), 2);
-		TestEqual(TEXT("Still no mocap publisher"), Fake->GetPublishersCreated(), 1);
+		TestEqual(TEXT("Still no mocap publisher"), Fake->GetPublishersCreated(), 2);
 
 		Fake->AcceptNamespace(MocapNamespace);
 		Clock.Advance(1.25);
@@ -182,7 +182,7 @@ bool FMoQPublisherRefusedAtCreateTest::RunTest(const FString& Parameters)
 		Clock.Advance(0.75);
 		Sender->Tick(0.0f);
 		TestEqual(TEXT("Announced a third time"), CountAnnounces(Fake, 1, MocapNamespace), 3);
-		TestEqual(TEXT("The mocap publisher exists now"), Fake->GetPublishersCreated(), 2);
+		TestEqual(TEXT("The mocap publisher exists now"), Fake->GetPublishersCreated(), 3);
 		TestEqual(TEXT("One session throughout"), Fake->GetClientsCreated(), 1);
 
 		Sender->Stop();
@@ -251,7 +251,7 @@ bool FMoQPublisherSessionEndNotRefusalTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Initialize"), Sender->Initialize(MakeConfig()).IsOk());
 		TestTrue(TEXT("Start"), Sender->Start().IsOk());
 		MoQFakeTest::Pump();
-		TestEqual(TEXT("Mocap and control publishers"), Fake->GetPublishersCreated(), 2);
+		TestEqual(TEXT("Mocap, control and video publishers"), Fake->GetPublishersCreated(), 3);
 
 		// A session that had been up for a while ends; the game thread has not heard yet.
 		Clock.Advance(16.0);
@@ -267,7 +267,7 @@ bool FMoQPublisherSessionEndNotRefusalTest::RunTest(const FString& Parameters)
 
 		MoQFakeTest::Pump(); // the session's end reaches the game thread
 		TestTrue(TEXT("The sender reconnects instead"), Sender->GetConnectionState() == EO3DConnectionState::Reconnecting);
-		TestEqual(TEXT("The dead session's publishers were released with it"), Fake->GetPublishersDestroyed(), 2);
+		TestEqual(TEXT("The dead session's publishers were released with it"), Fake->GetPublishersDestroyed(), 3);
 
 		Sender->Stop();
 	}

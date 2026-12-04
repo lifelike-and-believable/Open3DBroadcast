@@ -84,6 +84,13 @@ namespace Repeater
 
 	void Relay::Run()
 	{
+		{
+			std::lock_guard<std::mutex> lock(mRunLock);
+			if (mStop.load())
+				return;
+			mRunning = true;
+		}
+
 		int backoffMs = kMinBackoffMs;
 		while (!mStop.load())
 		{
@@ -114,13 +121,27 @@ namespace Repeater
 			mStats.messagesRelayed.fetch_add(1);
 			mStats.bytesRelayed.fetch_add(len);
 		}
+
+		std::lock_guard<std::mutex> lock(mRunLock);
+		mRunning = false;
+		CloseSockets();
 	}
 
 	void Relay::Stop()
 	{
+		std::lock_guard<std::mutex> lock(mRunLock);
 		mStop.store(true);
-		// The handles are not reset: Run may still be reading them on another thread. Closing
-		// ends a blocked receive there with NNG_ECLOSED.
+		// While Run receives, it closes the sockets itself once the receive returns, so no socket
+		// closes under a receive on another thread, whatever the NNG version. NNG 1.3.2 broke
+		// there: a timed receive that expired as the socket closed locked the freed queue (panic
+		// "pthread_mutex_lock: Invalid argument", or a hang), and a receive queued just after the
+		// close never returned.
+		if (!mRunning)
+			CloseSockets();
+	}
+
+	void Relay::CloseSockets()
+	{
 		if (mOpen.exchange(false))
 		{
 			nng_close(mPull);

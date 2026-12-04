@@ -25,6 +25,7 @@ on:
         options:
           - '5.7'
           - '5.8'
+          - '5.9'
 
 permissions:
   contents: read
