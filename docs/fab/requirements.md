@@ -46,7 +46,7 @@ The 2026-12-01 batch is done: #476 (MoQ "Experimental" label and one-time draft-
 - **G-W2 notices:** generated notices for everything in `livekit_ffi.dll`, checked by the licence index (#488). The DLL on `develop` ships `NOTICE.md`, `THIRD_PARTY_LICENSES_LIBWEBRTC.md` and `THIRD_PARTY_LICENSES_RUST.md` from the release, and `fab-package.py` requires them. It uses the OS certificate store, so `webpki-roots` (MPL-2.0) is no longer in it (livekit-ffi #20). The patent grants of webrtc, libvpx (VP8/VP9) and libaom (AOMedia Patent License 1.0) ship beside them as `PATENTS_*.txt` and `fab-package.py` requires them too (maintainer, 2026-12-02; livekit-ffi #22). Met.
 - **G-W3 counsel:** L1 reframed for the codec-free DLL in Fab, W2 (patent-pool claims on VP8, VP9 and AV1). W1 is settled: counsel cleared H.264 through the OS's codecs on 2026-12-01, provided no H.264 code ships, which G-W1's codec scan enforces.
 - **G-W4 Fab rules:** the Experimental AVCodecs dependency declared and building on Fab's farm; prebuilt `livekit_ffi.dll` accepted (row 5).
-- **G-W5 the work:** WP-F12 (WebRTC back in the main plugin), ADR 0016 (MoQ video) written and accepted, ADR 0017 (WebRTC media) accepted, their work packages merged with tests, and the desk runs in ADR 0018.
+- **G-W5 the work:** WP-F12 (WebRTC back in the main plugin), ADR 0016 (MoQ video) written and accepted, ADR 0017 (WebRTC media) accepted, their work packages merged with tests, and the desk runs in ADR 0018. Both ADRs were accepted on 2026-12-03; the desk runs are still owed.
 
 Decided by the maintainer (2026-12-01):
 
