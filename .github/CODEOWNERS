@@ -1,0 +1,14 @@
+# The files that decide what a pull request has to pass. A change to one of them
+# asks for the owner's review, so a pull request cannot quietly lower its own bar.
+# This only blocks a merge once the ruleset on develop requires code owner
+# review (Build/README.md, "Which PR jobs run, and when").
+
+/.github/                           @atgoldberg
+/.claude/                           @atgoldberg
+/AGENTS.md                          @atgoldberg
+/CLAUDE.md                          @atgoldberg
+/scripts/check.sh                   @atgoldberg
+/Build/Scripts/check-*              @atgoldberg
+/Build/automation-test-floors.json  @atgoldberg
+/test/warning-baseline.txt          @atgoldberg
+/test/check_warning_baseline.sh     @atgoldberg

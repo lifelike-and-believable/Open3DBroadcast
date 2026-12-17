@@ -25,6 +25,8 @@ lib
 *.key
 *.p12
 *.pfx
+.env
+.env.*
 
 # Node
 node_modules/

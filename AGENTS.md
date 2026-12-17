@@ -21,6 +21,7 @@ reads it directly). Rules for Claude Code are in `.claude/rules/` (rules-for-rob
 - Before a local UE build in a worktree that was built before, delete `ProjectSandbox/Intermediate/Build/Win64/x64/ProjectSandboxEditor/Development/Makefile.bin` when files were added, removed, merged in or changed by a branch switch: UBT can otherwise reuse a stale makefile that skips new files or still includes deleted ones, and after a failed build the tests run the old binaries. Check that the build succeeded and that the test count is what you expect. CI enforces a floor (`Build/automation-test-floors.json`); raise it in the PR that adds tests.
 - Checks run by CI, all cheap: `python3 Build/Scripts/check-copyright-headers.py`, `python3 Build/Scripts/check-runtime-editor-deps.py`, `python3 Build/Scripts/check-third-party-binaries.py`, `python3 Build/Scripts/check-markdown-links.py`, `python3 Build/Scripts/fab-package.py --out-dir <scratch> --engine-version 5.7`, `bash Build/Scripts/check-no-video-codecs.sh`, `python3 Build/Scripts/sync_o3ds_core.py --check` (needs the submodules).
 - Core library: build and test as `.github/workflows/core-tests.yml` does (CMake with `-DO3DS_BUILD_TESTS=ON`, then `ctest`).
+- On Linux, `scripts/check.sh` runs the checks above and the core build and tests in one go (about a minute and a half on a fresh clone) and lists what failed. In a Claude Code cloud session a Stop hook runs it before a turn can end (`.claude/hooks/on-stop.sh`). It builds nothing of the plugin: the fuzz runs, the warning ratchet, the MSVC build and the UE build and tests are CI's.
 - Verify before reporting a change as done: the UE build and the automation tests for plugin changes, the core tests for `src/` changes, and the checks above. Include their output. A plugin change that only CI can build says so.
 
 ## Project decisions
@@ -49,11 +50,11 @@ reads it directly). Rules for Claude Code are in `.claude/rules/` (rules-for-rob
 ## Git and pull requests
 
 - Branch from `develop`; one work package (WP) per PR. Titles start with the WP id and list finding ids, for example `WP-F7: editor module split (ADR 0010; FAB-7, SND-34)`. Update `CHANGELOG.md` and the affected docs in the same PR.
-- Never rebase or force-push a pushed branch. To update one, merge `develop` into it.
+- Never rebase or force-push a pushed branch: open pull requests and other sessions hold its commits. To update one, merge `develop` into it. `.claude/settings.json` denies Claude Code the force-push.
 - Merge pull requests into `develop` by squash (`gh pr merge <n> --squash`), only when every check on the head commit has passed or been skipped.
 - Release tags are `open3dbroadcast-vX.Y.Z` (the plugin release workflow runs on them). Before tagging, merge a `## [X.Y.Z] - date` CHANGELOG section naming the protocol, transport API and core versions; the release refuses a tag without one (Build/README.md, "Releases").
 - Line endings: `.gitattributes` stores every text file with LF; a checkout gets the platform's endings. `.sh` files are LF everywhere, `.patch` files keep their bytes, and binaries are marked `binary`. A new binary type goes in `.gitattributes`.
-- If git reports "dubious ownership", pass `safe.directory` for that one command (`GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=*`); never change the global git config.
+- If git reports "dubious ownership", pass `safe.directory` for that one command (`GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=*`); never change the global git config, which every other repository on the machine shares (denied in `.claude/settings.json`).
 - Never run two Unreal builds at once on one machine; wait for any running build (including other projects') to finish.
 - `HANDOFF.md` status changes go in one docs PR at the end of a batch. Don't edit the long "Start here" line in its §0.
 - Anything that needs a person at the desk (live servers, hardware, takes) is reported as not verified and listed in HANDOFF's "Next" section.
