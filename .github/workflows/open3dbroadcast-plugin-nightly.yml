@@ -38,8 +38,39 @@ env:
 # check and the Shipping game run on UE 5.7 only (extras), as engine-independent checks of the
 # source. The two engines queue on the one runner.
 jobs:
+  changed:
+    # A scheduled run is skipped when an earlier scheduled run already finished on the same commit,
+    # green or red. A cancelled run (the UE runner was offline) does not count, so it is retried.
+    # Manual runs always build.
+    name: Changed since the last nightly
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - name: Look for a finished nightly of this commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          build=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            finished=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/open3dbroadcast-plugin-nightly.yml/runs?event=schedule&status=completed&head_sha=$GITHUB_SHA&per_page=100" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")] | length')
+            if [ "$finished" -gt 0 ]; then
+              build=false
+              echo "::notice::No new commits: a scheduled nightly already finished on $GITHUB_SHA. Nothing to build."
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   fab-package:
     name: Fab source zip
+    needs: changed
+    # Builds too if the check itself failed (no output).
+    if: ${{ !cancelled() && needs.changed.outputs.build != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -55,9 +86,9 @@ jobs:
 
   nightly-build:
     name: nightly-build (UE ${{ matrix.ue-version }})
-    needs: fab-package
+    needs: [changed, fab-package]
     # Run even if the Fab zip job failed; the Fab steps check its result.
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.changed.outputs.build != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -258,10 +289,11 @@ jobs:
   notify:
     # WP-R2 (mid-project review BC-9): a red scheduled nightly opens an issue labelled
     # nightly-failure (or comments on the open one), so GitHub notifies the repository's watchers;
-    # the next green scheduled nightly closes it. Manual runs never open or close the issue.
+    # the next green scheduled nightly closes it. Manual runs never open or close the issue, and
+    # neither does a skipped night: it built nothing, so it must not close the issue of a red one.
     name: Report the nightly result
-    needs: [fab-package, nightly-build]
-    if: ${{ always() && github.event_name == 'schedule' }}
+    needs: [changed, fab-package, nightly-build]
+    if: ${{ always() && github.event_name == 'schedule' && needs.changed.outputs.build != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
