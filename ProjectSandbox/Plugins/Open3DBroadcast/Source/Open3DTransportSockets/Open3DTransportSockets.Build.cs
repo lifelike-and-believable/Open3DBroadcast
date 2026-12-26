@@ -16,6 +16,12 @@ public class Open3DTransportSockets : ModuleRules
         // from Open3DShared, which its consumer (Open3DBroadcastTests) depends on (SHR-20).
         PublicDependencyModuleNames.Add("Core");
 
+        // Open3DShared only: the interfaces, registry, send queue, worker, demux, audio sink
+        // and option parsing live there; no dependency on Open3DSender or Open3DReceiver
+        // (ADR 0007 step 4, WP-A1 PR 4c).
+        // Before the stub return below: the stub module logs with O3D_LOG (O3DEngineCompat.h).
+        PrivateDependencyModuleNames.Add("Open3DShared");
+
         if (!O3DBuildFlags.IsSocketsEnabled(Target))
         {
             // Stub module: every translation unit is inside #if O3D_WITH_TRANSPORT_SOCKETS (TRB-24).
@@ -36,11 +42,7 @@ public class Open3DTransportSockets : ModuleRules
             "CoreUObject",
             "Engine",
             "Sockets",
-            "Networking",
-            // Open3DShared only: the interfaces, registry, send queue, worker, demux, audio sink
-            // and option parsing live there; no dependency on Open3DSender or Open3DReceiver
-            // (ADR 0007 step 4, WP-A1 PR 4c).
-            "Open3DShared"
+            "Networking"
         });
 
         // No editor or Slate dependencies: the settings panel is built by Open3DBroadcastEditor from

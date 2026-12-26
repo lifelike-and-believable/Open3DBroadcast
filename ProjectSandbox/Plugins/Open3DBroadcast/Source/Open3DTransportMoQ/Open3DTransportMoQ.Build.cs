@@ -17,6 +17,13 @@ public class Open3DTransportMoQ : ModuleRules
         // consumer (Open3DBroadcastTests) brings the Open3DShared transport headers (SHR-20).
         PublicDependencyModuleNames.Add("Core");
 
+        // The transport blocks, option parsing, the options view and the interfaces live in
+        // Open3DShared (ADR 0007 steps 4 and 5). No Open3DSender or Open3DReceiver: the
+        // sender's Subject Name, the default stream id, arrives in FO3DTransportConfig::
+        // SubjectName (WP-A1 PR 5a).
+        // Before the stub return below: the stub module logs with O3D_LOG (O3DEngineCompat.h).
+        PrivateDependencyModuleNames.Add("Open3DShared");
+
         // O3DBuildFlags turns MoQ off on every platform without a prebuilt moq_ffi (Win64 only), so
         // a target for another platform gets the stub instead of a build error. The .uplugin's
         // PlatformAllowList normally keeps the module out of such targets anyway.
@@ -78,11 +85,6 @@ public class Open3DTransportMoQ : ModuleRules
             "CoreUObject",
             "Engine",
             // No "Projects": moq_ffi is located and loaded by FO3DFfiLibrary in Open3DShared (TRF-28).
-            // The transport blocks, option parsing, the options view and the interfaces live in
-            // Open3DShared (ADR 0007 steps 4 and 5). No Open3DSender or Open3DReceiver: the
-            // sender's Subject Name, the default stream id, arrives in FO3DTransportConfig::
-            // SubjectName (WP-A1 PR 5a).
-            "Open3DShared",
             "Sockets",      // For address resolution
             "Networking"    // For network utilities
         });

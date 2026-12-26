@@ -16,6 +16,13 @@ public class Open3DTransportWebRTC : ModuleRules
         // The module has no Public/ headers (SHR-20).
         PublicDependencyModuleNames.Add("Core");
 
+        // Open3DShared: send queue, receive demux, transport options and their view, the
+        // registry. No Open3DSender or Open3DReceiver since WP-A1 PR 5a: the configure
+        // functions take an options view, and the tests' lifetime helpers moved to
+        // Open3DShared (Testing/O3DTransportLifetimeTestUtils.h).
+        // Before the stub return below: the stub module logs with O3D_LOG (O3DEngineCompat.h).
+        PrivateDependencyModuleNames.Add("Open3DShared");
+
         // O3DBuildFlags turns WebRTC off on every platform without a prebuilt livekit_ffi (Win64
         // only), so a target for another platform gets the stub instead of a build error (FAB-3,
         // TRF-27). The .uplugin's PlatformAllowList normally keeps the module out of such targets.
@@ -77,12 +84,7 @@ public class Open3DTransportWebRTC : ModuleRules
             "Json", // For JSON parsing
             "JsonUtilities", // For JSON serialization utilities
             "Projects", // IPluginManager: the tests check where livekit_ffi is found
-            "RHI", // FO3DVideoFrame holds an FTextureRHIRef; its destructor links against RHI
-            // Open3DShared: send queue, receive demux, transport options and their view, the
-            // registry. No Open3DSender or Open3DReceiver since WP-A1 PR 5a: the configure
-            // functions take an options view, and the tests' lifetime helpers moved to
-            // Open3DShared (Testing/O3DTransportLifetimeTestUtils.h).
-            "Open3DShared"
+            "RHI" // FO3DVideoFrame holds an FTextureRHIRef; its destructor links against RHI
         });
 
         // No editor or Slate dependencies: the settings panel is built by Open3DBroadcastEditor from
