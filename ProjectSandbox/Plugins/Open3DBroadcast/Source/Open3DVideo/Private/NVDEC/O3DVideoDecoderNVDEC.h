@@ -13,7 +13,7 @@ template <typename TResource, typename TConfig> class TVideoDecoder;
 
 /**
  * AV1 through NVIDIA's hardware decoder, AVCodecs' NVDEC module (the NVCodecs plugin the .uplugin
- * enables; ADR 0016 item 6): UE 5.7 and later, NVIDIA GPUs that decode AV1 (RTX 30 and newer).
+ * enables; ADR 0016 item 6): NVIDIA GPUs that decode AV1 (RTX 30 and newer).
  * NVDEC lives in the GPU driver: no codec code ships with the plugin.
  *
  * AVCodecs' NVDEC decoder copies each picture into a CUDA array the caller supplies

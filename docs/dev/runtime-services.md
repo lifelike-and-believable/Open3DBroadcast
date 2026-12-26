@@ -57,4 +57,4 @@ These services are deliberately not part of a context (ADR 0012 item 1). In each
 
 ## Not covered by contexts
 
-LiveLink subject names belong to the LiveLink client, and Unreal Engine 5.7 has one client per process. `FLiveLinkModule` holds a single `FLiveLinkClient` (`LiveLinkModule.h:60`) and registers it as a modular feature in `StartupModule` (`LiveLinkModule.cpp:57-61`). PIE clients therefore share it. Receivers in different contexts must still use distinct subject names.
+LiveLink subject names belong to the LiveLink client, and Unreal Engine has one client per process. `FLiveLinkModule` holds a single `FLiveLinkClient` (UE 5.8 `LiveLinkModule.h:60`) and registers it as a modular feature in `StartupModule` (`LiveLinkModule.cpp:57-61`). PIE clients therefore share it. Receivers in different contexts must still use distinct subject names.

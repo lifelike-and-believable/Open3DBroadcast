@@ -40,7 +40,7 @@ $env:O3DB_NETWORK_TESTS  = "1"
 $env:O3D_MOQ_RELAY_URL   = "https://draft-18.cloudflare.mediaoverquic.com"
 $env:O3D_MOQ_RELAY_TOKEN = Read-Host -Prompt "Relay token (publish and subscribe)"   # typed, so it stays out of the shell history
 .\Build\Scripts\Run-AutomationTests.ps1 `
-  -UEPath "C:\Program Files\Epic Games\UE_5.7" `
+  -UEPath "C:\Program Files\Epic Games\UE_5.8" `
   -ProjectFile "$PWD\ProjectSandbox\ProjectSandbox.uproject" `
   -TestFilter "Open3DBroadcast.Network.MoQ"
 ```
@@ -58,7 +58,7 @@ $env:O3DB_NETWORK_TESTS = "1"
 $env:O3D_MOQ_RELAY_URL  = "https://127.0.0.1:4443"   # your draft-18 relay
 Remove-Item Env:O3D_MOQ_RELAY_TOKEN -ErrorAction SilentlyContinue   # unless your relay takes one
 .\Build\Scripts\Run-AutomationTests.ps1 `
-  -UEPath "C:\Program Files\Epic Games\UE_5.7" `
+  -UEPath "C:\Program Files\Epic Games\UE_5.8" `
   -ProjectFile "$PWD\ProjectSandbox\ProjectSandbox.uproject" `
   -TestFilter "Open3DBroadcast.Network.MoQ"
 ```

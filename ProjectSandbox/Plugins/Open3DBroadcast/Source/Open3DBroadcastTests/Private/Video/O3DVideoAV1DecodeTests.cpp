@@ -1,8 +1,8 @@
 // Copyright 2026 Lifelike & Believable. All Rights Reserved.
 
-// AV1 receive (WP-VC5, ADR 0016 item 6): which backend the decoder factory picks, what each
-// engine version can offer, and a real decode of a tiny embedded AV1 stream wherever this run has
-// an AV1 decoder (UE 5.8's Electra decoder runs under NullRHI; NVDEC needs an NVIDIA RHI, so on
+// AV1 receive (WP-VC5, ADR 0016 item 6): which backend the decoder factory picks, whether
+// Electra offers one, and a real decode of a tiny embedded AV1 stream wherever this run has
+// an AV1 decoder (Electra's decoder runs under NullRHI; NVDEC needs an NVIDIA RHI, so on
 // CI it is a desk check).
 
 #include "O3DTestHarness.h"
@@ -11,7 +11,6 @@
 
 #include "HAL/PlatformProcess.h"
 #include "Misc/AutomationTest.h"
-#include "Misc/EngineVersionComparison.h"
 #include "Modules/ModuleManager.h"
 #include "O3DRuntimeContext.h"
 #include "O3DVideoDecoder.h"
@@ -72,25 +71,21 @@ bool FO3DVideoAV1BackendOrderTest::RunTest(const FString& Parameters)
 	FO3DAV1DecoderAvailability Available;
 	TestTrue(TEXT("Nothing available: no decoder"), O3DVideo::ChooseAV1Decoder(Available) == EO3DAV1DecoderBackend::None);
 	Available.bElectra = true;
-	TestTrue(TEXT("Electra alone (UE 5.8 without NVIDIA)"), O3DVideo::ChooseAV1Decoder(Available) == EO3DAV1DecoderBackend::Electra);
+	TestTrue(TEXT("Electra alone (no NVIDIA GPU)"), O3DVideo::ChooseAV1Decoder(Available) == EO3DAV1DecoderBackend::Electra);
 	Available.bNvdec = true;
 	TestTrue(TEXT("NVDEC before Electra"), O3DVideo::ChooseAV1Decoder(Available) == EO3DAV1DecoderBackend::NVDEC);
 	Available.bElectra = false;
-	TestTrue(TEXT("NVDEC alone (UE 5.7 on NVIDIA)"), O3DVideo::ChooseAV1Decoder(Available) == EO3DAV1DecoderBackend::NVDEC);
+	TestTrue(TEXT("NVDEC alone"), O3DVideo::ChooseAV1Decoder(Available) == EO3DAV1DecoderBackend::NVDEC);
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoAV1EngineVersionTest, "Open3DBroadcast.Video.AV1Decode.Backends.ElectraOnlyFrom58", O3DB_TEST_FLAGS)
-bool FO3DVideoAV1EngineVersionTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoAV1ElectraModuleTest, "Open3DBroadcast.Video.AV1Decode.Backends.ElectraWithItsModule", O3DB_TEST_FLAGS)
+bool FO3DVideoAV1ElectraModuleTest::RunTest(const FString& Parameters)
 {
 	const FO3DAV1DecoderAvailability Available = O3DVideo::ProbeAV1Decoders();
-#if UE_VERSION_OLDER_THAN(5, 8, 0)
-	TestFalse(TEXT("UE 5.7 has no Electra AV1 decoder"), Available.bElectra);
-#else
 	const FModuleManager& Modules = FModuleManager::Get();
 	const bool bModulesLoaded = Modules.IsModuleLoaded(TEXT("ElectraCodecFactory")) && Modules.IsModuleLoaded(TEXT("AV1DecoderElectra"));
-	TestTrue(TEXT("UE 5.8: Electra's AV1 decoder wherever its module is loaded"), Available.bElectra == bModulesLoaded);
-#endif
+	TestTrue(TEXT("Electra's AV1 decoder wherever its module is loaded"), Available.bElectra == bModulesLoaded);
 	if (!Available.bNvdec && !Available.bElectra)
 	{
 		AddInfo(TEXT("No AV1 decoder in this run: AV1 streams are not decoded here"));

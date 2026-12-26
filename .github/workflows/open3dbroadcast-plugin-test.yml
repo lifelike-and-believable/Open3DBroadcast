@@ -20,10 +20,9 @@ on:
       ue-version:
         description: "Engine to build and test on (ADR 0014)"
         required: false
-        default: '5.7'
+        default: '5.8'
         type: choice
         options:
-          - '5.7'
           - '5.8'
           - '5.9'
 

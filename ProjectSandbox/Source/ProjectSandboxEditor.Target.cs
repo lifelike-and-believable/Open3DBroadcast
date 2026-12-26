@@ -8,7 +8,7 @@ public class ProjectSandboxEditorTarget : TargetRules
 	public ProjectSandboxEditorTarget(TargetInfo Target) : base(Target)
 	{
 		Type = TargetType.Editor;
-		// The settings of the engine that builds (ADR 0019: UE 5.7, 5.8 and 5.9); UnrealBuildTool defines
+		// The settings of the engine that builds (ADR 0019: UE 5.8 and 5.9); UnrealBuildTool defines
 		// UE_5_<n>_OR_LATER up to its own minor version.
 #if UE_6_0_OR_LATER
 		DefaultBuildSettings = BuildSettingsVersion.V9;
@@ -16,12 +16,9 @@ public class ProjectSandboxEditorTarget : TargetRules
 #elif UE_5_9_OR_LATER
 		DefaultBuildSettings = BuildSettingsVersion.V8;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_9;
-#elif UE_5_8_OR_LATER
+#else
 		DefaultBuildSettings = BuildSettingsVersion.V7;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_8;
-#else
-		DefaultBuildSettings = BuildSettingsVersion.V6;
-		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_7;
 #endif
 
 		ExtraModuleNames.AddRange( new string[] { "ProjectSandbox" } );

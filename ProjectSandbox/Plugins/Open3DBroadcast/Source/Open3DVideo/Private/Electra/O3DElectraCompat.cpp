@@ -2,20 +2,13 @@
 
 #include "Electra/O3DElectraCompat.h"
 
+#include "CodecTypeFormat.h"
+#include "ElectraDecodersUtils.h"
 #include "IElectraCodecFactory.h"
 #include "IElectraCodecFactoryModule.h"
 #include "IElectraDecoder.h"
-#include "Misc/EngineVersionComparison.h"
-#include "HAL/IConsoleManager.h"
 #include "Modules/ModuleManager.h"
-#include "O3DEngineCompat.h"
-#include "O3DVideoLogs.h"
-
-#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
-#include "CodecTypeFormat.h"
-#include "ElectraDecodersUtils.h"
 #include "Utils/MPEG/ElectraUtilsMPEGVideo_H264.h"
-#endif
 
 namespace
 {
@@ -74,8 +67,7 @@ TSharedPtr<IElectraDecoder, ESPMode::ThreadSafe> O3DElectraCompat::CreateH264Dec
 	TMap<FString, FVariant> FormatInfo;
 	TSharedPtr<IElectraDecoder, ESPMode::ThreadSafe> Decoder;
 
-#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
-	// 5.8 describes the format with Electra::FCodecTypeFormat, which PrepareCodecTypeFormat fills
+	// Electra describes the format with Electra::FCodecTypeFormat, which PrepareCodecTypeFormat fills
 	// from the RFC 6381 string and the avcC record (5.8 IElectraCodecFactory.h:43-44).
 	ElectraDecodersUtil::MPEG::H264::FAVCDecoderConfigurationRecord Record;
 	if (!Record.CreateFromCodecSpecificData(Csd))
@@ -97,15 +89,6 @@ TSharedPtr<IElectraDecoder, ESPMode::ThreadSafe> O3DElectraCompat::CreateH264Dec
 	{
 		Decoder = Factory->CreateDecoder(Format, OutDecodeOptions);
 	}
-#else
-	// UE 5.7 finds the factory by codec string (5.7 IElectraCodecFactoryModule.h:30,
-	// IElectraCodecFactory.h:54). It ignores force_cpu_output; EnableCpuOutput covers that.
-	const TSharedPtr<IElectraCodecFactory, ESPMode::ThreadSafe> Factory = FactoryModule->GetBestFactoryForFormat(FormatInfo, CodecString, false, OutDecodeOptions);
-	if (Factory.IsValid())
-	{
-		Decoder = Factory->CreateDecoderForFormat(CodecString, OutDecodeOptions);
-	}
-#endif
 
 	return CheckVideoDecoder(Decoder, CodecString, OutError);
 }
@@ -114,7 +97,6 @@ TSharedPtr<IElectraDecoder, ESPMode::ThreadSafe> O3DElectraCompat::CreateAV1Deco
 	TMap<FString, FVariant>& OutDecodeOptions, FString& OutError)
 {
 	OutDecodeOptions.Reset();
-#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
 	IElectraCodecFactoryModule* FactoryModule = FModuleManager::Get().GetModulePtr<IElectraCodecFactoryModule>(TEXT("ElectraCodecFactory"));
 	if (FactoryModule == nullptr)
 	{
@@ -142,25 +124,4 @@ TSharedPtr<IElectraDecoder, ESPMode::ThreadSafe> O3DElectraCompat::CreateAV1Deco
 		Decoder = Factory->CreateDecoder(Format, OutDecodeOptions);
 	}
 	return CheckVideoDecoder(Decoder, CodecString, OutError);
-#else
-	// AV1DecoderElectra arrived in UE 5.8; 5.7 receives AV1 through NVDEC only.
-	OutError = TEXT("Electra has no AV1 decoder before UE 5.8");
-	return nullptr;
-#endif
-}
-
-void O3DElectraCompat::EnableCpuOutput()
-{
-#if !UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
-	// 5.7's H.264 decoder has no force_cpu_output. Under D3D12 it hands pictures out as GPU
-	// buffers with no IMFSample unless this variable is 1 (5.7 VideoDecoderH264_DX.cpp:48-52,
-	// 1141-1149, 1260-1268). It is process-wide, so Electra Media Player's H.264 also takes the
-	// CPU path on 5.7.
-	IConsoleVariable* OldOutputPath = IConsoleManager::Get().FindConsoleVariable(TEXT("Electra.Win.H264UseOldOutputPath"));
-	if (OldOutputPath != nullptr && OldOutputPath->GetInt() == 0)
-	{
-		OldOutputPath->Set(1, ECVF_SetByCode);
-		O3D_LOG(LogO3DVideo, Log, "Set Electra.Win.H264UseOldOutputPath=1 so received H.264 decodes to CPU memory (UE 5.7)");
-	}
-#endif
 }

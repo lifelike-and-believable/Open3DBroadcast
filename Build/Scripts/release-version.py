@@ -249,7 +249,7 @@ def self_test():
     expect("prefix is not the version", changelog_section("## [1.2.30]\n- x\n" + carried, "1.2.3")[1] != [])
     expect("carried versions required", len(changelog_section("## [1.0.0]\n\n- only notes\n", "1.0.0")[1]) == 3)
 
-    uplugin = '﻿{\r\n\t"FileVersion": 3,\r\n\t"EngineVersion": "5.7.0",\r\n\t"Version": 1,\r\n\t"VersionName": "1.0",\r\n\t"FriendlyName": "A & B"\r\n}\r\n'
+    uplugin = '﻿{\r\n\t"FileVersion": 3,\r\n\t"EngineVersion": "5.8.0",\r\n\t"Version": 1,\r\n\t"VersionName": "1.0",\r\n\t"FriendlyName": "A & B"\r\n}\r\n'
     stamped = stamp_text(uplugin, "1.2.3", 10203)
     expect("stamp edits only the two values",
            stamped == uplugin.replace('"Version": 1,', '"Version": 10203,').replace('"VersionName": "1.0"', '"VersionName": "1.2.3"'))
@@ -289,11 +289,11 @@ def self_test():
                    json.dumps({"EngineVersion": f"{engine}.0", "VersionName": version}))
         write_text(os.path.join(folder, "Binaries", "Win64", "a.dll"), engine)
 
-    def archives(tmp, engines="5.7 5.8 5.9", plugin_versions=None):
+    def archives(tmp, engines="5.8 5.9", plugin_versions=None):
         plugins = os.path.join(tmp, "Plugins")
-        for i, (engine, suffix) in enumerate((("5.7", ""), ("5.8", "-UE5.8"), ("5.9", "-UE5.9"))):
+        for i, (engine, suffix) in enumerate((("5.8", ""), ("5.9", "-UE5.9"))):
             package(plugins, f"Open3DBroadcast-Win64-{sha}{suffix}", "Open3DBroadcast", engine,
-                    (plugin_versions or ["1.2.3"] * 3)[i])
+                    (plugin_versions or ["1.2.3"] * 2)[i])
         notes = os.path.join(tmp, "notes.md")
         write_text(notes, "- thing\n")
         out = os.path.join(tmp, "Release")
@@ -306,20 +306,19 @@ def self_test():
         rc, out = archives(tmp)
         names = sorted(os.listdir(out)) if os.path.isdir(out) else []
         expect("archives: a zip per engine, and the notes", rc == 0 and names == [
-            "Open3DBroadcast-Plugin-1.2.3-UE5.7-Win64.zip", "Open3DBroadcast-Plugin-1.2.3-UE5.8-Win64.zip",
+            "Open3DBroadcast-Plugin-1.2.3-UE5.8-Win64.zip",
             "Open3DBroadcast-Plugin-1.2.3-UE5.9-Win64.zip", "release_notes.md"])
-        if rc == 0 and len(names) == 4:
-            with zipfile.ZipFile(os.path.join(out, names[2])) as z:
+        if rc == 0 and len(names) == 3:
+            with zipfile.ZipFile(os.path.join(out, names[1])) as z:
                 expect("archives: the 5.9 zip holds the 5.9 package under UE_5.9/Plugins",
                        z.read("UE_5.9/Plugins/Open3DBroadcast/Binaries/Win64/a.dll") == b"5.9")
             notes = read_text(os.path.join(out, "release_notes.md"))
             expect("archives: the notes keep the section and name each engine's zip",
-                   notes.startswith("- thing") and "Open3DBroadcast-Plugin-1.2.3-UE5.7-Win64.zip" in notes
-                   and "Open3DBroadcast-Plugin-1.2.3-UE5.8-Win64.zip" in notes
+                   notes.startswith("- thing") and "Open3DBroadcast-Plugin-1.2.3-UE5.8-Win64.zip" in notes
                    and "Open3DBroadcast-Plugin-1.2.3-UE5.9-Win64.zip" in notes)
-    for name, kwargs in (("a package with another version", {"plugin_versions": ["1.2.3", "1.2.2", "1.2.3"]}),
-                         ("an engine with no package", {"engines": "5.7 5.8 5.9 5.10"}),
-                         ("a package for an engine not released", {"engines": "5.7 5.8"})):
+    for name, kwargs in (("a package with another version", {"plugin_versions": ["1.2.3", "1.2.2"]}),
+                         ("an engine with no package", {"engines": "5.8 5.9 5.10"}),
+                         ("a package for an engine not released", {"engines": "5.8"})):
         with tempfile.TemporaryDirectory() as tmp:
             expect(f"archives refuses {name}", archives(tmp, **kwargs)[0] == 1)
 
@@ -346,7 +345,7 @@ def build_parser():
     stamp.add_argument("uplugin", nargs="+")
     arch = sub.add_parser("archives", help="the release's per-engine zips and notes")
     arch.add_argument("--version", required=True, help="X.Y.Z")
-    arch.add_argument("--engines", required=True, help="the released engines, space-separated, e.g. '5.7 5.8 5.9'")
+    arch.add_argument("--engines", required=True, help="the released engines, space-separated, e.g. '5.8 5.9'")
     arch.add_argument("--sha", required=True, help="the commit the artifact names carry")
     arch.add_argument("--plugin-packages", required=True, help="folder of Open3DBroadcast-Win64-<sha>* artifacts")
     arch.add_argument("--notes", required=True, help="the CHANGELOG section (check --notes-out)")

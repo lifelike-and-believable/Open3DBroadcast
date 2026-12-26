@@ -8,9 +8,9 @@
 enum class EO3DAV1DecoderBackend : uint8
 {
 	None,
-	/** NVIDIA's hardware decoder (AVCodecs NVDEC): UE 5.7 and later, NVIDIA GPUs with AV1 decode (RTX 30 and newer). */
+	/** NVIDIA's hardware decoder (AVCodecs NVDEC): NVIDIA GPUs with AV1 decode (RTX 30 and newer). */
 	NVDEC,
-	/** Electra's software decoder (AV1DecoderElectra, dav1d): UE 5.8 and later, any GPU. */
+	/** Electra's software decoder (AV1DecoderElectra, dav1d): any GPU. */
 	Electra,
 };
 

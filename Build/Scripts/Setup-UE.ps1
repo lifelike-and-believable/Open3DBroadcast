@@ -1,5 +1,5 @@
 param(
-  [string]$UEPath = "C:\Program Files\Epic Games\UE_5.7",
+  [string]$UEPath = "C:\Program Files\Epic Games\UE_5.8",
   # X.Y the engine at UEPath must be (ADR 0014); checked against Engine\Build\Build.version. Empty: no check.
   [string]$EngineVersion
 )

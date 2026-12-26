@@ -12,9 +12,8 @@ name: Open3DBroadcast Plugin CI
 #     run this workflow by hand on the branch (Actions > Run workflow), to
 #     get the UE result for a draft. That job (steps in
 #     open3dbroadcast-ue-build-test.yml, which the release reuses) builds Open3DBroadcast
-#     and runs its tests, WebRTC's included (WP-F12). It runs on UE 5.7
-#     (full), and on UE 5.8 and UE 5.9 (reduced: no strict or Fab zip
-#     build), ADR 0014 and ADR 0019.
+#     and runs its tests, WebRTC's included (WP-F12). It runs on UE 5.8
+#     (full) and on UE 5.9 (reduced: no strict or Fab zip build), ADR 0019.
 #   All jobs are skipped when a change touches nothing the plugin build
 #   depends on (see the path filter below).
 
@@ -140,17 +139,14 @@ jobs:
         github.event_name == 'workflow_dispatch' ||
         (needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false))
       )
-    # ADR 0014 (WP-V4) and ADR 0019: the full job on UE 5.7, and a reduced one (build and tests) on UE 5.8 and on UE 5.9; they queue on the one runner. "Plugin CI result" fails if any fails.
+    # ADR 0014 (WP-V4) and ADR 0019: the full job on UE 5.8, and a reduced one (build and tests) on UE 5.9; they queue on the one runner. "Plugin CI result" fails if either fails.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - ue-version: '5.7'
+          - ue-version: '5.8'
             profile: full
             artifact-suffix: ''
-          - ue-version: '5.8'
-            profile: reduced
-            artifact-suffix: '-UE5.8'
           - ue-version: '5.9'
             profile: reduced
             artifact-suffix: '-UE5.9'

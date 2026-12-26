@@ -26,7 +26,7 @@ ADRs are written by the design agent (see [`docs/roadmap/plugin-hardening-and-fa
 | [0016](0016-video-over-moq.md) | Video over MoQ | WP-V1 | Accepted |
 | [0017](0017-webrtc-media-transport.md) | WebRTC media transport: mocap, audio and video | WR-1 | Accepted (see its *As built*) |
 | [0018](0018-webrtc-and-video-in-fab-1-0.md) | WebRTC and video in the Fab 1.0 release | D2 | Accepted for scope |
-| [0019](0019-ue-5-9-support.md) | Supported engine versions (UE 5.7, 5.8 and 5.9) | UE 5.9 | Proposed |
+| [0019](0019-ue-5-9-support.md) | Supported engine versions (UE 5.8 and 5.9) | UE 5.9 | Accepted |
 
 ## Conventions
 

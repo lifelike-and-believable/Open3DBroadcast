@@ -13,7 +13,7 @@ Open3DBroadcast streams skeletal animation and animation curves (morph targets) 
 
 | | Open3DBroadcast |
 |---|---|
-| Engine | Unreal Engine 5.7, 5.8 and 5.9 |
+| Engine | Unreal Engine 5.8 and 5.9 |
 | Platform | Win64 (Editor, Game and Client targets) |
 | Status | Beta; the MoQ transport is Experimental |
 | Transports | Loopback, Sockets (TCP/UDP), NNG, MoQ (draft-ietf-moq-transport-18), WebRTC through LiveKit |
@@ -42,11 +42,11 @@ The [User Guide quick start](ProjectSandbox/Plugins/Open3DBroadcast/USER_GUIDE.m
 
 ## Building and running ProjectSandbox locally
 
-ProjectSandbox contains both plugins in-tree and enables them. On Windows with UE 5.7 (for UE 5.8 or 5.9, use `UE_5.8` or `UE_5.9` in the paths, in a worktree of its own; see `Build/README.md`), from the repository root and with the editor closed:
+ProjectSandbox contains both plugins in-tree and enables them. On Windows with UE 5.8 (for UE 5.9, use `UE_5.9` in the paths, in a worktree of its own; see `Build/README.md`), from the repository root and with the editor closed:
 
 ```powershell
-& "C:\Program Files\Epic Games\UE_5.7\Engine\Build\BatchFiles\Build.bat" ProjectSandboxEditor Win64 Development "-Project=$PWD\ProjectSandbox\ProjectSandbox.uproject" -WaitMutex
-& "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor.exe" "$PWD\ProjectSandbox\ProjectSandbox.uproject"
+& "C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" ProjectSandboxEditor Win64 Development "-Project=$PWD\ProjectSandbox\ProjectSandbox.uproject" -WaitMutex
+& "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" "$PWD\ProjectSandbox\ProjectSandbox.uproject"
 ```
 
 You can also open `ProjectSandbox/ProjectSandbox.uproject` in Rider or Visual Studio and build `ProjectSandboxEditor`.

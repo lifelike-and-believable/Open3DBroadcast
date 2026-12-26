@@ -23,7 +23,7 @@ Budgets (ADR 0008 item 11): game thread <= 0.1 ms median per sender; worker seri
 per frame; capture-to-send p99 <= 2 frames at 60 Hz (33.3 ms); no pipeline drops.
 
 Usage (Windows, a built editor for the project):
-  python Build/Scripts/Run-SenderBenchmark.py --ue "C:/Program Files/Epic Games/UE_5.7" \
+  python Build/Scripts/Run-SenderBenchmark.py --ue "C:/Program Files/Epic Games/UE_5.8" \
       --project ProjectSandbox/ProjectSandbox.uproject --out <short output folder>
 
 Writes into --out: bench.utrace, editor.log, insights.log, one CSV per region and summary.md.

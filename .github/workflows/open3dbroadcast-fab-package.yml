@@ -19,7 +19,7 @@ name: Open3DBroadcast Fab package
 #   3. The zip (Open3DBroadcast-Fab-Source-UE<engine>-<sha12>.zip) and its
 #      manifest are uploaded as Open3DBroadcast-Fab-Source-<sha><artifact-suffix>.
 #
-# ADR 0014: the zip is stamped for one engine (engine-version, default 5.7);
+# ADR 0014: the zip is stamped for one engine (engine-version, default 5.8);
 # the release and the nightly call it once per engine.
 #
 # BuildPlugin on the zip's contents runs on the self-hosted UE runner, in the
@@ -39,9 +39,9 @@ on:
       engine-version:
         description: 'Engine X.Y the zip is stamped for (ADR 0014).'
         type: string
-        default: '5.7'
+        default: '5.8'
       artifact-suffix:
-        description: 'Appended to the artifact name, so two engines in one run do not collide (empty for UE 5.7).'
+        description: 'Appended to the artifact name, so two engines in one run do not collide (empty for UE 5.8).'
         type: string
         default: ''
   workflow_dispatch:
@@ -71,7 +71,7 @@ jobs:
       - name: Build and check the Fab source zip
         env:
           # A manual run has no inputs.
-          ENGINE: ${{ inputs.engine-version || '5.7' }}
+          ENGINE: ${{ inputs.engine-version || '5.8' }}
         run: |
           # The source descriptor has no EngineVersion; the zip is stamped for one engine (ADR 0014).
           python3 Build/Scripts/fab-package.py \

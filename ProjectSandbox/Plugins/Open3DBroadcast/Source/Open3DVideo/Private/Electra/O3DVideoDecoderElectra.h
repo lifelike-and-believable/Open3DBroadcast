@@ -11,8 +11,8 @@ class IElectraDecoderVideoOutput;
 
 /**
  * H.264 through Electra's Media Foundation decoder (ADR 0016 items 6 and 10): the only H.264
- * decoder the plugin uses, a Windows component, so no H.264 code ships with the plugin. On UE 5.8
- * also AV1 through Electra's software decoder (the AV1DecoderElectra plugin, dav1d), for
+ * decoder the plugin uses, a Windows component, so no H.264 code ships with the plugin. It
+ * also decodes AV1 through Electra's software decoder (the AV1DecoderElectra plugin, dav1d), for
  * receivers NVDEC cannot serve. Frames come out as I420 in CPU memory, cropped to the display
  * size (EO3DVideoDecodeOutput::CpuI420).
  *
@@ -29,7 +29,7 @@ class IElectraDecoderVideoOutput;
 class FO3DVideoDecoderElectra final : public IO3DVideoDecoder
 {
 public:
-	/** A decoder for Codec: H.264, or AV1 (UE 5.8). */
+	/** A decoder for Codec: H.264, or AV1. */
 	explicit FO3DVideoDecoderElectra(EO3DVideoCodec InCodec = EO3DVideoCodec::H264) : Codec(InCodec) {}
 	virtual ~FO3DVideoDecoderElectra() override;
 
@@ -37,8 +37,8 @@ public:
 	static bool IsAvailable();
 
 	/**
-	 * Whether Electra can decode AV1 here: IsAvailable, UE 5.8 or later, and the AV1DecoderElectra
-	 * module loaded (the .uplugin enables its plugin where the engine has it). Any thread.
+	 * Whether Electra can decode AV1 here: IsAvailable, and the AV1DecoderElectra module
+	 * loaded (the .uplugin enables its plugin). Any thread.
 	 */
 	static bool IsAV1Available();
 
@@ -62,8 +62,8 @@ private:
 	/** Moves every picture Electra has ready into OutFrames. False on a decoder error (the session is closed). */
 	bool DrainOutput(TArray<FO3DDecodedVideoFrame>& OutFrames);
 	/**
-	 * Copies the picture out as I420: from its IMFSample (Media Foundation's H.264) or, on 5.8,
-	 * its image buffer (the AV1 decoder's CPU buffer, or its D3D12 upload buffer under D3D12).
+	 * Copies the picture out as I420: from its IMFSample (Media Foundation's H.264) or, for AV1,
+	 * its image buffer (a CPU buffer, or a D3D12 upload buffer under D3D12) or, on UE 5.9, its Y, U and V planes.
 	 * Windows only; false elsewhere.
 	 */
 	static bool CopyPicture(const IElectraDecoderVideoOutput& Picture, FO3DDecodedVideoFrame& OutFrame);

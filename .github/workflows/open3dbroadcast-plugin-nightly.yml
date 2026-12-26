@@ -35,8 +35,8 @@ env:
 
 # ADR 0014 (WP-V5) and ADR 0019: every supported engine gets the Shipping BuildPlugin, the tests, the strict
 # build and the Fab zip build. The flag-combination builds, the Linux
-# check and the Shipping game run on UE 5.7 only (extras), as engine-independent checks of the
-# source. The three engines queue on the one runner.
+# check and the Shipping game run on UE 5.8 only (extras), as engine-independent checks of the
+# source. The two engines queue on the one runner.
 jobs:
   changed:
     # A scheduled run is skipped when an earlier scheduled run already finished on the same commit,
@@ -75,10 +75,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - ue-version: '5.7'
-            artifact-suffix: ''
           - ue-version: '5.8'
-            artifact-suffix: '-UE5.8'
+            artifact-suffix: ''
           - ue-version: '5.9'
             artifact-suffix: '-UE5.9'
     uses: ./.github/workflows/open3dbroadcast-fab-package.yml
@@ -95,12 +93,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - ue-version: '5.7'
+          - ue-version: '5.8'
             artifact-suffix: ''
             extras: true
-          - ue-version: '5.8'
-            artifact-suffix: '-UE5.8'
-            extras: false
           - ue-version: '5.9'
             artifact-suffix: '-UE5.9'
             extras: false
