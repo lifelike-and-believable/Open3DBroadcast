@@ -30,7 +30,7 @@ The **Open3DBroadcast Plugin** is a comprehensive Unreal Engine plugin for strea
 
 ### Requirements and Status
 
-- **Unreal Engine:** 5.7. Other engine versions are not supported.
+- **Unreal Engine:** 5.7, 5.8 or 5.9. Other engine versions are not supported.
 - **Platform:** Win64 (Windows 64-bit) only, for editor and game targets. Server and Program targets are not supported.
 - **Status:** Beta. The MoQ transport (`Open3DTransportMoQ`) is Experimental: it implements draft-ietf-moq-transport-18, MoQ relays must speak draft-18, and its options and behaviour can change between releases.
 - **WebRTC (LiveKit):** part of this plugin; it needs a LiveKit server. See [WebRTC Transport](#webrtc-transport).

@@ -1,6 +1,6 @@
 # Open3DBroadcast
 
-Unreal Engine 5.7 plugins that stream skeletal animation, curves, audio and control data between
+Unreal Engine plugins (UE 5.7, 5.8 and 5.9) that stream skeletal animation, curves, audio and control data between
 engines and tools (Open3DStream protocol): the `Open3DBroadcast` plugin
 (WebRTC included since WP-F12) and the engine-agnostic core library in `src/o3ds`. This file is
 the one instruction file for coding agents (Claude Code reads it through `CLAUDE.md`, Copilot
