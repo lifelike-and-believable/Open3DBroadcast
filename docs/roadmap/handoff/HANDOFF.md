@@ -490,12 +490,12 @@ With UE 5.7 installed locally you can also run the real build and tests: `Build/
   2. automation tests (WebRTC included since WP-F12, #488);
   3. a strict build (non-unity, no PCH, warnings as errors);
   4. BuildPlugin on the Fab source zip.
-- **Draft PRs skip the UE job**; mark the PR ready to get it, or dispatch the workflow manually on the branch (runs both legs), and check that it ran (see "Working practice learned" in §0a).
+- **Draft PRs skip the UE job**; mark the PR ready to get it, or dispatch the workflow manually on the branch (runs every leg), and check that it ran (see "Working practice learned" in §0a).
 - `core-tests.yml`: Linux ASan/UBSan (on `ubuntu-latest`, ubuntu-26.04 with GCC 15, since #467), MSVC (on the self-hosted runner since #463), libFuzzer and the warning ratchet (baseline 8), both pinned to `ubuntu-24.04`, core mirror sync check.
 - `repeater-image-test.yml` (PRs touching the Repeater image's files): builds `docker/Dockerfile.repeater`, pushes through the relay with `nngcat`, checks `docker stop` exits 0; never pushes to a registry. `repeater-image.yml` (publish to GHCR) is disabled.
-- PR CI's UE job runs twice (ADR 0014): the full job on UE 5.7 and a reduced one on UE 5.8 (no strict build, no Fab zip build); 5.8 artifacts end in `-UE5.8`.
-- Nightly (`open3dbroadcast-plugin-nightly.yml`): once per engine, UE 5.7 and 5.8; flag-combination builds, Linux exclusion check and Shipping game build on 5.7 only. PR CI builds with every transport on, so only the nightly's flag builds catch code that needs an `O3D_WITH_TRANSPORT_*` guard (#453).
-- Release (`open3dbroadcast-plugin-release.yml`): both engines in full; a dry run (Actions > Run workflow, with a version) exercises everything but Publish. To check Publish, download the dry run's packages and run `release-version.py archives` on them.
+- PR CI's UE job runs three times (ADR 0014, ADR 0019): the full job on UE 5.7 and a reduced one on UE 5.8 and on UE 5.9 (no strict build, no Fab zip build); their artifacts end in `-UE5.8` and `-UE5.9`.
+- Nightly (`open3dbroadcast-plugin-nightly.yml`): once per engine, UE 5.7, 5.8 and 5.9; flag-combination builds, Linux exclusion check and Shipping game build on 5.7 only. PR CI builds with every transport on, so only the nightly's flag builds catch code that needs an `O3D_WITH_TRANSPORT_*` guard (#453).
+- Release (`open3dbroadcast-plugin-release.yml`): all three engines in full; a dry run (Actions > Run workflow, with a version) exercises everything but Publish. To check Publish, download the dry run's packages and run `release-version.py archives` on them.
 - When a test fails, `Run-AutomationTests.ps1` prints the last 150 lines of `Automation.log` into the job log.
 - Known runner infrastructure failures (re-run once, only if the job died before any test ran): Windows Application Control blocking a UBT rules DLL (`0x800711C7`), and an occasional editor exit at startup with no report. A second failure is real.
 

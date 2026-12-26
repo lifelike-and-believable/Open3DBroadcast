@@ -2,8 +2,8 @@
 
 #pragma once
 
-// Engine-version differences the plugins build against (ADR 0014: UE 5.7 and 5.8). Every guard
-// names the engine change it covers; prefer code that compiles on both engines to a guard here.
+// Engine-version differences the plugins build against (ADR 0019: UE 5.7, 5.8 and 5.9). Every guard
+// names the engine change it covers; prefer code that compiles on every engine to a guard here.
 
 #include "Logging/LogMacros.h"
 #include "Misc/CoreDelegates.h"

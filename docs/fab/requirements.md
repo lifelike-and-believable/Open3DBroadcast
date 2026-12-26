@@ -17,12 +17,12 @@ The live Fab Technical Requirements page (`https://www.fab.com/technical-require
 |---|---|---|---|---|
 | 1 | One `.zip` per plugin and engine version, not encrypted, downloadable without permissions | F | pass | `fab-package.py --engine-version` writes one zip per engine with a single top-level `Open3DBroadcast/` folder (`Build/README.md`, "Fab source package") |
 | 2 | Layout: `.uplugin`, `Source`, `Config`, optional `Content`/`Resources`; at least one code module | F | pass | Zip holds `Source/` (9 modules plus `Open3DBroadcastBuildFlags` and `ThirdParty`), `Config/FilterPlugin.ini`, `Resources/Icon128.png` |
-| 3 | Fab builds the plugin from source for each selected engine; a failed build returns the submission to draft | F | pass in CI | `Build-FabZip.ps1` runs BuildPlugin with `-FailOnWarnings` on the zip's contents for UE 5.7 and 5.8 (ADR 0014). The first CI build of #473 with #474 was still running on 2026-12-01 |
+| 3 | Fab builds the plugin from source for each selected engine; a failed build returns the submission to draft | F | pass in CI | `Build-FabZip.ps1` runs BuildPlugin with `-FailOnWarnings` on the zip's contents for UE 5.7, 5.8 and 5.9 (ADR 0019). The first CI build of #473 with #474 was still running on 2026-12-01 |
 | 4 | No `Binaries/`, `Intermediate/`, `Saved/`; no `.exe`/`.msi`; paths under 170 characters (TR 4.3.7.3.a) | S | pass, path length close | `fab-package.py` fails on `Binaries/`, `Intermediate/`, `.pdb`, `.py`. Nothing checks path length. The longest zip path is 98 characters (`Open3DBroadcast/Source/Open3DTransportNNG/ThirdParty/nng/include/nng/transport/zerotier/zerotier.h`), about 160 under `C:/Program Files/Epic Games/UE_5.7/Engine/Plugins/Marketplace/`. Confirm how Fab counts the limit |
 | 5 | Source for every code module (TR 4.3.6.1.a); BuildPlugin passes on a launcher engine (TR 4.3.6.2.b) | S | pass | The core library ships as source (`Source/ThirdParty/Open3DStreamCore`, ADR 0003). **Unverified:** whether Fab accepts the prebuilt third-party binaries (`moq_ffi.dll`, `moq_ffi.dll.lib`, `nng.lib`, and with ADR 0018 `livekit_ffi.dll` and its `.lib`). No source read says either way; ask Fab support if the TR page is silent |
 | 6 | File and folder names use letters, digits and underscores | S | check | Not checked by any script. One shipped folder has a hyphen: `Source/Open3DTransportMoQ/ThirdParty/moq-ffi/` (referenced from `Open3DTransportMoQ.Build.cs` and `MoQFfiSupport.cpp`). Confirm whether the rule covers third-party folders before renaming it |
 | 7 | Copyright notice with publisher and year in every source file, including `.Build.cs` (TR 4.3.6.1.b) | S | pass | `check-copyright-headers.py`: 353 checked, 0 allowlisted |
-| 8 | `EngineVersion` set to the target engine (TR 4.3.6.a) | S | pass | Stamped `5.7.0` or `5.8.0` by `fab-package.py` (rule O3D-005) |
+| 8 | `EngineVersion` set to the target engine (TR 4.3.6.a) | S | pass | Stamped `5.7.0`, `5.8.0` or `5.9.0` by `fab-package.py` (rule O3D-005) |
 | 9 | `PlatformAllowList` or `PlatformDenyList` on every module (TR 4.3.6.b) | S | pass | Every module has `"PlatformAllowList": [ "Win64" ]`; `fab-package.py` fails without it |
 | 10 | `FabURL` (formerly `MarketplaceURL`) set once the listing exists (TR 4.3.6.c) | S | open, maintainer | `MarketplaceURL` is empty. Fill it after the first submission creates the listing; check whether the key is now `FabURL` |
 | 11 | Works when installed to `Engine/Plugins/Marketplace` (TR 4.3.6.3.a) | S | not verified | WP-F10 dry run, at the desk |
@@ -34,7 +34,7 @@ The live Fab Technical Requirements page (`https://www.fab.com/technical-require
 | 17 | Base functionality stands on its own; paid or licensed extras only if the base meets the bar | F | pass | All transports, WebRTC included, are in the Fab package (ADR 0018); nothing is sold separately |
 | 18 | Listing media: icon, gallery images, video | S (seller blog, not Epic) | open, maintainer | Commonly cited: 512×512 thumbnail, at least 5 gallery images at 1920×1080, a 60–90 s video. Check the live listing form |
 | 19 | No errors or consequential warnings | S | pass in CI | BuildPlugin with `-FailOnWarnings`, plus a strict build |
-| 20 | Engine versions | F | 5.7 and 5.8 (ADR 0014) | Fab is not limited to the three newest versions (Epic staff, forum). Confirm 5.8 is selectable in the listing form (WP-V8b) |
+| 20 | Engine versions | F | 5.7, 5.8 and 5.9 (ADR 0019) | Fab is not limited to the three newest versions (Epic staff, forum). Confirm 5.8 and 5.9 are selectable in the listing form (WP-V8b) |
 
 ## Work left before submission
 
@@ -64,7 +64,7 @@ Still open:
 At the desk:
 
 - Check the S rows against the live TR page; answer rows 5, 6 and 15 with Fab support if the page is silent.
-- WP-F10: install the CI Fab zip into a clean UE 5.7 project (and 5.8) under `Engine/Plugins/Marketplace`, enable it, run the USER_GUIDE quick start.
+- WP-F10: install the CI Fab zip into a clean UE 5.7 project (and 5.8 and 5.9) under `Engine/Plugins/Marketplace`, enable it, run the USER_GUIDE quick start.
 - Video over MoQ and WebRTC between two machines, a browser viewer on WebRTC, and a receiving machine with the engine's Pixel Streaming running in the same process (ADR 0018, G-W5; W10, receiver side only since 2026-12-03).
 - MoQ against Cloudflare's draft-18 relay (`docs/dev/Open3DTransportMoQ/CLOUDFLARE_RELAY_TESTING.md`); never run with the plugin.
 - A release dry run (`open3dbroadcast-plugin-release.yml`, manual), which produces the Fab zips; then the tag.

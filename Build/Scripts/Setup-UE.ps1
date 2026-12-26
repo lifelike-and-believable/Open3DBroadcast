@@ -30,7 +30,8 @@ if ($EngineVersion) {
     Write-Error "$UEPath is UE $actual.$($engine.PatchVersion), not UE $EngineVersion"
     exit 1
   }
-  Write-Host "[OK] Engine version: $actual.$($engine.PatchVersion)"
+  # The changelist tells a preview install from the release: both say 5.9.0.
+  Write-Host "[OK] Engine version: $actual.$($engine.PatchVersion) (CL $($engine.Changelist), $($engine.BranchName))"
 }
 
 $resolvedUE = (Resolve-Path -LiteralPath $UEPath).Path

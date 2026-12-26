@@ -11,7 +11,7 @@ name: Open3DBroadcast UE build and tests
 # package) and the automation test report.
 #
 # ADR 0014: ue-version picks the engine (C:\Program Files\Epic Games\UE_<ue-version>), and
-# profile 'reduced' (the UE 5.8 leg of PR CI) keeps the build with warnings as errors and the
+# profile 'reduced' (the UE 5.8 and 5.9 legs of PR CI) keeps the build with warnings as errors and the
 # test run, and leaves out the strict build and the Fab zip build.
 
 on:
@@ -34,7 +34,7 @@ on:
         type: string
         default: '5.7'
       profile:
-        description: "'full', or 'reduced': no strict build and no Fab zip build (the UE 5.8 leg of PR CI)."
+        description: "'full', or 'reduced': no strict build and no Fab zip build (the UE 5.8 and 5.9 legs of PR CI)."
         type: string
         default: 'full'
       artifact-suffix:

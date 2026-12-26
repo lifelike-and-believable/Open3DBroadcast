@@ -8,7 +8,7 @@ public class ProjectSandboxTarget : TargetRules
 	public ProjectSandboxTarget(TargetInfo Target) : base(Target)
 	{
 		Type = TargetType.Game;
-		// The settings of the engine that builds (ADR 0014: UE 5.7 and 5.8; the 5.9 arm is for checking UE 5.9 ahead of its release); UnrealBuildTool defines
+		// The settings of the engine that builds (ADR 0019: UE 5.7, 5.8 and 5.9); UnrealBuildTool defines
 		// UE_5_<n>_OR_LATER up to its own minor version.
 #if UE_6_0_OR_LATER
 		DefaultBuildSettings = BuildSettingsVersion.V9;
