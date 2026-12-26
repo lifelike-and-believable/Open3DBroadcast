@@ -796,6 +796,10 @@ implements the video seams of WP-V2 and changes none of them.
   the project's default role settings, then the project's fallback interpolation processor, then
   LiveLink's Animation interpolation. Subjects that already exist (from a preset, or edited by the
   user) keep their settings. Found by the VMCLiveLink plugin, which had the same problem.
+- Flag-combination builds compile again (nightlies since 2026-12-01, issue #461): the four transport
+  modules depend on Open3DShared when their transport is switched off too. Their stub modules log
+  with `O3D_LOG` since #473, but got the include path of its header (`O3DEngineCompat.h`) only with
+  the transport on, so every build with an `O3D_WITH_TRANSPORT_*` flag at 0 failed.
 - Flag-combination builds compile again (nightly of 2026-10-07, issue #443): the conformance test
   fixtures for TCP, UDP and NNG are compiled only with their transport, like the MoQ fixture; the
   TCP and NNG fixtures called `O3DSocketsTesting`/`O3DNngTesting`, which do not exist when

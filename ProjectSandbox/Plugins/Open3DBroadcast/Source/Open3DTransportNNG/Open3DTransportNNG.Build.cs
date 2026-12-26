@@ -17,6 +17,11 @@ public class Open3DTransportNNG : ModuleRules
         // the Open3DShared transport headers it includes (SHR-20).
         PublicDependencyModuleNames.Add("Core");
 
+        // The transport blocks, option parsing and interfaces live in Open3DShared; no
+        // dependency on Open3DSender or Open3DReceiver (ADR 0007 step 4, WP-A1 PR 4d).
+        // Before the stub return below: the stub module logs with O3D_LOG (O3DEngineCompat.h).
+        PrivateDependencyModuleNames.Add("Open3DShared");
+
         // O3DBuildFlags turns NNG off on every platform without a prebuilt nng.lib (Win64 only),
         // so a target for another platform gets the stub instead of a build error (FAB-3, TRB-41).
         // The .uplugin's PlatformAllowList normally keeps the module out of such targets anyway.
@@ -59,9 +64,6 @@ public class Open3DTransportNNG : ModuleRules
         {
             "CoreUObject",
             "Engine",
-            // The transport blocks, option parsing and interfaces live in Open3DShared; no
-            // dependency on Open3DSender or Open3DReceiver (ADR 0007 step 4, WP-A1 PR 4d).
-            "Open3DShared",
             "HTTP", // FGenericPlatformHttp::UrlEncode/UrlDecode in NngHelpers.cpp
             "Sockets",
             "Networking"
