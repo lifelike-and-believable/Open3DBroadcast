@@ -1,5 +1,5 @@
 param(
-  [string]$UEPath = "C:\Program Files\Epic Games\UE_5.7",
+  [string]$UEPath = "C:\Program Files\Epic Games\UE_5.8",
   # X.Y the engine at UEPath must be (ADR 0014); checked against Engine\Build\Build.version. Empty: no check.
   [string]$EngineVersion
 )
@@ -30,7 +30,8 @@ if ($EngineVersion) {
     Write-Error "$UEPath is UE $actual.$($engine.PatchVersion), not UE $EngineVersion"
     exit 1
   }
-  Write-Host "[OK] Engine version: $actual.$($engine.PatchVersion)"
+  # The changelist tells a preview install from the release: both say 5.9.0.
+  Write-Host "[OK] Engine version: $actual.$($engine.PatchVersion) (CL $($engine.Changelist), $($engine.BranchName))"
 }
 
 $resolvedUE = (Resolve-Path -LiteralPath $UEPath).Path

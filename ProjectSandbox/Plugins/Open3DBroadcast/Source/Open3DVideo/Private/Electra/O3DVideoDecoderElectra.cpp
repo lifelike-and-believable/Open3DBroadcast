@@ -17,9 +17,7 @@
 #include "Windows/AllowWindowsPlatformTypes.h"
 THIRD_PARTY_INCLUDES_START
 #include <mfobjects.h>
-#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
 #include <d3d12.h>
-#endif
 THIRD_PARTY_INCLUDES_END
 #include "Windows/HideWindowsPlatformTypes.h"
 #endif
@@ -35,7 +33,7 @@ namespace
 	 */
 	constexpr int64 PtsStepTicks = ETimespan::TicksPerSecond / 30;
 
-#if PLATFORM_WINDOWS && UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
+#if PLATFORM_WINDOWS
 	/**
 	 * Copies an AV1DecoderElectra picture as I420. Its one image buffer is NV12, Pitch bytes a
 	 * row, the chroma rows after Align(height, 2) luma rows (5.8 ElectraMediaAV1Decoder.cpp,
@@ -192,11 +190,7 @@ bool FO3DVideoDecoderElectra::IsAvailable()
 
 bool FO3DVideoDecoderElectra::IsAV1Available()
 {
-#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
 	return IsAvailable() && FModuleManager::Get().IsModuleLoaded(TEXT("AV1DecoderElectra"));
-#else
-	return false;
-#endif
 }
 
 bool FO3DVideoDecoderElectra::Initialize()
@@ -408,11 +402,7 @@ bool FO3DVideoDecoderElectra::CopyPicture(const IElectraDecoderVideoOutput& Pict
 			return CopyYuvaPlanes(Picture, OutFrame);
 		}
 #endif
-#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
 		return CopyImageBuffer(Picture, OutFrame);
-#else
-		return false;
-#endif
 	}
 	TRefCountPtr<IMFMediaBuffer> MediaBuffer;
 	if (FAILED(Sample->GetBufferByIndex(0, MediaBuffer.GetInitReference())))

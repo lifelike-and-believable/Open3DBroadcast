@@ -3,7 +3,7 @@
 Video beside mocap and audio (ADR 0016). The sender side captures a texture, encodes it on the
 GPU (or, for VP8 and VP9, with libvpx on the CPU) and hands it to the sender's transport (WP-V3,
 WP-VC2). The receiver side puts the access units a transport received back in order, decodes
-them (H.264 with Electra; VP8 and VP9 with libvpx; AV1 with NVDEC or, on UE 5.8, Electra's AV1
+them (H.264 with Electra; VP8 and VP9 with libvpx; AV1 with NVDEC or Electra's AV1
 decoder) and shows the newest frame in a texture (WP-V4, WP-VC5).
 
 ## What is here
@@ -33,11 +33,11 @@ FO3DVideoDecodingSink --I420--> FO3DRemoteVideoMailbox --BGRA--> UO3DRemoteVideo
 | `FO3DVideoBus` (Open3DShared) | One per runtime context. A receiver source with **Enable Video** publishes the access units its transport parses (MoQ) and the frames a transport decodes itself (WebRTC); listeners are held weakly. | Any thread; listeners are called on the publishing thread. |
 | `FO3DVideoReceiveGate` | Per stream: nothing before the first keyframe; frame seq put back in order in a window of 16 access units or 50 ms; a hole given up on drops everything to the next keyframe; a far jump with a keyframe is a restarted sender. | The decode worker. |
 | `FO3DVideoDecodingSink` | `IO3DReceiverEncodedVideoSink`. Queues at most 64 access units, then on its own worker: one stream at a time (filters, released after 1 s quiet), the gate, a decoder from the factory at each keyframe of a new codec or size, and the frames to its output sink. A decode error waits for the next keyframe. | `SubmitAccessUnit` never blocks; its own decode worker. |
-| `FO3DVideoDecoderElectra` | `IO3DVideoDecoder` over Electra's decoder factory: H.264 through the Media Foundation decoder with `force_cpu_output` (on UE 5.7, which lacks that option, the module sets `Electra.Win.H264UseOldOutputPath=1` at startup, which also affects Electra Media Player), the picture read from its `IMFSample` and copied from NV12 to cropped I420 (`O3DVideoPixels.h`). | Decode worker. |
-| `FO3DVideoDecoderElectra` for AV1 (UE 5.8) | The same class built for AV1: Electra's AV1DecoderElectra plugin (dav1d, software, Beta), found by the `av01.` codec string of the keyframe's sequence header. Its picture is NV12 in a CPU buffer, or under a D3D12 RHI in an upload-heap buffer, which is copied out in one piece and converted to I420. | Decode worker. |
-| `FO3DVideoDecoderNVDEC` | `IO3DVideoDecoder` for AV1 over AVCodecs' NVDEC (NVCodecs): NVIDIA's hardware decoder, on UE 5.7 and 5.8. NVDEC copies each picture into a CUDA array this class supplies; it is copied to CPU memory and to cropped I420. Opened at a keyframe that carries a sequence header. | Decode worker. |
+| `FO3DVideoDecoderElectra` | `IO3DVideoDecoder` over Electra's decoder factory: H.264 through the Media Foundation decoder with `force_cpu_output`, the picture read from its `IMFSample` and copied from NV12 to cropped I420 (`O3DVideoPixels.h`). | Decode worker. |
+| `FO3DVideoDecoderElectra` for AV1 | The same class built for AV1: Electra's AV1DecoderElectra plugin (dav1d, software, Beta), found by the `av01.` codec string of the keyframe's sequence header. Its picture is NV12 in a CPU buffer, or under a D3D12 RHI in an upload-heap buffer, which is copied out in one piece and converted to I420; on UE 5.9 it is separate Y, U and V planes. | Decode worker. |
+| `FO3DVideoDecoderNVDEC` | `IO3DVideoDecoder` for AV1 over AVCodecs' NVDEC (NVCodecs): NVIDIA's hardware decoder (on UE 5.9 built and tested without a GPU only). NVDEC copies each picture into a CUDA array this class supplies; it is copied to CPU memory and to cropped I420. Opened at a keyframe that carries a sequence header. | Decode worker. |
 | `FO3DVideoDecoderLibVpx` | `IO3DVideoDecoder` over the engine's AVCodecs (LibVpxCodecs): VP8 and VP9 to I420 at the display size, inside `Decode`. Opened at the first keyframe, closed after an error until the next one. | Decode worker. |
-| `FO3DVideoDecoderFactory` | `IO3DVideoDecoderFactory`, registered on the default context in `StartupModule`. `CpuI420` output only. H.264 where ElectraCodecFactory is loaded on Windows; VP8 and VP9 through LibVpx; AV1 by `O3DVideo::ChooseAV1Decoder` (`O3DVideoDecoderBackends.h`): NVDEC where AVCodecs' device has a CUDA context and NVDEC reports AV1, else Electra's AV1 decoder on UE 5.8, else none. `GpuNv12` returns null, because the backends hand out CPU pictures, an `IMFSample` or raw D3D12 or CUDA memory, not an RHI texture. | Any thread. |
+| `FO3DVideoDecoderFactory` | `IO3DVideoDecoderFactory`, registered on the default context in `StartupModule`. `CpuI420` output only. H.264 where ElectraCodecFactory is loaded on Windows; VP8 and VP9 through LibVpx; AV1 by `O3DVideo::ChooseAV1Decoder` (`O3DVideoDecoderBackends.h`): NVDEC where AVCodecs' device has a CUDA context and NVDEC reports AV1, else Electra's AV1 decoder, else none. `GpuNv12` returns null, because the backends hand out CPU pictures, an `IMFSample` or raw D3D12 or CUDA memory, not an RHI texture. | Any thread. |
 | `FO3DRemoteVideoMailbox` | Between the decoder and the display. Latest frame wins: keeps the newest I420 frame, converts it to BGRA on a background task (BT.709 limited range), keeps the newest picture. | Any thread. |
 | `UO3DRemoteVideoComponent` | "O3D Remote Video (Experimental)". Joins its context's video bus with its own decoding sink and mailbox, and uploads the newest picture to a transient `PF_B8G8R8A8` sRGB `UTexture2D` with `UpdateTextureRegions`. **Get Video Texture**, **On Video Texture Changed**, **Get Video Stats**. | Game thread swaps pointers and enqueues the upload; the copy runs on the render thread. |
 
@@ -61,10 +61,7 @@ enabled on Win64; the module depends on it.
 Decoding goes through the engine's Electra plugins (ElectraCodecs and ElectraUtil, enabled on
 Win64; the module depends on ElectraBase, ElectraCodecFactory and ElectraDecoders), whose H.264
 decoder is the Windows Media Foundation one. AV1 is decoded by NVIDIA's NVDEC, in the GPU
-driver, through NVCodecs' NVDEC module (the module depends on NVCodecs and CUDA), or on UE 5.8
-by the AV1DecoderElectra plugin (dav1d, in the engine). The `.uplugin` names AV1DecoderElectra
-as an optional plugin: UE 5.7 has none and skips the entry (UBT and the plugin manager ignore a
-missing optional plugin), 5.8 enables it.
+driver, through NVCodecs' NVDEC module (the module depends on NVCodecs and CUDA), or by the AV1DecoderElectra plugin (dav1d, in the engine), which the `.uplugin` enables.
 `Build/Scripts/check-no-video-codecs.sh` keeps codec libraries out of the package.
 
 ## Not yet
@@ -73,8 +70,6 @@ missing optional plugin), 5.8 enables it.
   for a GPU whose video processor or MFT refuses the shared texture.
 - The CPU cost of LibVpx at 1080p30 is not measured (ADR 0016 V4); VP8 as the fallback rather
   than VP9 waits on that measurement.
-- AV1 on a UE 5.7 receiver without an NVIDIA GPU (RTX 30 or newer): 5.7 has no Electra AV1
-  decoder, so such a receiver cannot decode AV1.
 - A `GpuNv12` decode output (an RHI texture from Electra's D3D12 output) with
   display through a shader instead of the CPU conversion.
 - Display components share nothing: two on the same stream decode it twice.

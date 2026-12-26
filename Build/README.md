@@ -44,11 +44,11 @@ Verifies Unreal Engine installation.
 
 **Usage:**
 ```powershell
-.\Build\Scripts\Setup-UE.ps1 -UEPath "C:\Program Files\Epic Games\UE_5.7"
+.\Build\Scripts\Setup-UE.ps1 -UEPath "C:\Program Files\Epic Games\UE_5.8"
 ```
 
 **Parameters:**
-- `-UEPath` - Path to Unreal Engine installation (default: `C:\Program Files\Epic Games\UE_5.7`)
+- `-UEPath` - Path to Unreal Engine installation (default: `C:\Program Files\Epic Games\UE_5.8`)
 - `-EngineVersion` - Optional `X.Y` (for example `5.8`); fails unless the engine's `Engine\Build\Build.version` says that version (ADR 0014)
 
 ---
@@ -75,7 +75,7 @@ Builds an Unreal plugin using Unreal Automation Tool (UAT).
 **Usage:**
 ```powershell
 .\Build\Scripts\Build-Plugin.ps1 `
-  -UEPath "C:\Program Files\Epic Games\UE_5.7" `
+  -UEPath "C:\Program Files\Epic Games\UE_5.8" `
   -PluginUPluginPath "ProjectSandbox\Plugins\Open3DBroadcast\Open3DBroadcast.uplugin" `
   -OutDir "Artifacts\Open3DBroadcast" `
   -TargetPlatforms @("Win64") `
@@ -104,7 +104,7 @@ Runs `RunUAT BuildPlugin` on the contents of the Fab source zip (see "Fab source
 
 ```powershell
 .\Build\Scripts\Build-FabZip.ps1 `
-  -UEPath "C:\Program Files\Epic Games\UE_5.7" `
+  -UEPath "C:\Program Files\Epic Games\UE_5.8" `
   -Zip "Artifacts\Fab" `
   -WorkDir "Artifacts\FabBuild" `
   -RequireStandalone
@@ -117,7 +117,7 @@ Runs `Build-Plugin.ps1` once per transport build-flag combination (WP-F2, TRB-24
 
 ```powershell
 .\Build\Scripts\Build-FlagCombinations.ps1 `
-  -UEPath "C:\Program Files\Epic Games\UE_5.7" `
+  -UEPath "C:\Program Files\Epic Games\UE_5.8" `
   -PluginUPluginPath "$PWD\ProjectSandbox\Plugins\Open3DBroadcast\Open3DBroadcast.uplugin" `
   -OutRoot "$PWD\Artifacts\FlagBuilds" `
   -Only no-moq `
@@ -130,7 +130,7 @@ Runs `Build-Plugin.ps1` once per transport build-flag combination (WP-F2, TRB-24
 Checks the second WP-F2 acceptance item: a game target that also targets Linux builds, with the plugin's modules left out. It builds the ProjectSandbox game target (which enables the plugin) for Linux through `Engine\Build\BatchFiles\Build.bat`, then fails if UBT wrote an intermediate folder for any `Open3D*` module under the plugin. See [Platforms](#platforms) for what it needs.
 
 ```powershell
-.\Build\Scripts\Test-LinuxExclusion.ps1 -UEPath "C:\Program Files\Epic Games\UE_5.7" -Require
+.\Build\Scripts\Test-LinuxExclusion.ps1 -UEPath "C:\Program Files\Epic Games\UE_5.8" -Require
 ```
 
 Without `LINUX_MULTIARCH_ROOT` it prints a notice and exits `0`, unless `-Require` is given.
@@ -140,7 +140,7 @@ Checks the WP-F7 acceptance item "a packaged Shipping game builds" (ADR 0010). I
 
 ```powershell
 .\Build\Scripts\Build-ShippingGame.ps1 `
-  -UEPath "C:\Program Files\Epic Games\UE_5.7" `
+  -UEPath "C:\Program Files\Epic Games\UE_5.8" `
   -ArchiveDir "$PWD\Artifacts\ShippingGame"
 ```
 
@@ -160,14 +160,14 @@ Runs Unreal's automation tests for the plugin and decides pass or fail from the 
 # project that contains only this package, so nothing is compiled and the tests load
 # exactly these binaries.
 .\Build\Scripts\Run-AutomationTests.ps1 `
-  -UEPath "C:\Program Files\Epic Games\UE_5.7" `
+  -UEPath "C:\Program Files\Epic Games\UE_5.8" `
   -PluginPackageDir "Artifacts\Win64" `
   -TestFilter "Open3DBroadcast" `
   -ResultsDir "Artifacts\Tests"
 
 # Against a project whose editor binaries are already built
 .\Build\Scripts\Run-AutomationTests.ps1 `
-  -UEPath "C:\Program Files\Epic Games\UE_5.7" `
+  -UEPath "C:\Program Files\Epic Games\UE_5.8" `
   -ProjectFile "ProjectSandbox\ProjectSandbox.uproject" `
   -TestFilter "Open3DBroadcast"
 ```
@@ -194,7 +194,7 @@ Tests that need the internet register only when `O3DB_NETWORK_TESTS=1` is set in
 Records the ADR 0008 sender pipeline measurement (Decision item 11) with Unreal Insights and summarizes it. Python 3.8+, standard library only; Windows; needs the project's editor binaries built.
 
 ```powershell
-python Build/Scripts/Run-SenderBenchmark.py --ue "C:/Program Files/Epic Games/UE_5.7" `
+python Build/Scripts/Run-SenderBenchmark.py --ue "C:/Program Files/Epic Games/UE_5.8" `
   --project ProjectSandbox/ProjectSandbox.uproject --out U:/o3dbench
 ```
 
@@ -210,7 +210,7 @@ python Build/Scripts/Run-SenderBenchmark.py --ue "C:/Program Files/Epic Games/UE
 
 ```powershell
 # 1. Verify UE installation
-.\Build\Scripts\Setup-UE.ps1 -UEPath "C:\Program Files\Epic Games\UE_5.7"
+.\Build\Scripts\Setup-UE.ps1 -UEPath "C:\Program Files\Epic Games\UE_5.8"
 
 # 2. The plugin lives in-tree at ProjectSandbox/Plugins/Open3DBroadcast - nothing to link
 ```
@@ -220,7 +220,7 @@ python Build/Scripts/Run-SenderBenchmark.py --ue "C:/Program Files/Epic Games/UE
 ```powershell
 # Build plugin for local testing
 .\Build\Scripts\Build-Plugin.ps1 `
-  -UEPath "C:\Program Files\Epic Games\UE_5.7" `
+  -UEPath "C:\Program Files\Epic Games\UE_5.8" `
   -PluginUPluginPath "$PWD\ProjectSandbox\Plugins\Open3DBroadcast\Open3DBroadcast.uplugin" `
   -OutDir "$PWD\Artifacts\Local"
 ```
@@ -230,7 +230,7 @@ python Build/Scripts/Run-SenderBenchmark.py --ue "C:/Program Files/Epic Games/UE
 ```powershell
 # Run all plugin automation tests
 .\Build\Scripts\Run-AutomationTests.ps1 `
-  -UEPath "C:\Program Files\Epic Games\UE_5.7" `
+  -UEPath "C:\Program Files\Epic Games\UE_5.8" `
   -ProjectFile "$PWD\ProjectSandbox\ProjectSandbox.uproject" `
   -TestFilter "Open3DBroadcast"
 ```
@@ -241,12 +241,12 @@ python Build/Scripts/Run-SenderBenchmark.py --ue "C:/Program Files/Epic Games/UE
 # Complete workflow
 .\Build\Scripts\Setup-UE.ps1
 .\Build\Scripts\Build-Plugin.ps1 `
-  -UEPath "C:\Program Files\Epic Games\UE_5.7" `
+  -UEPath "C:\Program Files\Epic Games\UE_5.8" `
   -PluginUPluginPath "$PWD\ProjectSandbox\Plugins\Open3DBroadcast\Open3DBroadcast.uplugin" `
   -OutDir "$PWD\Artifacts\Win64" `
   -FailOnWarnings
 .\Build\Scripts\Run-AutomationTests.ps1 `
-  -UEPath "C:\Program Files\Epic Games\UE_5.7" `
+  -UEPath "C:\Program Files\Epic Games\UE_5.8" `
   -PluginPackageDir "$PWD\Artifacts\Win64" `
   -TestFilter "Open3DBroadcast"
 ```
@@ -261,7 +261,7 @@ The Fab listing gets a source-only zip, different from the GitHub build (ADR 000
 - **WebRTC (ADR 0018 gates G-W1 and G-W2).** When the staged `.uplugin` lists `Open3DTransportWebRTC`, `fab-package.py` also fails if `livekit_ffi.dll` or `livekit_ffi.dll.lib` is missing (the licence-index check above then requires both in `THIRD_PARTY_LICENSES.md`), if any of livekit_ffi's notices is missing from `Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/` (`LICENSE`, `NOTICE.md`, `THIRD_PARTY_LICENSES_LIBWEBRTC.md` and `THIRD_PARTY_LICENSES_RUST.md`, all from the livekit-ffi release zip), or if `check-no-video-codecs.sh` finds ffmpeg or OpenH264 in the staged `livekit_ffi.dll`. The other two gates, G-W3 (counsel) and G-W4 (Fab rules), are answers from people: they are recorded in `docs/fab/requirements.md` and checked at the WP-F10 dry run, not by a script.
 
 ```bash
-python3 Build/Scripts/fab-package.py --out-dir Artifacts/Fab --engine-version 5.7
+python3 Build/Scripts/fab-package.py --out-dir Artifacts/Fab --engine-version 5.8
 Build/Scripts/check-no-video-codecs.sh $(cat Artifacts/Fab/binaries.txt)
 Build/Scripts/check-no-video-codecs.sh            # the whole Open3DBroadcast tree, livekit_ffi.dll included
 ```
@@ -324,7 +324,7 @@ python3 Build/Scripts/check-runtime-editor-deps.py
 
 ## Logging macros
 
-UE 6.0 deprecates `UE_LOG` and `UE_CLOG`; their replacements `UE_LOGF` and `UE_CLOGF` take a UTF-8 format string and do not exist in UE 5.7. Plugin code logs with `O3D_LOG` and `O3D_CLOG` from `Open3DShared/Public/O3DEngineCompat.h`, which map to `UE_LOGF`/`UE_CLOGF` from UE 5.8 and to `UE_LOG`/`UE_CLOG` with `TEXT(Format)` on 5.7. The format is a plain `"..."` literal; a `TCHAR*` argument (`*FString`) takes `%ls` and a `char*` argument `%hs`, which both engines read the same way.
+UE 6.0 deprecates `UE_LOG` and `UE_CLOG`; their replacements `UE_LOGF` and `UE_CLOGF` take a UTF-8 format string. Plugin code logs with `O3D_LOG` and `O3D_CLOG` from `Open3DShared/Public/O3DEngineCompat.h`, which map to `UE_LOGF`/`UE_CLOGF`. The format is a plain `"..."` literal; a `TCHAR*` argument (`*FString`) takes `%ls` and a `char*` argument `%hs`, which both engines read the same way.
 
 - **Conversion:** `Build/Scripts/migrate-ue-log.py` (Python 3.8+, standard library) rewrites the `UE_LOG`/`UE_CLOG` calls in the plugin's `Source/` (ThirdParty and generated files skipped): it renames the macro, drops `TEXT(...)` around the format, turns `%s` into `%ls` and `%S` into `%hs`, and adds the include. It prints each call it cannot convert safely (a format that is not `TEXT("...")` literals, non-ASCII text, `%c`, a conversion and argument count that differ) as `manual: path:line: reason` and exits `1` when there is one. A second run changes nothing. `--check` changes nothing and exits `1` when a file would change or a call needs manual handling.
 
@@ -359,18 +359,18 @@ python3 Build/Scripts/check-third-party-binaries.py
 
 ## Shipping game build
 
-`Build-ShippingGame.ps1` (see [Scripts](#build-shippinggameps1)) packages ProjectSandbox as a Win64 Shipping game. It takes as long as a full cook, so it runs in the nightly workflow and by hand, not on pull requests: PR CI has one shared self-hosted UE runner. The manual command, on a machine with UE 5.7 and the o3ds core built:
+`Build-ShippingGame.ps1` (see [Scripts](#build-shippinggameps1)) packages ProjectSandbox as a Win64 Shipping game. It takes as long as a full cook, so it runs in the nightly workflow and by hand, not on pull requests: PR CI has one shared self-hosted UE runner. The manual command, on a machine with UE 5.8 and the o3ds core built:
 
 ```powershell
 .\Build\Scripts\Sync-O3DSCore.ps1
-.\Build\Scripts\Build-ShippingGame.ps1 -UEPath "C:\Program Files\Epic Games\UE_5.7"
+.\Build\Scripts\Build-ShippingGame.ps1 -UEPath "C:\Program Files\Epic Games\UE_5.8"
 ```
 
 The same without the script:
 
 ```powershell
-& "C:\Program Files\Epic Games\UE_5.7\Engine\Build\BatchFiles\Build.bat" ProjectSandboxEditor Win64 Development "-Project=$PWD\ProjectSandbox\ProjectSandbox.uproject" -WaitMutex
-& "C:\Program Files\Epic Games\UE_5.7\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$PWD\ProjectSandbox\ProjectSandbox.uproject" -noP4 -unattended -utf8output -platform=Win64 -clientconfig=Shipping -build -nocompileeditor -cook -stage -pak -archive "-archivedirectory=$PWD\Artifacts\ShippingGame"
+& "C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" ProjectSandboxEditor Win64 Development "-Project=$PWD\ProjectSandbox\ProjectSandbox.uproject" -WaitMutex
+& "C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$PWD\ProjectSandbox\ProjectSandbox.uproject" -noP4 -unattended -utf8output -platform=Win64 -clientconfig=Shipping -build -nocompileeditor -cook -stage -pak -archive "-archivedirectory=$PWD\Artifacts\ShippingGame"
 ```
 
 ## CI/CD Integration
@@ -378,10 +378,10 @@ The same without the script:
 | Workflow | Runs on | What it does |
 |---|---|---|
 | `open3dbroadcast-plugin-ci.yml` | PRs to develop/main, pushes to develop/main, manual | Path filter, Fab source zip, copyright header check, runtime-modules-without-editor-code check, the release script's self-test, and on the UE runner (`open3dbroadcast-ue-build-test.yml`): BuildPlugin (fails on plugin warnings), UE automation tests against that package (WebRTC's included), strict build, BuildPlugin on the Fab zip |
-| `open3dbroadcast-ue-build-test.yml` | Called by CI and the release | The UE runner job: BuildPlugin, the tests, strict build, BuildPlugin on the Fab zip. Uploads the tested package as `Open3DBroadcast-Win64-<sha>`. With a `version` input it first replaces the `.uplugin` file with the release gate's stamped ones. `ue-version` (default `5.7`) picks `C:\Program Files\Epic Games\UE_<ue-version>` and checks it with `Setup-UE.ps1 -EngineVersion`; `profile: reduced` leaves out the strict build and the Fab zip build; `artifact-suffix` keeps two engines' artifacts apart (ADR 0014) |
-| `open3dbroadcast-fab-package.yml` | Called by CI, nightly and the release, or manual | `fab-package.py --engine-version <engine-version>` (default `5.7`), then `check-no-video-codecs.sh` on every packaged binary and on the plugin tree (required), then uploads `Open3DBroadcast-Fab-Source-UE<engine>-<sha12>.zip` as the artifact `Open3DBroadcast-Fab-Source-<sha><artifact-suffix>`. The nightly and the release call it once per engine (ADR 0014) |
-| `open3dbroadcast-plugin-nightly.yml` | 03:00 UTC daily, manual | A scheduled run is skipped when an earlier scheduled run already finished on the same commit (green or red), so quiet nights leave the UE runner free; a manual run always builds. Runs once per engine, UE 5.7 then UE 5.8 (ADR 0014; artifacts of 5.8 end in `-UE5.8`). Same checks as CI with a Shipping `-Configuration`, plus network tests when the `O3D_MOQ_RELAY_URL` secret is set (with the optional `O3D_MOQ_RELAY_TOKEN` secret for a relay that takes a connection token; these are test variables, unlike the transport's runtime credential variable `O3DB_MOQ_RELAY_TOKEN`), the transport flag-combination builds (`Build-FlagCombinations.ps1`; the manual run can skip them with `run_flag_builds`), the Linux exclusion check (`Test-LinuxExclusion.ps1 -Require`; the step shows as skipped while the runner has no Linux toolchain), and the Win64 Shipping game package (`Build-ShippingGame.ps1`; the manual run can skip it with `run_shipping_game`). The flag-combination builds, the Linux check and the Shipping game run on UE 5.7 only. A red scheduled run opens or comments on an issue labelled `nightly-failure`, and the next green scheduled run closes it (WP-R2) |
-| `open3dbroadcast-plugin-test.yml` | Manual only | Build any branch on the chosen engine (`ue-version`, 5.7, 5.8 or 5.9) and optionally run the tests (with or without network tests) |
+| `open3dbroadcast-ue-build-test.yml` | Called by CI and the release | The UE runner job: BuildPlugin, the tests, strict build, BuildPlugin on the Fab zip. Uploads the tested package as `Open3DBroadcast-Win64-<sha>`. With a `version` input it first replaces the `.uplugin` file with the release gate's stamped ones. `ue-version` (default `5.8`) picks `C:\Program Files\Epic Games\UE_<ue-version>` and checks it with `Setup-UE.ps1 -EngineVersion`; `profile: reduced` leaves out the strict build and the Fab zip build; `artifact-suffix` keeps two engines' artifacts apart (ADR 0014) |
+| `open3dbroadcast-fab-package.yml` | Called by CI, nightly and the release, or manual | `fab-package.py --engine-version <engine-version>` (default `5.8`), then `check-no-video-codecs.sh` on every packaged binary and on the plugin tree (required), then uploads `Open3DBroadcast-Fab-Source-UE<engine>-<sha12>.zip` as the artifact `Open3DBroadcast-Fab-Source-<sha><artifact-suffix>`. The nightly and the release call it once per engine (ADR 0014) |
+| `open3dbroadcast-plugin-nightly.yml` | 03:00 UTC daily, manual | A scheduled run is skipped when an earlier scheduled run already finished on the same commit (green or red), so quiet nights leave the UE runner free; a manual run always builds. Runs once per engine, UE 5.8 and 5.9 (ADR 0019; the artifacts of 5.9 end in `-UE5.9`). Same checks as CI with a Shipping `-Configuration`, plus network tests when the `O3D_MOQ_RELAY_URL` secret is set (with the optional `O3D_MOQ_RELAY_TOKEN` secret for a relay that takes a connection token; these are test variables, unlike the transport's runtime credential variable `O3DB_MOQ_RELAY_TOKEN`), the transport flag-combination builds (`Build-FlagCombinations.ps1`; the manual run can skip them with `run_flag_builds`), the Linux exclusion check (`Test-LinuxExclusion.ps1 -Require`; the step shows as skipped while the runner has no Linux toolchain), and the Win64 Shipping game package (`Build-ShippingGame.ps1`; the manual run can skip it with `run_shipping_game`). The flag-combination builds, the Linux check and the Shipping game run on UE 5.8 only. A red scheduled run opens or comments on an issue labelled `nightly-failure`, and the next green scheduled run closes it (WP-R2) |
+| `open3dbroadcast-plugin-test.yml` | Manual only | Build any branch on the chosen engine (`ue-version`, 5.8 or 5.9) and optionally run the tests (with or without network tests) |
 | `open3dbroadcast-plugin-release.yml` | `open3dbroadcast-v*.*.*` tags; manual for a dry run | The release gate, then the same Fab zip and UE jobs as PR CI on the version-stamped tree, then the GitHub release of the tested package. See "Releases" below |
 | `core-tests.yml` | Every PR (core jobs skipped for Markdown/`docs/`-only changes) and pushes | o3ds core under CTest with ASan/UBSan, fuzzing, warning ratchet, MSVC build, `o3ds_generated.h` against `flatc`, and `sync_o3ds_core.py --check` on the plugin's core copy (GitHub-hosted) |
 | `o3ds-webrtc-windows-native.yaml` | Manual only | libwebrtc from source (up to 6 hours); nothing consumes its output |
@@ -399,7 +399,7 @@ No UE job has a pre-build step: the plugin compiles the o3ds core from source (W
 
 ### What turns the UE job red
 
-PR CI runs the job twice on the one runner (ADR 0014, WP-V4): the full job on UE 5.7, and a reduced one on UE 5.8 (items 1 and 2 below; its artifacts end in `-UE5.8`) and on UE 5.9 (`-UE5.9`; checked ahead of its release, not yet a supported engine, so the nightly and the release do not build it). Any one red makes "Plugin CI result" red. The nightly and the release run every engine in full (WP-V5); the manual test workflow runs the engine you pick.
+PR CI runs the job twice on the one runner (ADR 0014, WP-V4; ADR 0019): the full job on UE 5.8, and a reduced one (items 1 and 2 below) on UE 5.9 (its artifacts end in `-UE5.9`). Any one red makes "Plugin CI result" red. The nightly and the release run every engine in full (WP-V5); the manual test workflow runs the engine you pick.
 
 1. BuildPlugin fails, or the compiler reports a warning in a plugin source file (`-FailOnWarnings`).
 2. Any automation test fails, no test runs, or no report is written (`Run-AutomationTests.ps1`). The step has a 20-minute timeout; ADR 0006 sets a 15-minute test budget per PR.
@@ -413,7 +413,7 @@ The Fab zip job is red when a package check or the codec gate fails. The "Copyri
 A release is made by pushing a tag `open3dbroadcast-vX.Y.Z` (WP-R2; mid-project review BC-4, BC-5). `open3dbroadcast-plugin-release.yml` then runs:
 
 1. **Release gate** (GitHub-hosted). `Build/Scripts/release-version.py check` reads X.Y.Z from the tag and requires exactly one `## [X.Y.Z]` heading in `CHANGELOG.md` (` - date` may follow). The section must name the versions the release carries: the wire protocol (`protocol 2`), the transport API (`transport API 5`) and the core library (`core 1.1.0`). `release-version.py stamp` then writes `VersionName` X.Y.Z and `Version` X×10000 + Y×100 + Z into both `.uplugin` files (minor and patch 0..99, so the integer grows with the version). The edit is textual, and only those two values change.
-2. **Fab source zip and UE build and tests**, the same workflows as PR CI, on the stamped files, once per supported engine (UE 5.7 and UE 5.8, ADR 0014), each in full: warnings as errors, the automation tests (at their floor in `automation-test-floors.json`), the strict build, and BuildPlugin on that engine's Fab zip.
+2. **Fab source zip and UE build and tests**, the same workflows as PR CI, on the stamped files, once per supported engine (UE 5.8 and 5.9, ADR 0019), each in full: warnings as errors, the automation tests (at their floor in `automation-test-floors.json`), the strict build, and BuildPlugin on that engine's Fab zip.
 3. **Publish**, on a tag push only, when 1 and 2 passed. `release-version.py archives` checks that there is exactly one tested package per engine, and that each carries X.Y.Z, then writes one zip per engine: `Open3DBroadcast-Plugin-X.Y.Z-UE<engine>-Win64.zip`, laid out as `UE_<engine>/Plugins/Open3DBroadcast` and holding the package the tests ran against (WebRTC and `livekit_ffi.dll` included). The GitHub release is named after the tag; its notes are the CHANGELOG section and install steps naming each engine's zip. The Fab zips (one per engine) and the plugin zips are kept as the run artifact `Open3DBroadcast-Release-X.Y.Z` for 90 days; the Fab zips are uploaded to Fab by hand.
 
 The committed `.uplugin` files keep their placeholder version; only the released files carry X.Y.Z. To release: add the `## [X.Y.Z] - date` section to `CHANGELOG.md` in a PR, merge it, then tag that merge commit on `develop` and push the tag.
@@ -429,7 +429,7 @@ We provide a convenience workflow to open the Unreal Editor on a self-hosted mac
 - Workflow: `dev-open-ue-editor` (`.github/workflows/open-ue-editor.yml`)
 - Trigger: Manual (workflow_dispatch)
 - Inputs:
-  - `ue_path` (required): Absolute UE root (e.g., `C:\\Program Files\\Epic Games\\UE_5.7` or `/opt/Unreal/UE_5.7`)
+  - `ue_path` (required): Absolute UE root (e.g., `C:\\Program Files\\Epic Games\\UE_5.8` or `/opt/Unreal/UE_5.8`)
   - `project` (optional): Path to `.uproject` (default: `ProjectSandbox/ProjectSandbox.uproject`)
   - `map` (optional): Map to load (e.g., `/Game/Maps/Example`)
   - `extra_args` (optional): Editor CLI args (default: `-log`)
@@ -454,7 +454,7 @@ The `Build.cs` files no longer throw for other platforms, except Open3DSender an
 **Linux check.** The acceptance item "a game target that also targets Linux configures without error, with the plugin excluded on Linux" needs UBT to build a Linux target, which on Windows needs Epic's Linux cross-compile toolchain (`LINUX_MULTIARCH_ROOT`) and an engine with the Linux target platform installed. The nightly runs the check when `LINUX_MULTIARCH_ROOT` is set on the runner and otherwise skips it with a notice; whether the runner has the toolchain is not known. To run it by hand on a machine that has both:
 
 ```powershell
-.\Build\Scripts\Test-LinuxExclusion.ps1 -UEPath "C:\Program Files\Epic Games\UE_5.7" -Require
+.\Build\Scripts\Test-LinuxExclusion.ps1 -UEPath "C:\Program Files\Epic Games\UE_5.8" -Require
 ```
 
 Record the result in the PR. The check has not been run yet.
@@ -472,7 +472,7 @@ Record the result in the PR. The check has not been run yet.
 ## Requirements
 
 - **Windows**: PowerShell 5.1+ (or PowerShell Core 7+)
-- **Unreal Engine**: 5.7 or 5.8 (ADR 0014). The source `.uplugin` files carry no `EngineVersion`: BuildPlugin stamps a package with the engine that built it, and `fab-package.py --engine-version` stamps the Fab zip. Use one worktree per engine, since `Binaries/` and `Intermediate/` are per-engine output.
+- **Unreal Engine**: 5.8 or 5.9 (ADR 0019). The source `.uplugin` files carry no `EngineVersion`: BuildPlugin stamps a package with the engine that built it, and `fab-package.py --engine-version` stamps the Fab zip. Use one worktree per engine, since `Binaries/` and `Intermediate/` are per-engine output.
 - **Python**: 3.8+ for `fab-package.py`, `check-copyright-headers.py`, `check-runtime-editor-deps.py`, `check-third-party-binaries.py` and `check-markdown-links.py`
 - **Visual Studio**: 2022 (for building)
 - **Git**: For repository operations

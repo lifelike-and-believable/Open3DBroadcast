@@ -31,7 +31,7 @@ public:
 		// as a modular feature from another module that may load after this one.
 		if (GIsEditor && !IsRunningCommandlet())
 		{
-			PostEngineInitHandle = O3DEngineCompat::OnPostEngineInit().AddLambda([]()
+			PostEngineInitHandle = FCoreDelegates::GetOnPostEngineInit().AddLambda([]()
 			{
 				FO3DAudioInputDevices::Get().Refresh();
 			});
@@ -41,7 +41,7 @@ public:
 
 	virtual void ShutdownModule() override
 	{
-		O3DEngineCompat::OnPostEngineInit().Remove(PostEngineInitHandle);
+		FCoreDelegates::GetOnPostEngineInit().Remove(PostEngineInitHandle);
 
 		// ADR 0008 item 10: a pose pipeline task still running holds its pipeline and transport;
 		// give it a moment (1 s at most) so none runs this module's code after it shuts down.

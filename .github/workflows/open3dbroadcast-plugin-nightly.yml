@@ -33,9 +33,9 @@ env:
   PLUGIN_NAME: 'Open3DBroadcast'
   PLUGIN_PATH: 'ProjectSandbox/Plugins/Open3DBroadcast'
 
-# ADR 0014 (WP-V5): every supported engine gets the Shipping BuildPlugin, the tests, the strict
+# ADR 0014 (WP-V5) and ADR 0019: every supported engine gets the Shipping BuildPlugin, the tests, the strict
 # build and the Fab zip build. The flag-combination builds, the Linux
-# check and the Shipping game run on UE 5.7 only (extras), as engine-independent checks of the
+# check and the Shipping game run on UE 5.8 only (extras), as engine-independent checks of the
 # source. The two engines queue on the one runner.
 jobs:
   changed:
@@ -75,10 +75,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - ue-version: '5.7'
-            artifact-suffix: ''
           - ue-version: '5.8'
-            artifact-suffix: '-UE5.8'
+            artifact-suffix: ''
+          - ue-version: '5.9'
+            artifact-suffix: '-UE5.9'
     uses: ./.github/workflows/open3dbroadcast-fab-package.yml
     with:
       engine-version: ${{ matrix.ue-version }}
@@ -93,11 +93,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - ue-version: '5.7'
+          - ue-version: '5.8'
             artifact-suffix: ''
             extras: true
-          - ue-version: '5.8'
-            artifact-suffix: '-UE5.8'
+          - ue-version: '5.9'
+            artifact-suffix: '-UE5.9'
             extras: false
     runs-on: [ self-hosted, ue5, windows ]
     # 120 minutes plus the flag-combination builds (WP-F2) and the Shipping game package (WP-F7).

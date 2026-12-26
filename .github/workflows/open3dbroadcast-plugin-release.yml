@@ -8,7 +8,7 @@ name: Open3DBroadcast Plugin Release
 #      Version X*10000 + Y*100 + Z into the .uplugin file and uploads it for the next jobs.
 #   2. Fab source zip and UE build and tests: the workflows PR CI runs
 #      (open3dbroadcast-fab-package.yml, open3dbroadcast-ue-build-test.yml), on the stamped
-#      files, once per supported engine (ADR 0014, WP-V5): build with warnings as errors, the
+#      files, once per supported engine (ADR 0019, WP-V5): build with warnings as errors, the
 #      automation tests (at their floor), the strict build,
 #      and BuildPlugin on that engine's Fab zip. Every engine runs the full job.
 #   3. Publish (GitHub-hosted, tag pushes only, after 1 and 2 passed): the GitHub release, with one
@@ -86,7 +86,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The engines a release supports (ADR 0014). The artifact suffixes match PR CI's, and Publish
+  # The engines a release supports (ADR 0019). The artifact suffixes match PR CI's, and Publish
   # checks it got a package for each engine in RELEASE_ENGINES.
   fab-package:
     needs: gate
@@ -94,10 +94,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - ue-version: '5.7'
-            artifact-suffix: ''
           - ue-version: '5.8'
-            artifact-suffix: '-UE5.8'
+            artifact-suffix: ''
+          - ue-version: '5.9'
+            artifact-suffix: '-UE5.9'
     uses: ./.github/workflows/open3dbroadcast-fab-package.yml
     with:
       version: ${{ needs.gate.outputs.version }}
@@ -114,10 +114,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - ue-version: '5.7'
-            artifact-suffix: ''
           - ue-version: '5.8'
-            artifact-suffix: '-UE5.8'
+            artifact-suffix: ''
+          - ue-version: '5.9'
+            artifact-suffix: '-UE5.9'
     uses: ./.github/workflows/open3dbroadcast-ue-build-test.yml
     with:
       fab-package-result: ${{ needs.fab-package.result }}
@@ -138,7 +138,7 @@ jobs:
     env:
       VERSION: ${{ needs.gate.outputs.version }}
       # The engines of the build-and-test matrix, oldest first.
-      RELEASE_ENGINES: '5.7 5.8'
+      RELEASE_ENGINES: '5.8 5.9'
     steps:
       - name: Checkout
         uses: actions/checkout@v7

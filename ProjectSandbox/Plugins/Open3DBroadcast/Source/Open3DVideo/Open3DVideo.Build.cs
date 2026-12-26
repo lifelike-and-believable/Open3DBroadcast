@@ -59,11 +59,10 @@ public class Open3DVideo : ModuleRules
 
         // The engine's Electra decoders (the ElectraCodecs and ElectraUtil plugins, enabled from the
         // .uplugin as AVCodecs is): H.264 is decoded only by Electra's Media Foundation decoder, a
-        // Windows component, so no H.264 code ships with the plugin (ADR 0016 item 6). On UE 5.8
-        // the factory also finds the AV1DecoderElectra plugin's AV1 decoder (an optional plugin
-        // in the .uplugin, absent on 5.7); nothing of it is linked.
+        // Windows component, so no H.264 code ships with the plugin (ADR 0016 item 6). The
+        // factory also finds the AV1DecoderElectra plugin's AV1 decoder; nothing of it is linked.
         // ElectraCodecFactory picks the decoder; ElectraDecoders is the decoder API and its H.264
-        // helpers; ElectraBase holds Electra::FCodecTypeFormat (UE 5.8). ElectraDecoders' Windows
+        // helpers; ElectraBase holds Electra::FCodecTypeFormat. ElectraDecoders' Windows
         // output header includes ElectraSamples' IElectraTextureSampleEncoding.h, so that module's
         // headers are needed, but nothing of it is linked.
         PrivateDependencyModuleNames.AddRange(new string[]

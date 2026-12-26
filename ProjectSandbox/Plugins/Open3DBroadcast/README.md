@@ -4,7 +4,7 @@ An Unreal Engine plugin that streams skeletal animation, curves, audio and contr
 
 ## Requirements and status
 
-- **Unreal Engine:** 5.7. Other engine versions are not supported.
+- **Unreal Engine:** 5.8 or 5.9. Other engine versions are not supported.
 - **Platform:** Win64 (Windows 64-bit) only, for editor and game targets. Server and Program targets are not supported.
 - **Status:** Beta. The MoQ transport (`Open3DTransportMoQ`) is Experimental: it implements draft-ietf-moq-transport-18, MoQ relays must speak draft-18, and its options and behaviour can change between releases.
 - **WebRTC (LiveKit):** part of this plugin (`Open3DTransportWebRTC`). It needs a LiveKit server.
@@ -21,12 +21,12 @@ An Unreal Engine plugin that streams skeletal animation, curves, audio and contr
 
 ### From Fab
 
-1. In the Epic Games Launcher, open **Fab Library**, find Open3DBroadcast and choose **Install to Engine** for Unreal Engine 5.7 or 5.8.
+1. In the Epic Games Launcher, open **Fab Library**, find Open3DBroadcast and choose **Install to Engine** for Unreal Engine 5.8 or 5.9.
 2. Open your project, enable **Open3DBroadcast** in **Edit → Plugins**, and restart the editor.
 
 ### From a GitHub release or a package you built
 
-1. Copy the `Open3DBroadcast` folder into your project's `Plugins/` folder. A release zip has it at `UE_5.7/Plugins/Open3DBroadcast`.
+1. Copy the `Open3DBroadcast` folder into your project's `Plugins/` folder. A release zip has it at `UE_5.8/Plugins/Open3DBroadcast`.
 2. Open the project, enable **Open3DBroadcast** in **Edit → Plugins**, and restart the editor.
 
 ### Updating and removing
@@ -49,7 +49,7 @@ Open these in the firewall of the machine that listens. A receiver and sender on
 
 ## Known limitations
 
-- Win64 and Unreal Engine 5.7 and 5.8 only; no Server targets (see "Platforms and target types" below).
+- Win64 and Unreal Engine 5.8 and 5.9 only; no Server targets (see "Platforms and target types" below).
 - No sample map or assets ship with the plugin. The USER_GUIDE quick start builds a working setup in a few steps.
 - MoQ is Experimental.
 - Video sending is Experimental: it needs an NVIDIA GPU with a D3D11 or D3D12 RHI, and the plugin does not decode or display it yet.
@@ -134,7 +134,7 @@ A new core header that plugin code includes must be listed in `Build/o3ds-core-m
 Use the Unreal Automation Tool (UAT) to package the plugin:
 
 ```powershell
-& "C:\Program Files\Epic Games\UE_5.7\Engine\Build\BatchFiles\RunUAT.bat" BuildPlugin `
+& "C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\RunUAT.bat" BuildPlugin `
   -Plugin="ProjectSandbox\Plugins\Open3DBroadcast\Open3DBroadcast.uplugin" `
   -Package="Output\Open3DBroadcast" `
   -TargetPlatforms=Win64 `
@@ -145,7 +145,7 @@ Or use the provided build script:
 
 ```powershell
 .\Build\Scripts\Build-Plugin.ps1 `
-  -UEPath "C:\Program Files\Epic Games\UE_5.7" `
+  -UEPath "C:\Program Files\Epic Games\UE_5.8" `
   -PluginUPluginPath "ProjectSandbox\Plugins\Open3DBroadcast\Open3DBroadcast.uplugin" `
   -OutDir "Output\Open3DBroadcast" `
   -TargetPlatforms @("Win64") `

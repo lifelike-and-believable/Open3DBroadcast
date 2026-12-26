@@ -603,7 +603,7 @@ def _fixture_zip(path, drop=(), add=None):
     """A minimal package that passes check_package, minus the files in drop plus the files in add."""
     files = {
         "Open3DBroadcast.uplugin": json.dumps({
-            "FileVersion": 3, "EngineVersion": "5.7.0", "SupportedTargetPlatforms": ["Win64"],
+            "FileVersion": 3, "EngineVersion": "5.8.0", "SupportedTargetPlatforms": ["Win64"],
             "Modules": [{"Name": "M", "PlatformAllowList": ["Win64"]}]}),
         "Source/M/M.Build.cs": "// build",
         "Source/ThirdParty/Open3DStreamCore/SYNC_STAMP.txt": "stamp",
@@ -628,7 +628,7 @@ def self_test():
         def run(name, expect, **kw):
             path = os.path.join(root, name + ".zip")
             _fixture_zip(path, **kw)
-            errors = check_package(path, "Open3DBroadcast", [], "5.7.0")
+            errors = check_package(path, "Open3DBroadcast", [], "5.8.0")
             found = "\n".join(errors)
             if expect is None:
                 if errors:
@@ -648,7 +648,7 @@ def self_test():
         lk = "Source/Open3DTransportWebRTC/ThirdParty/livekit_ffi/"
         webrtc = {
             "Open3DBroadcast.uplugin": json.dumps({
-                "FileVersion": 3, "EngineVersion": "5.7.0", "SupportedTargetPlatforms": ["Win64"],
+                "FileVersion": 3, "EngineVersion": "5.8.0", "SupportedTargetPlatforms": ["Win64"],
                 "Modules": [{"Name": "M", "PlatformAllowList": ["Win64"]},
                             {"Name": "Open3DTransportWebRTC", "PlatformAllowList": ["Win64"]}]}),
             "Source/Open3DTransportWebRTC/Open3DTransportWebRTC.Build.cs": "// build",

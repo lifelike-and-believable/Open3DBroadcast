@@ -16,7 +16,7 @@
  * Names are FNames, so they compare case-insensitively ("Stage" and "stage" are one context),
  * unlike control keys. A named context is created on first use and kept until the subsystem
  * deinitializes; owners hold a strong reference, so one that outlives the subsystem keeps its
- * context. Selection is by name, not by world: the LiveLink client is one per process in UE 5.7
+ * context. Selection is by name, not by world: the LiveLink client is one per process in UE 5.8
  * (FLiveLinkModule owns a single FLiveLinkClient), so PIE worlds share it whatever the names.
  */
 UCLASS()

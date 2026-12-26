@@ -277,7 +277,7 @@ bool FO3DVideoDecoderFactoryRegisteredTest::RunTest(const FString& Parameters)
 	}
 
 	// H.264 on Windows where Electra's codec factory is loaded; VP8 and VP9 from LibVpx, which the
-	// .uplugin enables; AV1 where NVDEC or (UE 5.8) Electra's AV1 decoder is (WP-VC5).
+	// .uplugin enables; AV1 where NVDEC or Electra's AV1 decoder is (WP-VC5).
 	const TArray<EO3DVideoCodec> Codecs = Factory->GetSupportedCodecs();
 	for (const EO3DVideoCodec Codec : Codecs)
 	{

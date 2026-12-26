@@ -25,7 +25,7 @@ This section supersedes the "Start here" line in §0 where they disagree.
   3. Sample map in the plugin's `Content/` (engine content and plugin assets only), then `"CanContainContent": true`.
   4. #481 puts the planned site URLs into both descriptors and the user guides (draft); merge it once the pages are live.
   6. **Scope change (2026-12-01, [ADR 0018](../../adr/0018-webrtc-and-video-in-fab-1-0.md)):** 1.0 ships WebRTC inside the main plugin and video over MoQ and WebRTC. New gates G-W1 to G-W5 are in `docs/fab/requirements.md`; WP-F12 folds the add-on back in; the counsel list grows by the reframed L1 and W2.
-  5. WP-F10 dry run at the desk on 5.7 and 5.8, the MoQ live test against Cloudflare's draft-18 relay, a release dry run, then the `## [1.0.0]` CHANGELOG section and the tag.
+  5. WP-F10 dry run at the desk on 5.8 and 5.9 (ADR 0019), the MoQ live test against Cloudflare's draft-18 relay, a release dry run, then the `## [1.0.0]` CHANGELOG section and the tag.
 
 **2026-11-30: NNG library provenance and CI housekeeping**
 - **Merged** (all maintainer requests of that day; none has a work package or finding id; #466 added this block; #468 and #470 updated it):
@@ -187,7 +187,7 @@ This section supersedes the "Start here" line in §0 where they disagree.
   - with two receiver sources sending audio, check that a component in Any Stream mode plays one of them cleanly and switches to the other about a second after that sender stops (#398);
   - drop a live MoQ relay session while receiving, and check that no stale frames play after the reconnect (#413; tested only against the fake moq-ffi);
   - the first real release: add the `## [X.Y.Z] - date` CHANGELOG section in a PR, merge it, then tag that merge commit. The `.uplugin` files still say 1.0, and the last release was 0.9.6, so the version number is the maintainer's call. That first tag is also the first run of the release's publish job (#415);
-  - follow the USER_GUIDE quick start on a clean machine with UE 5.7 (WP-D2's acceptance, #421). Check these too:
+  - follow the USER_GUIDE quick start on a clean machine with UE 5.8 (WP-D2's acceptance, #421). Check these too:
     - the UI names it uses: the **O3D Sender** Add-menu entry, **Window → Virtual Production → Live Link**, **Add Source**;
     - the Third Person template paths;
     - typing a subject name into **Live Link Pose** before the subject exists;
@@ -485,16 +485,16 @@ python3 Build/Scripts/sync_o3ds_core.py --check               # needs submodules
 With UE 5.7 installed locally you can also run the real build and tests: `Build/Scripts/Build-Plugin.ps1`, `Run-AutomationTests.ps1 -TestFilter Open3DBroadcast` (usage in `Build/README.md`). The cloud session had no UE, so every C++ change was first compiled by CI; a local build before pushing will save cycles.
 
 ### CI
-- `open3dbroadcast-plugin-ci.yml` (PRs): GitHub-hosted jobs (path filter, Fab source zip, copyright headers, runtime-editor deps) plus a **self-hosted Windows UE job run as a matrix**: UE 5.7 full and UE 5.8 reduced (build and tests only, ADR 0014). Both legs queue on the single runner, and "Plugin CI result" fails if either fails. The full leg (`open3dbroadcast-ue-build-test.yml`):
+- `open3dbroadcast-plugin-ci.yml` (PRs): GitHub-hosted jobs (path filter, Fab source zip, copyright headers, runtime-editor deps) plus a **self-hosted Windows UE job run as a matrix**: UE 5.8 full and UE 5.9 reduced (build and tests only, ADR 0019). Both legs queue on the single runner, and "Plugin CI result" fails if either fails. The full leg (`open3dbroadcast-ue-build-test.yml`):
   1. BuildPlugin;
   2. automation tests (WebRTC included since WP-F12, #488);
   3. a strict build (non-unity, no PCH, warnings as errors);
   4. BuildPlugin on the Fab source zip.
-- **Draft PRs skip the UE job**; mark the PR ready to get it, or dispatch the workflow manually on the branch (runs both legs), and check that it ran (see "Working practice learned" in §0a).
+- **Draft PRs skip the UE job**; mark the PR ready to get it, or dispatch the workflow manually on the branch (runs every leg), and check that it ran (see "Working practice learned" in §0a).
 - `core-tests.yml`: Linux ASan/UBSan (on `ubuntu-latest`, ubuntu-26.04 with GCC 15, since #467), MSVC (on the self-hosted runner since #463), libFuzzer and the warning ratchet (baseline 8), both pinned to `ubuntu-24.04`, core mirror sync check.
 - `repeater-image-test.yml` (PRs touching the Repeater image's files): builds `docker/Dockerfile.repeater`, pushes through the relay with `nngcat`, checks `docker stop` exits 0; never pushes to a registry. `repeater-image.yml` (publish to GHCR) is disabled.
-- PR CI's UE job runs twice (ADR 0014): the full job on UE 5.7 and a reduced one on UE 5.8 (no strict build, no Fab zip build); 5.8 artifacts end in `-UE5.8`.
-- Nightly (`open3dbroadcast-plugin-nightly.yml`): once per engine, UE 5.7 and 5.8; flag-combination builds, Linux exclusion check and Shipping game build on 5.7 only. PR CI builds with every transport on, so only the nightly's flag builds catch code that needs an `O3D_WITH_TRANSPORT_*` guard (#453).
+- PR CI's UE job runs twice (ADR 0014, ADR 0019): the full job on UE 5.8 and a reduced one on UE 5.9 (no strict build, no Fab zip build), whose artifacts end in `-UE5.9`.
+- Nightly (`open3dbroadcast-plugin-nightly.yml`): once per engine, UE 5.8 and 5.9; flag-combination builds, Linux exclusion check and Shipping game build on 5.8 only. PR CI builds with every transport on, so only the nightly's flag builds catch code that needs an `O3D_WITH_TRANSPORT_*` guard (#453).
 - Release (`open3dbroadcast-plugin-release.yml`): both engines in full; a dry run (Actions > Run workflow, with a version) exercises everything but Publish. To check Publish, download the dry run's packages and run `release-version.py archives` on them.
 - When a test fails, `Run-AutomationTests.ps1` prints the last 150 lines of `Automation.log` into the job log.
 - Known runner infrastructure failures (re-run once, only if the job died before any test ran): Windows Application Control blocking a UBT rules DLL (`0x800711C7`), and an occasional editor exit at startup with no report. A second failure is real.

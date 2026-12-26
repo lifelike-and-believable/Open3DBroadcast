@@ -2,9 +2,9 @@
 """Rewrite UE_LOG and UE_CLOG calls in both plugins as O3D_LOG and O3D_CLOG.
 
 UE 6 deprecates UE_LOG and UE_CLOG for UE_LOGF and UE_CLOGF, which take a
-UTF-8 format string; UE 5.7 has neither. O3D_LOG and O3D_CLOG
-(Open3DShared/Public/O3DEngineCompat.h) map to UE_LOGF/UE_CLOGF from UE 5.8
-and to UE_LOG/UE_CLOG with TEXT(Format) on 5.7. Their format string is a
+UTF-8 format string. O3D_LOG and O3D_CLOG
+(Open3DShared/Public/O3DEngineCompat.h) map to UE_LOGF/UE_CLOGF. Their format
+string is a
 plain "..." literal in which every string conversion names its width: %ls for
 a TCHAR* argument and %hs for a char* argument. A bare %s would mean TCHAR*
 to UE_LOG and char* to UE_LOGF.
@@ -312,7 +312,7 @@ def tracked_files(plugin_dirs):
         for rel in listed.decode("utf-8").split("\0"):
             if not rel or not rel.endswith(EXTENSIONS) or rel.endswith(GENERATED_SUFFIXES):
                 continue
-            # The compat header implements O3D_LOG with UE_LOG for UE 5.7.
+            # The compat header defines O3D_LOG itself; leave it alone.
             if "ThirdParty" in rel.split("/") or os.path.basename(rel) == COMPAT_HEADER:
                 continue
             files.append(rel)

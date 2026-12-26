@@ -4,6 +4,7 @@
 
 #include "AVDevice.h"
 #include "AVInstance.h"
+#include "Misc/EngineVersionComparison.h"
 #include "O3DEngineCompat.h"
 #include "O3DVideoAccessUnits.h"
 #include "O3DVideoLogs.h"
