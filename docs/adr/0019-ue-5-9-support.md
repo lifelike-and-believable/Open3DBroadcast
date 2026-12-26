@@ -35,8 +35,8 @@ the nightly's flag-combination, Linux and Shipping game builds ran on it.
 
 - A project on UE 5.7 has to move to UE 5.8 or later to use the plugin. The first Fab
   release (1.0) had not shipped, so no Fab user loses support.
-- An AV1 receiver no longer needs an NVIDIA GPU on any supported engine: the engine's AV1DecoderElectra plugin exists from UE 5.8, so the
-  `.uplugin` no longer lists it as optional.
+- An AV1 receiver no longer needs an NVIDIA GPU on any supported engine: the engine's AV1DecoderElectra
+  plugin exists from UE 5.8, so the `.uplugin` no longer lists it as optional.
 - Assets saved in the sandbox project with UE 5.8 no longer open in UE 5.7.
 - The runner needs the released UE 5.9 installed. A preview also calls itself 5.9.0, so
   `Setup-UE.ps1` prints the engine's changelist.
