@@ -1148,15 +1148,15 @@ namespace O3DS
 			// 4. Retries, last, within whatever live budget is left.
 			while (!mRetries.empty())
 			{
-				Retry& retry = mRetries.front();
+				OutgoingMessage& retry = mRetries.front();
 				if (nowS - retry.first_refused_s > mConfig.retry_window_s)
 				{
 					mRetries.pop_front();
 					continue;
 				}
-				if (!Spend(mLiveBudget, mConfig.max_live_bytes_per_s, retry.message.bytes.size(), nowS, true))
+				if (!Spend(mLiveBudget, mConfig.max_live_bytes_per_s, retry.bytes.size(), nowS, true))
 					break;
-				out.push_back(retry.message);
+				out.push_back(std::move(retry));
 				mRetries.pop_front();
 			}
 		}
@@ -1165,17 +1165,9 @@ namespace O3DS
 		{
 			if (!mRunning || message.snapshot)
 				return; // the next snapshot repairs lost parts
-			Retry retry;
-			retry.message = message;
-			retry.first_refused_s = nowS;
-			for (const Retry& existing : mRetries)
-			{
-				if (existing.message.seq == message.seq)
-				{
-					retry.first_refused_s = existing.first_refused_s;
-					break;
-				}
-			}
+			OutgoingMessage retry = message;
+			if (retry.first_refused_s < 0.0)
+				retry.first_refused_s = nowS;
 			mRetries.push_back(std::move(retry));
 			while (mRetries.size() > mConfig.max_retry_messages)
 				mRetries.pop_front();

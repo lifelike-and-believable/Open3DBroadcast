@@ -94,6 +94,11 @@ namespace O3DS
 		//! values and offsets fit in int64_t.
 		static constexpr uint64_t kMaxTimestampUs = (uint64_t)INT64_MAX / 2;
 
+		//! A sender timestamp that goes back, raising the offset by more than
+		//! this over the estimate, restarts the estimator (a sender clock set
+		//! back). Smaller regressions are ordinary noise.
+		static constexpr int64_t kBackwardStepUs = 100000;
+
 		ClockOffsetEstimator();
 		explicit ClockOffsetEstimator(const Config& config);
 

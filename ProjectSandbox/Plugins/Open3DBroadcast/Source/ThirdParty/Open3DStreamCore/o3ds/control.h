@@ -273,6 +273,9 @@ namespace O3DS
 			std::vector<uint8_t> bytes;
 			uint64_t seq = 0;
 			bool snapshot = false;
+			//! When the transport first refused it; negative before that. Set by
+			//! the publisher on a retry, so the window runs from the first refusal.
+			double first_refused_s = -1.0;
 		};
 
 		enum class PublishResult : uint8_t
@@ -370,12 +373,6 @@ namespace O3DS
 				size_t next = 0;
 			};
 
-			struct Retry
-			{
-				OutgoingMessage message;
-				double first_refused_s = 0.0;
-			};
-
 			Message MakeHeader(uint64_t senderTimeUs, uint64_t wallclockUs) const;
 			bool FitsAlone(const Message& withOneItem) const;
 			void BuildSnapshot(double nowS, uint64_t senderTimeUs, uint64_t wallclockUs);
@@ -395,7 +392,7 @@ namespace O3DS
 			std::map<SlotKey, Slot> mTable;
 			std::map<SlotKey, bool> mPendingClears; // value unused; ordered for determinism
 			std::deque<PendingEvent> mPendingEvents;
-			std::deque<Retry> mRetries;
+			std::deque<OutgoingMessage> mRetries;
 
 			bool mSnapshotRequested = false;
 			bool mHadKeysThisEpoch = false;
