@@ -80,14 +80,14 @@ bool O3DVideo::I420ToBgra(const FO3DDecodedVideoFrame& Frame, TArray<uint8>& Out
 		uint8* Out = OutBgra.GetData() + Row * Width * 4;
 		for (int32 Column = 0; Column < Width; ++Column)
 		{
-			// BT.709 limited range in 8.8 fixed point: 1.164 (Y), 1.793 (R from V), 0.213 and
-			// 0.533 (G from U and V), 2.112 (B from U).
+			// BT.601 limited range in 8.8 fixed point: 1.164 (Y), 1.596 (R from V), 0.392 and
+			// 0.813 (G from U and V), 2.017 (B from U).
 			const int32 C = 298 * (static_cast<int32>(Y[Column]) - 16);
 			const int32 D = static_cast<int32>(U[Column / 2]) - 128;
 			const int32 E = static_cast<int32>(V[Column / 2]) - 128;
-			Out[Column * 4 + 0] = static_cast<uint8>(FMath::Clamp((C + 541 * D + 128) >> 8, 0, 255));
-			Out[Column * 4 + 1] = static_cast<uint8>(FMath::Clamp((C - 55 * D - 136 * E + 128) >> 8, 0, 255));
-			Out[Column * 4 + 2] = static_cast<uint8>(FMath::Clamp((C + 459 * E + 128) >> 8, 0, 255));
+			Out[Column * 4 + 0] = static_cast<uint8>(FMath::Clamp((C + 516 * D + 128) >> 8, 0, 255));
+			Out[Column * 4 + 1] = static_cast<uint8>(FMath::Clamp((C - 100 * D - 208 * E + 128) >> 8, 0, 255));
+			Out[Column * 4 + 2] = static_cast<uint8>(FMath::Clamp((C + 409 * E + 128) >> 8, 0, 255));
 			Out[Column * 4 + 3] = 255;
 		}
 	}
@@ -114,9 +114,9 @@ bool O3DVideo::BgraToI420(const FO3DVideoFrame& Frame, TArray<uint8>& OutI420)
 	const uint8* const Bgra = Frame.Bgra.GetData();
 	const int64 Stride = Frame.StrideBytes;
 
-	// BT.709 limited range in 8.8 fixed point, the inverse of I420ToBgra: Y from 0.1826 R,
-	// 0.6142 G, 0.0620 B; U from -0.1006 R, -0.3386 G, 0.4392 B; V from 0.4392 R, -0.3989 G,
-	// -0.0403 B. The U and V weights are rounded to sum to 0, so grey stays at 128.
+	// BT.601 limited range in 8.8 fixed point, the inverse of I420ToBgra: Y from 0.2568 R,
+	// 0.5041 G, 0.0979 B; U from -0.1482 R, -0.2910 G, 0.4392 B; V from 0.4392 R, -0.3678 G,
+	// -0.0714 B. The U and V weights are rounded to sum to 0, so grey stays at 128.
 	for (int32 Row = 0; Row < Height; ++Row)
 	{
 		const uint8* Source = Bgra + Row * Stride;
@@ -126,7 +126,7 @@ bool O3DVideo::BgraToI420(const FO3DVideoFrame& Frame, TArray<uint8>& OutI420)
 			const int32 B = Source[Column * 4 + 0];
 			const int32 G = Source[Column * 4 + 1];
 			const int32 R = Source[Column * 4 + 2];
-			Y[Column] = static_cast<uint8>(((47 * R + 157 * G + 16 * B + 128) >> 8) + 16);
+			Y[Column] = static_cast<uint8>(((66 * R + 129 * G + 25 * B + 128) >> 8) + 16);
 		}
 	}
 	for (int32 ChromaRow = 0; ChromaRow < ChromaHeight; ++ChromaRow)
@@ -156,8 +156,8 @@ bool O3DVideo::BgraToI420(const FO3DVideoFrame& Frame, TArray<uint8>& OutI420)
 			const int32 B = (SumB + Count / 2) / Count;
 			const int32 G = (SumG + Count / 2) / Count;
 			const int32 R = (SumR + Count / 2) / Count;
-			U[ChromaColumn] = static_cast<uint8>(((-26 * R - 86 * G + 112 * B + 128) >> 8) + 128);
-			V[ChromaColumn] = static_cast<uint8>(((112 * R - 102 * G - 10 * B + 128) >> 8) + 128);
+			U[ChromaColumn] = static_cast<uint8>(((-38 * R - 74 * G + 112 * B + 128) >> 8) + 128);
+			V[ChromaColumn] = static_cast<uint8>(((112 * R - 94 * G - 18 * B + 128) >> 8) + 128);
 		}
 	}
 	return true;
