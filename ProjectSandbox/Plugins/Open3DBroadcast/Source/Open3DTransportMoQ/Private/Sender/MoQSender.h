@@ -14,6 +14,7 @@
 #include "Transport/O3DSenderAudioSinkBase.h"
 #include "Transport/O3DTransportWorker.h"
 #include "Shared/MoQHelpers.h"
+#include "Shared/MoQTypes.h"
 #include "O3DPerformanceMetrics.h"
 #include "O3DRuntimeContext.h"
 #include "MoQFfiApi.h"
@@ -48,7 +49,9 @@ DECLARE_LOG_CATEGORY_EXTERN(LogO3DMoQSender, Log, All);
  * Queue policy: EO3DMocapOverflow::RefuseNewest with queue_bytes as the frame byte limit, as
  * before. The worker drops an item whose publisher is not ready (not connected, or the track not
  * announced yet), oldest first, so the queue holds no stale backlog across a reconnect; the queue
- * fills only when the worker itself falls behind the relay. Audio (1 MiB), control (1,024
+ * fills only when the worker itself falls behind the relay. When the uplink is too slow, moq-ffi
+ * refuses the payload (EMoQErrorCode::Backlogged): mocap and audio are dropped, video is dropped to
+ * the next keyframe, and control is held and tried again. Audio (1 MiB), control (1,024
  * envelopes) and video (16 MiB) have budgets of their own. Video arrives already encoded, through
  * the FO3DQueuedSenderVideoSink CreateEncodedVideoSink hands out (Open3DVideo encodes).
  *
@@ -182,8 +185,10 @@ private:
 	void DrainQueue();
 	/** Worker thread. */
 	uint32 RunWorkerIteration();
-	/** Worker thread. */
-	bool PublishItem(const FO3DSendItem& Item);
+	/** Worker thread. Ok when published; NotConnected without a publisher. */
+	EMoQErrorCode PublishItem(const FO3DSendItem& Item);
+	/** Worker thread. Publishes held control envelopes, oldest first, until one is refused again. */
+	void RetryHeldControl();
 	void ResetStats();
 
 	FString ResolveAudioSubjectFallback() const;
@@ -234,6 +239,15 @@ private:
 	const TSharedRef<FO3DAudioPublishState, ESPMode::ThreadSafe> PublishState;
 	FO3DTransportWorker Worker;
 	std::atomic<bool> bWorkerPausedForTesting{ false };
+	/**
+	 * Worker thread only. Control envelopes the uplink could not take yet, oldest first: SendControl
+	 * accepted them, and an event is sent once on a reliable transport (ADR 0011). At most what was
+	 * queued, because SendControl refuses new ones while bControlHeld is set.
+	 */
+	TArray<FO3DSendItem> HeldControl;
+	std::atomic<bool> bControlHeld{ false };
+	/** Worker thread only. A video access unit was not sent: the queued ones after it are of no use until a keyframe. */
+	bool bVideoAwaitingKeyframe = false;
 	/** Worker iterations that saw bWorkerPausedForTesting; SetWorkerPausedForTesting waits on it. */
 	std::atomic<int64> PausedIterations{ 0 };
 

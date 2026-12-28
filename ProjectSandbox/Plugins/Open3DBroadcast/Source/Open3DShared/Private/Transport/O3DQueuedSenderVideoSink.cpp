@@ -25,6 +25,12 @@ EO3DSendResult FO3DQueuedSenderVideoSink::SubmitAccessUnit(FO3DVideoAccessUnit&&
 		FScopeLock Lock(&StreamsMutex);
 		FStreamState& Stream = Streams.FindOrAdd(AccessUnit.StreamLabel);
 		AccessUnit.FrameSeq = Stream.NextFrameSeq++;
+		const uint32 Discards = State->GetQueue().GetVideoDiscards();
+		if (Stream.SeenDiscards != Discards)
+		{
+			Stream.SeenDiscards = Discards;
+			Stream.bAwaitingKeyframe = true;
+		}
 		if (Stream.bAwaitingKeyframe && !AccessUnit.bKeyframe)
 		{
 			return EO3DSendResult::DroppedBackpressure;

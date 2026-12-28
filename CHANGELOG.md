@@ -753,6 +753,23 @@ implements the video seams of WP-V2 and changes none of them.
 
 ### Fixed
 
+- **MoQ sender: an uplink that is too slow no longer looks like a refused track**
+  ([ADR 0016](docs/adr/0016-video-over-moq.md) item 9). moq-ffi v0.2.3 queues without limit, so
+  on an uplink slower than the stream everything arrives later and later, mocap included. The
+  next moq-ffi refuses a payload while an earlier one has waited more than 500 ms
+  (`MOQ_ERROR_BACKLOGGED`, moq-ffi PR #32). The sender would have taken that for the relay
+  refusing the namespace and announced the track again. It now drops mocap (counted as dropped
+  frames) and audio, drops video to the next keyframe and has the encoder make one, and holds
+  accepted control envelopes until they go out, in order. Until the new DLL ships nothing changes
+  on a slow uplink. Video that could not be sent because the track was not ready yet now also
+  makes the encoder send a keyframe, so the picture starts as soon as the track is up instead of
+  up to one keyframe interval later. Not a wire change. `FO3DSendQueue::NoteVideoDiscarded` and
+  `GetVideoDiscards` are new; `O3D_TRANSPORT_API_VERSION` is unchanged. Tests:
+  `Open3DBroadcast.Shared.QueuedVideoSink.WorkerDiscardWaitsForKeyframe`,
+  `Open3DBroadcast.Transport.MoQ.Publisher.BacklogIsNotARefusal`,
+  `Open3DBroadcast.Transport.MoQ.Video.BacklogDropsToNextKeyframe`,
+  `Open3DBroadcast.Transport.MoQ.Control.BacklogHoldsAcceptedControl`.
+
 - **WebRTC: a second video track is sent in the codec it asked for** (WP-F12; livekit_ffi
   v0.6.1). On LiveKit Cloud, a video track published on a connection after another one with a
   different codec was answered with, and sent as, the first track's codec. The LiveKit SFU takes
