@@ -504,11 +504,14 @@ bool FO3DNngRefusedPeerTest::RunTest(const FString& Parameters)
 	const TSharedRef<IOpen3DReceiver> Wrong = O3DNngTesting::CreateReceiver();
 	const TSharedRef<IOpen3DReceiver> Right = O3DNngTesting::CreateReceiver();
 	ON_SCOPE_EXIT { Wrong->Stop(); Right->Stop(); Sender->Stop(); };
-	Wrong->SetConsumer(MakeShared<FO3DRecordingFrameConsumer>());
-	Right->SetConsumer(MakeShared<FO3DRecordingFrameConsumer>());
 	if (!TestTrue(TEXT("Loopback TCP port allocated"), Port > 0)
 		|| !TestTrue(TEXT("Pub sender starts"), Sender->Initialize(MakeNngConfig(true, TEXT("pub"), TEXT("server"), Port)).IsOk() && Sender->Start().IsOk())
-		|| !TestTrue(TEXT("Pair receiver starts"), Wrong->Initialize(MakeNngConfig(false, TEXT("pair"), TEXT("client"), Port)).IsOk() && Wrong->Start().IsOk()))
+		|| !TestTrue(TEXT("Pair receiver initializes"), Wrong->Initialize(MakeNngConfig(false, TEXT("pair"), TEXT("client"), Port)).IsOk()))
+	{
+		return false;
+	}
+	Wrong->SetConsumer(MakeShared<FO3DRecordingFrameConsumer>());
+	if (!TestTrue(TEXT("Pair receiver starts"), Wrong->Start().IsOk()))
 	{
 		return false;
 	}
@@ -517,7 +520,12 @@ bool FO3DNngRefusedPeerTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The sender is not connected to it"), Sender->GetConnectionState() == EO3DConnectionState::Connecting);
 	TestTrue(TEXT("Nor is that receiver"), Wrong->GetConnectionState() == EO3DConnectionState::Connecting);
 
-	if (!TestTrue(TEXT("Sub receiver starts"), Right->Initialize(MakeNngConfig(false, TEXT("sub"), TEXT("client"), Port)).IsOk() && Right->Start().IsOk()))
+	if (!TestTrue(TEXT("Sub receiver initializes"), Right->Initialize(MakeNngConfig(false, TEXT("sub"), TEXT("client"), Port)).IsOk()))
+	{
+		return false;
+	}
+	Right->SetConsumer(MakeShared<FO3DRecordingFrameConsumer>());
+	if (!TestTrue(TEXT("Sub receiver starts"), Right->Start().IsOk()))
 	{
 		return false;
 	}
