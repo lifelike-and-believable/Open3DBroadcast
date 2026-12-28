@@ -122,4 +122,23 @@ bool FO3DRemoteAudioModesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DRemoteAudioDefaultModeWarningTest, "Open3DBroadcast.Receiver.RemoteAudioComponent.DefaultModeWarnsAboutLabelledStream", O3DB_TEST_FLAGS)
+bool FO3DRemoteAudioDefaultModeWarningTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DRemoteAudioRoutingTests;
+	AddExpectedError(TEXT("Audio stream 'hero' is not played"), EAutomationExpectedMessageFlags::Contains, 1);
+
+	UO3DRemoteAudioComponent* Component = NewObject<UO3DRemoteAudioComponent>();
+	const FGuid Source = FGuid::NewGuid();
+	FO3DRemoteAudioComponentTestAccessor::CallOnAudioPcm16(Component, MakeMeta(Source, TEXT("hero")), Packet());
+	FO3DRemoteAudioComponentTestAccessor::CallOnAudioPcm16(Component, MakeMeta(Source, TEXT("hero")), Packet());
+	TestEqual(TEXT("Mix still plays nothing"), Queued(Component), -1);
+
+	// The other modes and a label filter are the user's own choice: no warning.
+	UO3DRemoteAudioComponent* Filtered = NewObject<UO3DRemoteAudioComponent>();
+	Filtered->StreamLabelFilter = TEXT("villain");
+	FO3DRemoteAudioComponentTestAccessor::CallOnAudioPcm16(Filtered, MakeMeta(Source, TEXT("hero")), Packet());
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

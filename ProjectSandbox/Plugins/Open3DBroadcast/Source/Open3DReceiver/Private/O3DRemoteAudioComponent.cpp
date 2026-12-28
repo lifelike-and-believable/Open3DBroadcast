@@ -294,7 +294,19 @@ void UO3DRemoteAudioComponent::HandleAudioPcm16(const O3DS::FAudioFrameMeta& Met
 {
     const FString& StreamLabel = Meta.StreamLabel;
     const FString& SubjectName = Meta.SubjectName;
-    if (!MatchesFilter(SubjectName, StreamLabel) || !AcceptStream(Meta, NowSeconds))
+    if (!MatchesFilter(SubjectName, StreamLabel))
+    {
+        // Mix is the default mode and senders label their audio, so this is what a component left at
+        // its defaults runs into: received audio and silence.
+        if (ReceiveMode == EO3DRemoteAudioMode::Mix && StreamLabelFilter.IsEmpty() && !bStreamLocked && !bWarnedMixPlaysNoLabelledStream)
+        {
+            bWarnedMixPlaysNoLabelledStream = true;
+            O3D_LOG(LogO3DReceiverAudio, Warning, "Audio stream '%ls' is not played on '%ls': Receive Mode is Mix, which plays only streams labelled '%ls'. Set it to Any Stream, or to Subject.",
+                *StreamLabel, *GetNameSafe(GetOwner()), O3DS::MixAudioStreamLabel);
+        }
+        return;
+    }
+    if (!AcceptStream(Meta, NowSeconds))
     {
         return;
     }
