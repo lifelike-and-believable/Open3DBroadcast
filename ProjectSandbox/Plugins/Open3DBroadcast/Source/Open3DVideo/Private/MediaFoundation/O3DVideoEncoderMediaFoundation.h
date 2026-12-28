@@ -21,7 +21,7 @@ class FO3DMftH264Session;
  * (FO3DVideoFrame::Texture). The encoder opens it on a D3D11 device of its own on the RHI's adapter
  * (a D3D12 RHI's through an NT handle, a D3D11 RHI's through its legacy shared handle, as the
  * engine's VideoEncoderInput.cpp does), converts it to NV12 with that device's video processor
- * (BT.709 limited range, what the receivers assume) and hands the NV12 texture to the MFT through
+ * (BT.601 limited range, what the receivers assume) and hands the NV12 texture to the MFT through
  * an IMFDXGIDeviceManager. The pixels never leave the GPU; a CPU readback and a CPU BGRA to NV12
  * conversion would cost several ms a 1080p frame and a second path through the capture.
  *

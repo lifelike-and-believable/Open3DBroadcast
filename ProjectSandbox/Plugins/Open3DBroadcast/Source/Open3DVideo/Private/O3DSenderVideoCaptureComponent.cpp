@@ -3,6 +3,7 @@
 #include "O3DSenderVideoCaptureComponent.h"
 
 #include "Engine/Texture.h"
+#include "Engine/TextureRenderTarget.h"
 #include "GameFramework/Actor.h"
 #include "GlobalShader.h"
 #include "HAL/PlatformTime.h"
@@ -33,6 +34,8 @@ namespace
 		double CaptureTimeSec = 0.0;
 		TOptional<FQualifiedFrameTime> Timecode;
 		EO3DVideoFrameStorage Storage = EO3DVideoFrameStorage::GpuTexture;
+		/** The source is a render target whose display gamma is not 1, so what is drawn into it is gamma encoded. */
+		bool bGammaEncodedTarget = false;
 	};
 
 	/** The video payload's size limit (ADR 0016 item 3). */
@@ -129,6 +132,10 @@ public:
 		if (!Slot.Texture.IsValid() || Slot.Texture->GetDesc().Extent != Size)
 		{
 			Slot.Texture = CreateCaptureTexture(RHICmdList, Size);
+			// A readback keeps the staging texture of its first copy, whatever is copied later
+			// (RHIGPUReadback.cpp, FRHIGPUTextureReadback::EnqueueCopy), so a new size needs a new
+			// one. Media Textures do change size: they are 2 by 2 until their media opens.
+			Slot.Readback.Reset();
 		}
 
 		const bool bReadBack = Request.Storage == EO3DVideoFrameStorage::CpuBgra;
@@ -136,9 +143,17 @@ public:
 			FRDGBuilder GraphBuilder(RHICmdList, RDG_EVENT_NAME("O3DVideoCapture"));
 			const FRDGTextureRef Input = GraphBuilder.RegisterExternalTexture(CreateRenderTarget(SourceRHI, TEXT("O3DVideoCaptureSource")));
 			const FRDGTextureRef Output = GraphBuilder.RegisterExternalTexture(CreateRenderTarget(Slot.Texture, TEXT("O3DVideoCaptureFrame")));
-			// A hardware copy when the source is already BGRA (a Media Texture), a draw that
-			// converts otherwise (a render target of another format); RenderGraphUtils.cpp.
-			AddDrawTexturePass(GraphBuilder, GetGlobalShaderMap(GMaxRHIFeatureLevel), Input, Output, FRDGDrawTextureInfo());
+			if (O3DVideo::NeedsSrgbEncode(SourceRHI->GetFormat() == PF_B8G8R8A8,
+				EnumHasAnyFlags(SourceRHI->GetFlags(), ETextureCreateFlags::SRGB), Request.bGammaEncodedTarget))
+			{
+				AddSrgbEncodePasses(GraphBuilder, Input, Output, Size);
+			}
+			else
+			{
+				// A hardware copy when the source is already BGRA (a Media Texture), a draw that
+				// converts otherwise (a render target of another format); RenderGraphUtils.cpp.
+				AddDrawTexturePass(GraphBuilder, GetGlobalShaderMap(GMaxRHIFeatureLevel), Input, Output, FRDGDrawTextureInfo());
+			}
 			if (bReadBack)
 			{
 				if (!Slot.Readback.IsValid())
@@ -256,6 +271,28 @@ private:
 			.SetFlags(ETextureCreateFlags::RenderTargetable | ETextureCreateFlags::Shared)
 			.SetInitialState(ERHIAccess::Present);
 		return RHICmdList.CreateTexture(Desc);
+	}
+
+	/**
+	 * Writes Input's linear values to Output sRGB encoded. The GPU encodes on a draw into an sRGB
+	 * texture; Output is not one, because the encoders take plain BGRA, so the encoded bytes are
+	 * copied over.
+	 */
+	static void AddSrgbEncodePasses(FRDGBuilder& GraphBuilder, FRDGTextureRef Input, FRDGTextureRef Output, FIntPoint Size)
+	{
+		const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(GMaxRHIFeatureLevel);
+		const ETextureCreateFlags Flags = ETextureCreateFlags::RenderTargetable | ETextureCreateFlags::ShaderResource;
+		FRDGTextureRef Linear = Input;
+		if (Input->Desc.Format == PF_B8G8R8A8)
+		{
+			// AddDrawTexturePass copies the bytes, unencoded, between textures of one format.
+			Linear = GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(Size, PF_FloatRGBA, FClearValueBinding::None, Flags), TEXT("O3DVideoCaptureLinear"));
+			AddDrawTexturePass(GraphBuilder, ShaderMap, Input, Linear, FRDGDrawTextureInfo());
+		}
+		const FRDGTextureRef Encoded = GraphBuilder.CreateTexture(
+			FRDGTextureDesc::Create2D(Size, PF_B8G8R8A8, FClearValueBinding::None, Flags | ETextureCreateFlags::SRGB), TEXT("O3DVideoCaptureSrgb"));
+		AddDrawTexturePass(GraphBuilder, ShaderMap, Linear, Encoded, FRDGDrawTextureInfo());
+		AddCopyTexturePass(GraphBuilder, Encoded, Output);
 	}
 
 	void Submit(const FO3DVideoCaptureRequest& Request, FO3DVideoFrame&& Frame)
@@ -391,6 +428,10 @@ bool UO3DSenderVideoCaptureComponent::TickCapture()
 		Request.Timecode = FApp::GetCurrentFrameTime();
 	}
 	Request.Storage = FrameStorage;
+	if (const UTextureRenderTarget* RenderTarget = Cast<UTextureRenderTarget>(SourceTexture))
+	{
+		Request.bGammaEncodedTarget = !FMath::IsNearlyEqual(RenderTarget->GetDisplayGamma(), 1.0f, UE_KINDA_SMALL_NUMBER);
+	}
 	ENQUEUE_RENDER_COMMAND(O3DVideoCapture)([State = RenderState, Resource, Request = MoveTemp(Request)](FRHICommandListImmediate& RHICmdList) mutable
 	{
 		State->Capture_RenderThread(RHICmdList, Resource, MoveTemp(Request));

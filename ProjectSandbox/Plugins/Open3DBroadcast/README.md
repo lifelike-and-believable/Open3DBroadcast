@@ -52,7 +52,7 @@ Open these in the firewall of the machine that listens. A receiver and sender on
 - Win64 and Unreal Engine 5.8 and 5.9 only; no Server targets (see "Platforms and target types" below).
 - No sample map or assets ship with the plugin. The USER_GUIDE quick start builds a working setup in a few steps.
 - MoQ is Experimental.
-- Video sending is Experimental: it needs an NVIDIA GPU with a D3D11 or D3D12 RHI, and the plugin does not decode or display it yet.
+- Video is Experimental. MoQ and WebRTC carry it. By default it is sent as VP8, encoded in software on any machine; sending H.264 needs a GPU with a hardware encoder (NVIDIA, AMD or Intel) and, over MoQ, AV1 needs an RTX 40 series card or newer.
 - Residual coding needs a transport that delivers every frame in order (Loopback, TCP, NNG pair or push/pull, WebRTC by default). The sender warns when the selected transport does not.
 - The sender captures audio only when its **Enable Audio** is on (off by default). In the default **Mix (Main Submix or Custom)** capture mode it sends the game's mixed audio; the microphone is used only with **Audio Capture Mode** set to **Input (Microphone)**. The captured audio is sent to every receiver of the stream.
 
@@ -73,7 +73,7 @@ Open these in the firewall of the machine that listens. A receiver and sender on
 - **Open3DShared**: the transport interfaces and registry, the send queue and receive demux transports share, the audio codec, the control bus, credentials and metrics ([its README](Source/Open3DShared/README.md) lists them with their threading rules)
 - **Open3DSender**: Captures and streams skeletal animation data
 - **Open3DReceiver**: Receives and applies animation data to characters
-- **Open3DVideo** (Experimental, in progress): video beside mocap and audio (ADR 0016). Today it sends: the **O3D Sender Video Capture (Experimental)** component captures a texture and encodes it with NVIDIA's NVENC (H.264, and AV1 where the GPU has it) through the engine's AVCodecs plugins, which the plugin enables. Decode and display come later. Only the tests module depends on it ([its README](Source/Open3DVideo/README.md)).
+- **Open3DVideo** (Experimental): video beside mocap and audio (ADR 0016). The **O3D Sender Video Capture (Experimental)** component captures a texture and encodes it as VP8 (the default), VP9, H.264 or AV1; the **O3D Remote Video (Experimental)** component decodes it and shows it in a texture. The codecs are the engine's, the GPU driver's or Windows'; none ships with the plugin. Only the tests module depends on it ([its README](Source/Open3DVideo/README.md)).
 
 ### Transport Modules
 

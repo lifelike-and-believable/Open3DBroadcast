@@ -37,8 +37,9 @@ namespace O3DVideo
 
 	/**
 	 * Converts an I420 frame (Frame.Format I420, planes as Nv12ToI420 writes them or as WebRTC
-	 * delivers them) to BGRA, 4 bytes a pixel, Frame.Width * 4 bytes a row. BT.709 limited range,
-	 * the matrix of HD H.264 streams. False, and OutBgra empty, when the planes are smaller than
+	 * delivers them) to BGRA, 4 bytes a pixel, Frame.Width * 4 bytes a row. BT.601 limited range
+	 * at every size: VP8 allows no other matrix (RFC 6386 section 9.2), and the senders that
+	 * convert for themselves use it too (libwebrtc's libyuv, NVENC given BGRA). False, and OutBgra empty, when the planes are smaller than
 	 * the strides and size say.
 	 */
 	OPEN3DVIDEO_API bool I420ToBgra(const FO3DDecodedVideoFrame& Frame, TArray<uint8>& OutBgra);
@@ -46,7 +47,7 @@ namespace O3DVideo
 	/**
 	 * Converts a CpuBgra frame to tightly packed I420 in one buffer, the layout LibVpx's encoders
 	 * read (VideoEncoderLibVpxVP8.hpp, SendFrame): Width * Height bytes of Y, then U and then V,
-	 * each (Width + 1) / 2 by (Height + 1) / 2 bytes. BT.709 limited range, the inverse of
+	 * each (Width + 1) / 2 by (Height + 1) / 2 bytes. BT.601 limited range, the inverse of
 	 * I420ToBgra; each chroma sample is taken from the average of its 2 by 2 pixels (fewer at an
 	 * odd right or bottom edge). Alpha is ignored. False, and OutI420 empty, when Frame is not a
 	 * valid CpuBgra frame.
