@@ -199,6 +199,8 @@ UO3DSenderComponent* Sender = CreateDefaultSubobject<UO3DSenderComponent>(TEXT("
   - Actual rate limited by tick rate
 - **Auto Start Capture**: Start streaming automatically on BeginPlay
 - **Target Mesh**: the skeletal mesh to capture, picked from the actor's components; it works on Blueprint defaults too. Empty: the actor's skeletal mesh that drives its own pose (a mesh following a leader pose component is skipped); the log names the one chosen when the actor has several. **Resolved Target Mesh** (advanced, read-only) shows the mesh in use, which Blueprint can also set at runtime.
+  - While it is captured, the mesh evaluates its animation every frame even when no camera sees it: the sender sets its **Visibility Based Anim Tick Option** to **Always Tick Pose and Refresh Bones** and puts the old value back when capture stops.
+  - Bones the mesh's current LOD does not use, and hidden bones, are sent in their reference pose. To stream fingers and other detail from a character that is small on the sender's screen, set **Forced LOD** to 1 on the mesh.
 
 #### Transport Configuration
 
@@ -228,6 +230,8 @@ Switching a sender's or a LiveLink source's transport keeps the options you set 
 There are no options common to every transport, and no `role`, `uri` or `stream_id` option: the sender component is always the sending end, and each transport declares its own options (NNG's `nng.role` only chooses whether an end listens or dials). The [Transport Options Reference](#transport-options-reference) lists each transport's keys with the names the panel shows. [Transport Modules](#transport-modules) says what to set on each end.
 
 ### Curve Filtering
+
+The sender captures the mesh's morph targets, the curves listed on its skeleton, and every other curve its animation produces (for example from a Live Link Pose or Modify Curve node).
 
 Reduce bandwidth by filtering animation curves:
 
@@ -1039,7 +1043,7 @@ Audio is played back using the **O3D Remote Audio Component**.
 
 **Mix Mode** (the default):
 - Plays streams labelled `o3ds:mix`: the label the receiver gives audio when the transport sets none and the receiver source has no stream ID
-- Most transports label audio with the sender's subject or stream name, so use **Any Stream** or **Subject** for those
+- Most transports label audio with the sender's subject or stream name, so use **Any Stream** or **Subject** for those. The log warns once when a stream arrives that this mode does not play
 
 **Subject Mode:**
 - Plays the audio of the LiveLink subject named in **LiveLink Subject Name**
@@ -1064,14 +1068,16 @@ Audio is routed through a centralized **Audio Bus** singleton:
 1. Check **Enable Audio** on sender and receiver
 2. Check that animation arrives over the same transport. Every transport carries audio
 3. Check the component's **Receive Mode** and **Stream Label Filter** match the stream's label (Mix plays only `o3ds:mix`)
-4. Verify codec compatibility
-5. Check Windows audio mixer for Unreal Engine volume
+4. Click the window that should be heard. An Unreal Editor that is not the active window is silent, and so is the game audio it sends (a microphone is not affected). To keep it audible, turn on **Allow Background Audio** in **Editor Preferences > Level Editor > Miscellaneous**
+5. Verify codec compatibility
+6. Check Windows audio mixer for Unreal Engine volume
 
 **Audio dropouts/crackling:**
-1. Raise **Target Latency (ms)** on the O3D Remote Audio Component (60 by default), so it absorbs more network jitter
-2. Check network bandwidth; on a limited link use Opus
-3. Increase the Opus bitrate
-4. Use PCM16 for testing (eliminates codec issues)
+1. With the sender or the receiver in an editor that is not the active window, turn off **Use Less CPU when in Background** in **Editor Preferences > General > Performance**. The editor otherwise drops to 3 frames per second there, which breaks up audio and makes the animation jerky
+2. Raise **Target Latency (ms)** on the O3D Remote Audio Component (60 by default), so it absorbs more network jitter
+3. Check network bandwidth; on a limited link use Opus
+4. Increase the Opus bitrate
+5. Use PCM16 for testing (eliminates codec issues)
 
 **High latency:**
 1. Lower **Target Latency (ms)** on the O3D Remote Audio Component. Too low a value causes dropouts on a jittery network
@@ -1573,7 +1579,7 @@ After the source is created, select it in the Live Link panel. Its **Settings** 
 | **Inactive Subject Timeout Seconds** | 5 | Seconds without a frame after which a subject's frames are cleared, so LiveLink shows it with no data. The subject and its LiveLink settings are kept; its next frame makes it valid again. 0: never |
 | **Enable Concealment** | true | When frames stop arriving, predict or hold the pose instead of leaving the gap to LiveLink's interpolation |
 | **Starvation Threshold Ms** | 50 | Gap since the last real frame, in ms, after which concealment starts |
-| **Max Horizon Ms** | 150 | After this many ms of concealment with no real frame, stop predicting and hold the last pose |
+| **Max Horizon Ms** | 150 | How far past the starvation threshold to predict, in ms, counted from the newest real frame. After that the predicted pose is held |
 | **Correction Window Ms** | 100 | When frames resume, blend from the concealed pose to the real one over this many ms instead of snapping. 0: snap |
 | **Render Ahead Ms** | 0 | Predict this many ms beyond the newest real frame even without a gap, to hide latency at the cost of accuracy. 0: off |
 | **Control Accept** | **Project Default** | **Project Default**, **Enabled** or **Disabled**. See [Enabling Control on a Client](#enabling-control-on-a-client) |
