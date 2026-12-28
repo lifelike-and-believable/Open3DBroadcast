@@ -619,6 +619,16 @@ implements the video seams of WP-V2 and changes none of them.
   context); AV1 end to end on MoQ; the cost of reading Electra's AV1 picture from a D3D12 upload
   heap at 1080p.
 
+### Video over MoQ sample map (WP-V5, [ADR 0016](docs/adr/0016-video-over-moq.md))
+
+- **Sample level** `/Open3DBroadcast/Samples/Video/VideoOverMoQ`, in the plugin's Content folder
+  (`"CanContainContent": true`): a sender that captures rotating shapes from a render target
+  (default codec, 30 fps, 6000 kbps, stream label `video`) and a receiver that shows the video on
+  a screen. No relay URL or token is stored; notes in the level say where to set them.
+- `Build/Scripts/editor/make_video_over_moq_sample.py` rebuilds the content in the editor. The
+  receiver Blueprint's event graph is pasted from `video_over_moq_receiver_graph.t3d` afterwards,
+  because editor Python cannot create graph nodes; rerunning the script replaces that Blueprint.
+
 ### Core library (`src/o3ds`)
 
 - `ConcealmentEngine` with a null predictor falls back to `HoldPredictor` (freeze on loss) instead of crashing on the first frame (WP-Q1; CORE-25, maintainer decision 2026-10-07). Every caller passes a predictor today. `src/o3ds/o3ds.h`, included by nothing since `o3ds.cpp` went in #440 and duplicating `o3ds_version.h`, is removed. Test: `core.concealment_tests` ConcealmentEngine_NullPredictor_HoldsLastRealPose.
