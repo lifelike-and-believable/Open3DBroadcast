@@ -301,7 +301,7 @@ It encodes through the engine's AVCodecs plugins, which Open3DBroadcast enables,
 
 1. Add an **O3D Sender** to the actor and set it up as in [Adding the Sender Component](#adding-the-sender-component), with **MoQ (Experimental)** as the transport.
 2. Add **O3D Sender Video Capture (Experimental)** to the same actor.
-3. Set **Source Texture** to a Media Texture (the output of a Media Player) or a Texture Render Target 2D.
+3. Set **Source Texture** to a Media Texture (the output of a Media Player) or a Texture Render Target 2D. For a Scene Capture, use an 8-bit render target (**RTF RGBA8**) with **Target Gamma** 2.2: the scene is then stored gamma encoded, as video is. A render target left at **Target Gamma** 0 holds linear values; the component encodes them, but 8 bits of linear colour show banding in dark areas.
 4. Optionally set **Stream Label** (default `video`), **Target Frame Rate** (default 30), and under **Encoding**: **Codec** (VP8 by default; H.264, AV1 or VP9), **Encoder Backend** (**Auto**, the default, **NVIDIA NVENC**, **AMD AMF**, **Media Foundation (hardware)** or **libvpx (software)**; Auto tries NVENC, then AMF, then Media Foundation, then libvpx), **Rate Control** (CBR by default), **Bitrate Kbps** (default 6000) and **Keyframe Interval Seconds** (default 1; a receiver that joins or loses a frame waits up to this long for a picture).
 
 The component starts with Play and binds to the sender once its transport runs; until then the Output Log shows one warning. With **Encoder Backend** on **Auto**, if the machine cannot encode the chosen codec (for example AV1 on a GPU without it, AV1 on an AMD GPU, or H.264 on a GPU with neither NVENC, AMF nor a hardware Media Foundation encoder), the component sends **VP8** instead and the Output Log shows one warning naming both codecs. If you choose an **Encoder Backend** rather than **Auto** and it cannot encode the codec on this machine, the Output Log shows a warning and no video is sent; neither another backend nor VP8 is used in its place. **Get Capture Stats** returns the frames captured and dropped, the codec actually sent and the encoder backend in use; frames are dropped, newest first, when the encoder or the network falls behind.
@@ -395,7 +395,7 @@ It decodes H.264 with the engine's Electra media plugins (ElectraCodecs, which u
 
 Video starts at the sender's next keyframe, at most the sender's **Keyframe Interval Seconds** after the source starts. When frames are lost the picture holds until the next keyframe. The component shows only the newest frame: when the game runs slower than the video, frames are skipped rather than delayed. **Get Video Stats** returns the frames shown, the frames skipped, and the frames dropped waiting for a keyframe, lost or put back in order.
 
-If no decoder can be created for the stream (for example on a Windows edition without Media Foundation, such as an N edition without the Media Feature Pack), the Output Log shows one error and no video is shown. The texture is sRGB `B8G8R8A8`, converted from the decoder's output on the CPU with the BT.709 matrix.
+If no decoder can be created for the stream (for example on a Windows edition without Media Foundation, such as an N edition without the Media Feature Pack), the Output Log shows one error and no video is shown. The texture is sRGB `B8G8R8A8`, converted from the decoder's output on the CPU with the BT.601 matrix.
 
 ---
 

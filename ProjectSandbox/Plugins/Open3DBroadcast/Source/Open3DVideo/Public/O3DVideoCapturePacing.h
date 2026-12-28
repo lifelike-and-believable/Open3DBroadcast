@@ -39,4 +39,16 @@ namespace O3DVideo
 	 * frame is the one dropped, so the encoder finishes what it has in order).
 	 */
 	OPEN3DVIDEO_API int32 PickCaptureSlot(TConstArrayView<bool> SlotBusy, int32 MaxSlots);
+
+	/**
+	 * Whether the capture must sRGB encode the source on its way into the BGRA frame: video is
+	 * gamma encoded, and a render target holds linear values unless its display gamma says
+	 * otherwise (UTextureRenderTarget2D::GetDisplayGamma, 1 by default).
+	 *
+	 * bIsCaptureFormat: the source is PF_B8G8R8A8, so its bytes are copied as stored; any other
+	 * format is sampled, and sampling an sRGB texture gives linear values.
+	 * bIsSrgbTexture: the source has ETextureCreateFlags::SRGB, so its bytes are encoded.
+	 * bIsGammaEncodedTarget: the source is a render target with a display gamma other than 1.
+	 */
+	OPEN3DVIDEO_API bool NeedsSrgbEncode(bool bIsCaptureFormat, bool bIsSrgbTexture, bool bIsGammaEncodedTarget);
 }

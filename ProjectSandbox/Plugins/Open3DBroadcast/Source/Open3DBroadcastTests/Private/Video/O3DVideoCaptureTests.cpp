@@ -7,6 +7,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Engine/TextureRenderTarget2D.h"
 #include "Misc/AutomationTest.h"
 #include "O3DSenderVideoCaptureComponent.h"
 #include "O3DVideoCapturePacing.h"
@@ -73,6 +74,27 @@ bool FO3DVideoCaptureSlotTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("All busy below the limit: a new slot"), O3DVideo::PickCaptureSlot({ true, true }, Max), 2);
 	TestEqual(TEXT("All busy at the limit: the new frame is dropped"), O3DVideo::PickCaptureSlot({ true, true, true }, Max), static_cast<int32>(INDEX_NONE));
 	TestEqual(TEXT("A slot freed at the limit is taken"), O3DVideo::PickCaptureSlot({ true, true, false }, Max), 2);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DVideoCaptureSrgbEncodeTest, "Open3DBroadcast.Video.CaptureColor.EncodesLinearSources", O3DB_TEST_FLAGS)
+bool FO3DVideoCaptureSrgbEncodeTest::RunTest(const FString& Parameters)
+{
+	// Arguments: BGRA format, sRGB texture, render target with a display gamma other than 1.
+	TestTrue(TEXT("An RTF_RGBA8 render target is linear by default"), O3DVideo::NeedsSrgbEncode(true, false, false));
+	TestTrue(TEXT("An RTF_RGBA16f render target, the editor's default, is linear"), O3DVideo::NeedsSrgbEncode(false, false, false));
+	TestFalse(TEXT("An RTF_RGBA8 render target with Target Gamma 2.2 is encoded already"), O3DVideo::NeedsSrgbEncode(true, false, true));
+	TestFalse(TEXT("So is one of another format"), O3DVideo::NeedsSrgbEncode(false, false, true));
+	TestFalse(TEXT("A BGRA Media Texture is sRGB and its bytes are copied"), O3DVideo::NeedsSrgbEncode(true, true, false));
+	TestFalse(TEXT("So is an RTF_RGBA8_SRGB render target"), O3DVideo::NeedsSrgbEncode(true, true, true));
+	TestTrue(TEXT("An sRGB texture of another format is sampled, which linearizes it"), O3DVideo::NeedsSrgbEncode(false, true, false));
+
+	// The default the first case relies on.
+	UTextureRenderTarget2D* RenderTarget = NewObject<UTextureRenderTarget2D>();
+	RenderTarget->RenderTargetFormat = RTF_RGBA8;
+	TestEqual(TEXT("Display gamma of a new RTF_RGBA8 render target"), RenderTarget->GetDisplayGamma(), 1.0f);
+	RenderTarget->TargetGamma = 2.2f;
+	TestEqual(TEXT("Target Gamma sets the display gamma"), RenderTarget->GetDisplayGamma(), 2.2f);
 	return true;
 }
 

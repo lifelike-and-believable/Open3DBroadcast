@@ -753,6 +753,32 @@ implements the video seams of WP-V2 and changes none of them.
 
 ### Fixed
 
+- **Video capture: a source that changes size, and dark pictures from render targets** (WP-V3;
+  [ADR 0016](docs/adr/0016-video-over-moq.md)). Two bugs in `UO3DSenderVideoCaptureComponent`:
+  - With an encoder that reads frames back to the CPU (VP8, the default, VP9, and WebRTC without
+    a host encoder), a slot kept its `FRHIGPUTextureReadback` when its texture was made again at a
+    new size, and a readback never remakes its staging texture. A Media Texture is 2 by 2 until
+    its media opens, so once a video opened after Play had started, its frames were copied into a
+    2 by 2 texture: an invalid GPU copy, and no video. The readback is now remade with the texture.
+  - A render target holds linear values unless **Target Gamma** says otherwise, and they were sent
+    as if they were gamma encoded, so the received picture was much too dark. The capture now sRGB
+    encodes a linear source on the GPU. Media Textures and render targets with a **Target Gamma**
+    other than 1 are sent as before.
+  - Not a wire change. Test: `Open3DBroadcast.Video.CaptureColor.EncodesLinearSources`; the
+    `plugin` test floor rises by 1. The readback fix has no test: it needs a D3D RHI, and the
+    tests run under NullRHI.
+
+- **Video colours: BT.601 everywhere** (WP-V3, WP-V4; [ADR 0016](docs/adr/0016-video-over-moq.md),
+  ADR 0017). `Open3DVideo` displayed every stream, and encoded VP8, VP9 and Media Foundation H.264,
+  with the BT.709 matrix, but the WebRTC sender converts with BT.601, as NVENC does with the BGRA it
+  is given (FFmpeg commit b71069879010 found the same). WebRTC video, and by that account NVENC H.264
+  and AV1, came out with shifted colours: pure green arrived as (0, 215, 0). VP8 allows only BT.601
+  (RFC 6386 section 9.2), so `O3DVideo::I420ToBgra`, `BgraToI420` and the Media Foundation
+  converter now use it. Not a wire change, but both ends must have this version for exact colours.
+  Not verified: the matrix AMD's AMF converts with, and any of it on a GPU. Tests:
+  `Open3DBroadcast.Video.Pixels.I420ToBgraLimitedRange` and `BgraToI420LimitedRange` expect the
+  BT.601 values.
+
 - **WebRTC: a second video track is sent in the codec it asked for** (WP-F12; livekit_ffi
   v0.6.1). On LiveKit Cloud, a video track published on a connection after another one with a
   different codec was answered with, and sent as, the first track's codec. The LiveKit SFU takes
