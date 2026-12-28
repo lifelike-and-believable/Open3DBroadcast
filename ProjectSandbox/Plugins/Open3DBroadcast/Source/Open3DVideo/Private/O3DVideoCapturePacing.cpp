@@ -48,3 +48,12 @@ int32 O3DVideo::PickCaptureSlot(TConstArrayView<bool> SlotBusy, int32 MaxSlots)
 	}
 	return SlotBusy.Num() < MaxSlots ? SlotBusy.Num() : INDEX_NONE;
 }
+
+bool O3DVideo::NeedsSrgbEncode(bool bIsCaptureFormat, bool bIsSrgbTexture, bool bIsGammaEncodedTarget)
+{
+	if (bIsCaptureFormat)
+	{
+		return !bIsSrgbTexture && !bIsGammaEncodedTarget;
+	}
+	return bIsSrgbTexture || !bIsGammaEncodedTarget;
+}

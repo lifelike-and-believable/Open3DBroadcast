@@ -636,11 +636,11 @@ bool FO3DMftH264Session::CreateConverter(FString& OutError)
 		return false;
 	}
 
-	// Full-range RGB in, BT.709 limited range out: the matrix the receivers convert back with (O3DVideoPixels.h).
+	// Full-range RGB in, BT.601 limited range out: the matrix the receivers convert back with (O3DVideoPixels.h).
 	D3D11_VIDEO_PROCESSOR_COLOR_SPACE InputSpace = {};
 	InputSpace.RGB_Range = 0;
 	D3D11_VIDEO_PROCESSOR_COLOR_SPACE OutputSpace = {};
-	OutputSpace.YCbCr_Matrix = 1;
+	OutputSpace.YCbCr_Matrix = 0;
 	OutputSpace.Nominal_Range = D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_16_235;
 	VideoContext->VideoProcessorSetStreamColorSpace(Processor, 0, &InputSpace);
 	VideoContext->VideoProcessorSetOutputColorSpace(Processor, &OutputSpace);
