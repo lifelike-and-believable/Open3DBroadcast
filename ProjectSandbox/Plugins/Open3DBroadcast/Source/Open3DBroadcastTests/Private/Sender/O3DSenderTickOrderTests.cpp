@@ -169,6 +169,40 @@ bool FO3DSenderTickPrerequisiteTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DSenderUnrenderedMeshTest, "Open3DBroadcast.Sender.TickOrder.CapturedMeshEvaluatesWhenNotRendered", O3DB_TEST_FLAGS)
+bool FO3DSenderUnrenderedMeshTest::RunTest(const FString& Parameters)
+{
+	const EVisibilityBasedAnimTickOption Always = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	const EVisibilityBasedAnimTickOption OwnA = EVisibilityBasedAnimTickOption::AlwaysTickPose; // ACharacter's
+	const EVisibilityBasedAnimTickOption OwnB = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+
+	UO3DSenderComponent* First = NewObject<UO3DSenderComponent>(GetTransientPackage());
+	UO3DSenderComponent* Second = NewObject<UO3DSenderComponent>(GetTransientPackage());
+	USkeletalMeshComponent* MeshA = NewObject<USkeletalMeshComponent>(GetTransientPackage());
+	USkeletalMeshComponent* MeshB = NewObject<USkeletalMeshComponent>(GetTransientPackage());
+	MeshA->VisibilityBasedAnimTickOption = OwnA;
+	MeshB->VisibilityBasedAnimTickOption = OwnB;
+
+	First->TargetMesh = MeshA;
+	First->StartCapture();
+	TestTrue(TEXT("A captured mesh refreshes its bones when it is not rendered"), MeshA->VisibilityBasedAnimTickOption == Always);
+
+	First->TargetMesh = MeshB;
+	FO3DSenderComponentTestAccess::CanCaptureThisFrame(*First, 100.0);
+	TestTrue(TEXT("Switching meshes gives the old one its setting back"), MeshA->VisibilityBasedAnimTickOption == OwnA);
+	TestTrue(TEXT("And sets the new one"), MeshB->VisibilityBasedAnimTickOption == Always);
+
+	// Two senders on one mesh: the one that stops must not freeze the other.
+	Second->TargetMesh = MeshB;
+	Second->StartCapture();
+	First->StopCapture();
+	FO3DSenderComponentTestAccess::CanCaptureThisFrame(*Second, 101.0);
+	TestTrue(TEXT("The remaining sender keeps the mesh evaluating"), MeshB->VisibilityBasedAnimTickOption == Always);
+	Second->StopCapture();
+	TestTrue(TEXT("The last sender gives the setting back"), MeshB->VisibilityBasedAnimTickOption == OwnB);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DSenderTickOrderInWorldTest, "Open3DBroadcast.Sender.TickOrder.SamplesAfterTargetMeshEachFrame", O3DB_TEST_FLAGS)
 bool FO3DSenderTickOrderInWorldTest::RunTest(const FString& Parameters)
 {

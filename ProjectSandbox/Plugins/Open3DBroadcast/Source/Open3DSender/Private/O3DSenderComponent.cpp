@@ -940,6 +940,10 @@ void UO3DSenderComponent::SetTickPrerequisiteMesh(USkeletalMeshComponent* Mesh)
 	if (PreviousMesh != nullptr)
 	{
 		RemoveTickPrerequisiteComponent(PreviousMesh);
+		if (ReplacedAnimTickOption.IsSet() && PreviousMesh->VisibilityBasedAnimTickOption == EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones)
+		{
+			PreviousMesh->VisibilityBasedAnimTickOption = ReplacedAnimTickOption.GetValue();
+		}
 	}
 	else if (TickPrerequisiteFunction != nullptr)
 	{
@@ -954,12 +958,23 @@ void UO3DSenderComponent::SetTickPrerequisiteMesh(USkeletalMeshComponent* Mesh)
 	}
 	TickPrerequisiteMesh.Reset();
 	TickPrerequisiteFunction = nullptr;
+	ReplacedAnimTickOption.Reset();
 
 	if (Mesh != nullptr)
 	{
 		AddTickPrerequisiteComponent(Mesh);
 		TickPrerequisiteMesh = Mesh;
 		TickPrerequisiteFunction = &Mesh->PrimaryComponentTick;
+		KeepMeshEvaluating(*Mesh);
+	}
+}
+
+void UO3DSenderComponent::KeepMeshEvaluating(USkeletalMeshComponent& Mesh)
+{
+	if (Mesh.VisibilityBasedAnimTickOption != EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones)
+	{
+		ReplacedAnimTickOption = Mesh.VisibilityBasedAnimTickOption;
+		Mesh.VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 	}
 }
 
@@ -1122,6 +1137,7 @@ bool UO3DSenderComponent::CanCaptureThisFrame(double NowSeconds, USkeletalMeshCo
 		return false;
 	}
 
+	KeepMeshEvaluating(*SkelComp);
 	EnsureSkeletonCache(SkelComp);
 
 	if (!ConsumeCaptureBudget(NowSeconds, LastCaptureTime, CaptureRateHz))
