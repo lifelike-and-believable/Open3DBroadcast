@@ -277,6 +277,27 @@ O3DS_TEST(Repeater_OversizeMessageClosesOnlyThatSender)
 	O3DS_CHECK(WaitFor([&]() { return r.relay.Stats().messagesRelayed.load() == 1; }));
 }
 
+// A receiver pointed at the senders' port by mistake: NNG refuses its connection, again and again,
+// and reports each one as removed without having reported it as added.
+O3DS_TEST(Repeater_RefusedPeerDoesNotChangeTheCounts)
+{
+	RunningRelay r;
+	O3DS_CHECK(r.started);
+	std::atomic<int> refused{0};
+	Socket wrongPort;
+	O3DS_CHECK(nng_sub0_open(&wrongPort.socket) == 0);
+	wrongPort.open = true;
+	O3DS_CHECK(nng_socket_set_ms(wrongPort.socket, NNG_OPT_RECONNMINT, 10) == 0);
+	O3DS_CHECK(nng_pipe_notify(wrongPort.socket, NNG_PIPE_EV_REM_POST, &CountPipeRemoved, &refused) == 0);
+	O3DS_CHECK(nng_dial(wrongPort.socket, Url(r.relay.ListenPort()).c_str(), nullptr, NNG_FLAG_NONBLOCK) == 0);
+	O3DS_CHECK(WaitFor([&]() { return refused.load() >= 3; }));
+
+	Socket sender;
+	O3DS_CHECK(OpenPusher(sender, r.relay.ListenPort()));
+	O3DS_CHECK(WaitFor([&]() { return r.relay.Stats().senders.load() == 1; }));
+	O3DS_CHECK(r.relay.Stats().subscribers.load() == 0);
+}
+
 O3DS_TEST(Repeater_StopWhileTrafficFlows)
 {
 	RunningRelay r;
