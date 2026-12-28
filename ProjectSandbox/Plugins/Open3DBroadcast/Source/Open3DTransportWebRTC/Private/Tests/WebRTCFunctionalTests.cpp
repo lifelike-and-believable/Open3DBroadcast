@@ -1130,7 +1130,9 @@ bool FWebRTCA1SendResultCodesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("A frame over the reliable data limit is TooLarge"), Sender.SendSerialized(FO3DSendPayload(MoveTemp(Oversize), TEXT("A"), 0.0)) == EO3DSendResult::TooLarge);
 	TestEqual(TEXT("The capability names the same limit"), Sender.GetCapabilities().MaxPayloadBytes, WebRTCUtils::ReliableMaxDataBytes);
 
-	// WR-2: LiveKit's refusal reaches the worker, not the caller.
+	// WR-2: LiveKit's refusal reaches the worker, not the caller. The worker sends the first frame
+	// before it, or that one would be refused too.
+	TestTrue(TEXT("The worker sent the first frame"), Sender.WaitForWorkerIdleForTesting());
 	Fake.SendDataResult = 201;
 	TestTrue(TEXT("A frame LiveKit will refuse is still Queued"), Sender.SendSerialized(FO3DSendPayload::MakeCopy(Small, 4, TEXT("A"))) == EO3DSendResult::Queued);
 	TestTrue(TEXT("The worker tried it"), Sender.WaitForWorkerIdleForTesting());

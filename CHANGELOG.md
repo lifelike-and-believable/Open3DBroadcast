@@ -432,6 +432,36 @@ implements the video seams of WP-V2 and changes none of them.
 - Not verified: the UE build and the automation tests (no UE in the environment that made the
   change); a live room with livekit_ffi 0.6.0, NVENC or Media Foundation.
 
+### WebRTC transport review (2026-12-28; TRF-1, TRF-23, ADR 0015)
+
+Fixes from an independent review. No wire change. The livekit_ffi fixes of the same review
+(livekit-ffi PR #26: a crash when a connection resumes, 44.1 kHz audio, the audio bitrate) need a
+livekit_ffi release and are not in this change.
+
+- **A receiver with auto token fetch no longer drops its session at every refresh.** It closed the
+  room and connected again whenever a new token arrived, because `lk_refresh_token` fails in every
+  livekit_ffi release (501). LiveKit renews a connected client's token itself, so the receiver now
+  keeps the session, as the sender does, and uses the new token on the next connect. Test:
+  `WebRTC.Token.ReceiverRefreshFailureKeepsTheSession` (was `...ReceiverRefreshFailureReconnects`).
+- **Audio tracks are created off the audio render thread.** The first audio buffer of each subject
+  after a connect called `lk_audio_track_create`, which waits for the server (up to 10 s), on the
+  thread that mixes the engine's audio, and did so again with every buffer while the server refused
+  the track. A worker thread now creates and destroys the tracks and tries a refused one again
+  after a second. Audio is dropped until its track is published. Test:
+  `WebRTC.SharedBlocks.SenderAudioNeverWaitsForATrack`.
+- **Changing Num Channels or Sample Rate while live makes a new track.** A track kept the format it
+  was created with, so mono audio sent to a stereo track was read past the end of its buffer.
+  livekit_ffi 0.6.1 leaves the old, now silent, track in the room (fixed in PR #26), so until then
+  restart the sender after such a change. Test:
+  `WebRTC.SharedBlocks.SenderAudioFormatChangeMakesANewTrack`.
+- **44100 Hz audio is refused with an error in the log** instead of ending the process: livekit_ffi
+  up to 0.6.1 aborts on it. The check can go once a fixed livekit_ffi is vendored. Same test.
+- **A connect that fails before the call returns is retried.** livekit_ffi connects on its own
+  thread; when it reported the failure first, the sender and the receiver overwrote it and waited
+  for a connection that never came. Tests: `WebRTC.Reconnect.SenderRetriesAConnectThatFailsBeforeItReturns`
+  and `...ReceiverRetriesAConnectThatFailsBeforeItReturns`.
+- The user guide said WebRTC audio can be stereo. LiveKit sends it as mono.
+
 ### Video sender: capture and NVENC encode (WP-V3, [ADR 0016](docs/adr/0016-video-over-moq.md))
 
 - **Experimental `UO3DSenderVideoCaptureComponent`** ("O3D Sender Video Capture (Experimental)")
