@@ -62,11 +62,9 @@ namespace Repeater
 		}
 		mOpen.store(true);
 
-		// Pipe counts for the stats; the callbacks run on NNG threads and only touch atomics.
-		nng_pipe_notify(mPull, NNG_PIPE_EV_ADD_POST, &Relay::OnPipeEvent, &mStats.senders);
-		nng_pipe_notify(mPull, NNG_PIPE_EV_REM_POST, &Relay::OnPipeEvent, &mStats.senders);
-		nng_pipe_notify(mPub, NNG_PIPE_EV_ADD_POST, &Relay::OnPipeEvent, &mStats.subscribers);
-		nng_pipe_notify(mPub, NNG_PIPE_EV_REM_POST, &Relay::OnPipeEvent, &mStats.subscribers);
+		// Pipe counts for the stats; the callbacks run on NNG threads and only touch the counters.
+		WatchPipes(mPull, mSenderPipes);
+		WatchPipes(mPub, mSubscriberPipes);
 
 		if ((rv = nng_socket_set_size(mPull, NNG_OPT_RECVMAXSZ, options.maxMessageBytes)) != 0)
 			return fail("set receive size limit", rv);
@@ -199,13 +197,36 @@ namespace Repeater
 			mStats.otherMessages.fetch_add(1);
 	}
 
-	void Relay::OnPipeEvent(nng_pipe, nng_pipe_ev event, void* arg)
+	void Relay::WatchPipes(nng_socket socket, PipeCounter& counter)
 	{
-		std::atomic<int>* count = static_cast<std::atomic<int>*>(arg);
+		nng_pipe_notify(socket, NNG_PIPE_EV_ADD_PRE, &Relay::OnPipeEvent, &counter);
+		nng_pipe_notify(socket, NNG_PIPE_EV_ADD_POST, &Relay::OnPipeEvent, &counter);
+		nng_pipe_notify(socket, NNG_PIPE_EV_REM_POST, &Relay::OnPipeEvent, &counter);
+	}
+
+	void Relay::OnPipeEvent(nng_pipe pipe, nng_pipe_ev event, void* arg)
+	{
+		PipeCounter& counter = *static_cast<PipeCounter*>(arg);
+		std::lock_guard<std::mutex> lock(counter.lock);
+		if (event == NNG_PIPE_EV_ADD_PRE)
+		{
+			counter.pipes[nng_pipe_id(pipe)] = false;
+			return;
+		}
+		const auto it = counter.pipes.find(nng_pipe_id(pipe));
+		if (it == counter.pipes.end())
+			return;
 		if (event == NNG_PIPE_EV_ADD_POST)
-			count->fetch_add(1);
+		{
+			it->second = true;
+			counter.count.fetch_add(1);
+		}
 		else if (event == NNG_PIPE_EV_REM_POST)
-			count->fetch_sub(1);
+		{
+			if (it->second)
+				counter.count.fetch_sub(1);
+			counter.pipes.erase(it);
+		}
 	}
 }
 }

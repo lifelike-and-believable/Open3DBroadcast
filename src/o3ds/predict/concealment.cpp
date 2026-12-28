@@ -239,17 +239,18 @@ namespace O3DS
 			mConcealStartTime = tNow;
 		}
 
-		const double concealedFor = tNow - mConcealStartTime;
+		// The horizon counts from the newest real frame, not from the first
+		// starved poll: after a hitch that first poll can already be far past
+		// it, and extrapolating to it would fling the skeleton (C1.a).
+		const double horizonEnd = mLastReal.t + mConfig.starvationThresholdSeconds + mConfig.maxConcealHorizonSeconds;
 		PoseSample predicted;
-		bool held = false;
-		if (concealedFor > mConfig.maxConcealHorizonSeconds || !mPredictor->Predict(tNow, predicted))
+		bool held = tNow > horizonEnd;
+		if (!mPredictor->Predict(std::min(tNow, horizonEnd), predicted))
 		{
-			// Bound the horizon, or insufficient predictor history: hold
-			// rather than extrapolate further (C1.a).
-			predicted = mHasLastOutput ? mLastOutput : mLastReal;
-			predicted.t = tNow;
+			predicted = mLastReal;
 			held = true;
 		}
+		predicted.t = tNow;
 
 		outPose = predicted;
 		mLastOutput = outPose;

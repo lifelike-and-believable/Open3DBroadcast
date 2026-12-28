@@ -9,6 +9,7 @@
 #include "O3DAudioClockMapper.h"
 #include "O3DAudioInputDevices.h"
 #include "O3DAudioResampler.h"
+#include "O3DSurroundDownmix.h"
 #include "Transport/O3DSenderInterface.h"
 #include "O3DSenderLogs.h"
 #include "Misc/ScopeLock.h"
@@ -249,6 +250,13 @@ namespace
                 // AudioClock counts from the start of audio rendering; stamp on the sender clock.
                 const double TimestampSec = Producer.ClockMapper.Map(AudioClock, FPlatformTime::Seconds());
                 const FO3DSenderAudioCaptureRouter::FParamsPtr Params = Router->Snapshot();
+                // A submix has the output device's channels. Ordinary 2D sound is only in the front
+                // pair, so averaging all of them for mono would make it 9.5 or 12 dB quieter.
+                if (O3DSenderAudio::DownmixSurroundToStereo(AudioData, NumFrames, NumChannels, StereoBuffer))
+                {
+                    AudioData = StereoBuffer.GetData();
+                    NumChannels = 2;
+                }
                 ProcessAndSubmitAudio(Params.Get(), Producer, AudioData, NumFrames, NumChannels, SampleRate, TimestampSec);
             }
         }
@@ -261,6 +269,7 @@ namespace
     private:
         TSharedRef<FO3DSenderAudioCaptureRouter, ESPMode::ThreadSafe> Router;
         FO3DSenderAudioProducerState Producer;
+        TArray<float> StereoBuffer;
         const FString ListenerName;
     };
 }

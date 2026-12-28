@@ -68,11 +68,17 @@ then set:
 - **Queue limits.** The queue refuses a new frame once the waiting frames reach `nng.qmax` bytes,
   and never discards a frame it accepted. Audio has a budget of the same size of its own; control
   has a cap of 1,024 envelopes.
-- **No peer, or NNG's buffer full.** NNG's send buffer holds 1,024 messages. When no peer is ready
-  or that buffer is full, the worker drops the oldest queued frame and counts it in
-  `DroppedFrames`. Frames are not re-queued, so a receiver that reconnects gets current data.
+- **No peer, or NNG's buffer full.** While no peer is connected, the worker drops what is queued
+  and counts the frames in `DroppedFrames`, so a receiver that connects later gets current data.
+  NNG's send buffer holds 1,024 messages; when it is full, the worker drops the oldest queued frame.
+- **Receiving.** Up to 1,024 messages wait between two polls, in every mode. One poll takes at most
+  256 messages or 8 MiB.
 - **Reconnecting.** NNG redials a dialing socket in the background. The sender and receiver reopen
-  only a socket that failed to listen or dial, after 0.1 s, doubling up to 5 s.
+  a socket that failed to listen or dial, after 0.1 s, doubling up to 5 s. A receiver that dials
+  also reconnects after 10 s without a message, once it has received one: when the other machine
+  loses power or its network cable, nothing tells this end that the connection is dead.
+- **Refused connections.** Two ends whose modes do not match, and a second end of a Pair, are
+  refused. The end that refuses warns about it, at most once every 30 s.
 - **Largest message.** The receiver accepts messages up to 50 MiB.
 - **Security.** The connection is plain TCP, without encryption or authentication. Anyone who
   can reach the port can connect.

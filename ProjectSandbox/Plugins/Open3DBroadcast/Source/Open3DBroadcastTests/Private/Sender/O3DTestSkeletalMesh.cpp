@@ -64,3 +64,10 @@ bool FO3DRootMoverAnimInstanceProxy::Evaluate(FPoseContext& Output)
 	}
 	return true;
 }
+
+bool FO3DCurveMakerAnimInstanceProxy::Evaluate(FPoseContext& Output)
+{
+	FO3DRootMoverAnimInstanceProxy::Evaluate(Output);
+	Output.Curve.Set(FName(O3DTestSkeletalMesh::UnlistedCurveName), O3DTestSkeletalMesh::UnlistedCurveValue);
+	return true;
+}

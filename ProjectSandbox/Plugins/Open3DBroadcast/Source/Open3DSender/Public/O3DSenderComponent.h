@@ -24,6 +24,8 @@
 #include "Templates/Function.h"
 #include "O3DSenderComponent.generated.h"
 
+enum class EVisibilityBasedAnimTickOption : uint8;
+
 class USkeletalMeshComponent;
 class USkeleton;
 class USkeletalMesh;
@@ -621,6 +623,14 @@ private:
 	 * mesh that is already bound changes nothing. Game thread only.
 	 */
 	void SetTickPrerequisiteMesh(USkeletalMeshComponent* Mesh);
+	/**
+	 * Makes Mesh evaluate its pose every frame, rendered or not. ACharacter and ASkeletalMeshActor
+	 * meshes stop refreshing their bones about a second after they were last rendered, and the
+	 * sender would keep sending the last pose with new timestamps. SetTickPrerequisiteMesh gives
+	 * the mesh its own setting back when it is unbound. Checked every tick, because a second sender
+	 * on the same mesh gives the setting back when it stops.
+	 */
+	void KeepMeshEvaluating(USkeletalMeshComponent& Mesh);
 	void HandleBoneTransformsFinalized();
 	void NotifyOnScreen(const FString& Message, const FColor& Color = FColor::Green, float DisplayTime = 2.0f) const;
 
@@ -661,6 +671,8 @@ private:
 	 * when the mesh was garbage-collected before it could be unbound.
 	 */
 	const FTickFunction* TickPrerequisiteFunction = nullptr;
+	/** The bound mesh's own animation tick option while KeepMeshEvaluating has replaced it; unset otherwise. */
+	TOptional<EVisibilityBasedAnimTickOption> ReplacedAnimTickOption;
 
 	TUniquePtr<FO3DSenderTransportController, FO3DSenderTransportControllerDeleter> TransportController;
 

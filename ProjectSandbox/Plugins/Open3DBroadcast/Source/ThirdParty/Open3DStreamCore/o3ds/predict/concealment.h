@@ -56,10 +56,11 @@ namespace O3DS
 		//! gaps gracefully).
 		double starvationThresholdSeconds = 0.05;
 
-		//! After this much continuous concealment with no real frame,
-		//! stop extrapolating and hold the last output instead - classical
-		//! predictors diverge/overshoot on long gaps; a frozen pose beats a
-		//! flung skeleton (C1.a).
+		//! How far past starvationThresholdSeconds after the newest real
+		//! frame to extrapolate. Later polls hold the pose predicted for that
+		//! instant, however late the first one comes - classical predictors
+		//! diverge/overshoot on long gaps; a frozen pose beats a flung
+		//! skeleton (C1.a).
 		double maxConcealHorizonSeconds = 0.15;
 
 		//! When a real frame resumes after a concealed span, blend from the

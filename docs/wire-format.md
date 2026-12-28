@@ -192,12 +192,16 @@ holds the verbatim wire bytes of one frame and its receive time.
 | capture `recv_wallclock_us` | UTC at receive | roughly |
 
 Receivers map sender time to their own with the clock-offset estimator; frames are ordered by
-`tx_seq` only, never by a clock.
+`tx_seq` only, never by a clock. The estimator restarts when a new `frame_epoch` is applied and
+when the sender's clock was set back by more than 100 ms.
 
 Senders stamp `tx_seq`, `tx_wallclock_us` and `frame_epoch` through `O3DS::StreamWriter`
 (`src/o3ds/stream_writer.h`), one per stream. A receiver keys streams by the subject names a
 frame carries, so the UE sender, which writes one subject per frame, keeps one writer per
-subject. Epochs are strictly increasing within a process, across writers (ADR 0005 (iv)).
+subject. Epochs are strictly increasing within a process, across writers (ADR 0005 (iv)). They come
+from the wall clock, so another machine, or one whose clock was set back, can start a session with
+a smaller epoch: a receiver drops a smaller epoch only while the current one was seen in the last
+2 s, and otherwise takes it as a new session.
 
 ## 7. Name hashes
 

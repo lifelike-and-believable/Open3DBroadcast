@@ -89,6 +89,20 @@ namespace O3DS
 
 		const int64_t offset_us = (int64_t)local_recv_us - (int64_t)tx_wallclock_us;
 
+		// A sender timestamp older than the newest seen, with an offset that
+		// grew by about as much, is a sender clock set back. The window's
+		// minimum belongs to the old clock: keeping it would map every frame
+		// into the past, behind frames already presented, until the new clock
+		// caught up. Starting over maps to the receive time, which has only
+		// moved forward.
+		if (mInitialized && tx_wallclock_us < mLastTxWallclockUs
+			&& (double)offset_us - mEstimateUs > (double)kBackwardStepUs)
+		{
+			mWindow.clear();
+			mInitialized = false;
+			mLastTxWallclockUs = 0;
+		}
+
 		// Sliding-window minimum: maintain a monotonic-increasing deque of
 		// offsets so the front is always the current window's minimum in
 		// O(1) amortized per sample.

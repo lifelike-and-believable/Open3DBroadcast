@@ -736,6 +736,7 @@ flatbuffers::Offset<flatbuffers::Vector<const O3DS::Data::CurveUpdate *>> Subjec
 		{
 			if (t->nan())
 			{
+				transformId++; // the transforms after it keep their own ids
 				continue;
 			}
 			if (t->translation.delta() > deltaThreshold)

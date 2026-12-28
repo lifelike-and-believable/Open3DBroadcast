@@ -174,3 +174,27 @@ O3DS_TEST(ClockOffset_LegacyZeroTimestamp_PassesThroughLocalRecvAndLeavesStateUn
 	auto after = est.Observe(tx, tx + 1000);
 	O3DS_CHECK_EQ(after.offset_estimate_us, warm.offset_estimate_us);
 }
+
+O3DS_TEST(ClockOffset_SenderClockStepsBack_MappedTimeKeepsUpWithReceive)
+{
+	// The sender's UTC clock is set back 3 s mid-stream (a time sync). Holding
+	// on to the old offset would map every frame 3 s into the past, behind
+	// frames already presented, until the clock caught up again.
+	ClockOffsetEstimator est;
+	uint64_t tx = 20000000000ull;
+	uint64_t recv = tx + 100000;
+	uint64_t lastMapped = 0;
+	for (int i = 0; i < 100; i++)
+	{
+		if (i == 50)
+		{
+			tx -= 3000000;
+		}
+		const uint64_t mapped = est.Observe(tx, recv).mapped_presentation_time_us;
+		O3DS_CHECK(mapped >= lastMapped);
+		O3DS_CHECK(recv - mapped < 20000);
+		lastMapped = mapped;
+		tx += 16000;
+		recv += 16000;
+	}
+}

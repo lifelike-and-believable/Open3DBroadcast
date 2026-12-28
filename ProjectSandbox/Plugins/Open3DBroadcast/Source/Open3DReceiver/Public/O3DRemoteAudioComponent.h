@@ -197,6 +197,7 @@ private:
 
     // Log throttling, per component (RCV-25): every component logs its own first frame.
     bool bLoggedFirstFrame = false;
+    bool bWarnedMixPlaysNoLabelledStream = false;
 
     friend struct FO3DRemoteAudioComponentTestAccessor;
 };

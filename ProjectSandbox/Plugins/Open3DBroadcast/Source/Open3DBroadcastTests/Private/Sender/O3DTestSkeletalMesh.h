@@ -24,6 +24,10 @@ namespace O3DTestSkeletalMesh
 	 */
 	USkeletalMesh* CreateChainMesh(UObject* Outer, int32 NumBones, int32 NumCurves);
 
+	/** The curve UO3DCurveMakerAnimInstance produces; no mesh or skeleton lists it. */
+	inline const TCHAR* const UnlistedCurveName = TEXT("unlisted_curve");
+	inline constexpr float UnlistedCurveValue = 0.75f;
+
 	/** The root bone's X translation the root mover sets in the frame GFrameCounter == Frame. */
 	inline double RootXForFrame(uint64 Frame)
 	{
@@ -60,5 +64,33 @@ protected:
 	virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* InProxy) override
 	{
 		delete static_cast<FO3DRootMoverAnimInstanceProxy*>(InProxy);
+	}
+};
+
+/** The root mover, which also produces the curve UnlistedCurveName, as a Modify Curve node does. */
+struct FO3DCurveMakerAnimInstanceProxy : public FO3DRootMoverAnimInstanceProxy
+{
+	explicit FO3DCurveMakerAnimInstanceProxy(UAnimInstance* Instance)
+		: FO3DRootMoverAnimInstanceProxy(Instance)
+	{
+	}
+
+	virtual bool Evaluate(FPoseContext& Output) override;
+};
+
+UCLASS(Transient, NotBlueprintable)
+class UO3DCurveMakerAnimInstance : public UAnimInstance
+{
+	GENERATED_BODY()
+
+protected:
+	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override
+	{
+		return new FO3DCurveMakerAnimInstanceProxy(this);
+	}
+
+	virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* InProxy) override
+	{
+		delete static_cast<FO3DCurveMakerAnimInstanceProxy*>(InProxy);
 	}
 };

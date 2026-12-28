@@ -7,6 +7,9 @@
 
 #include "o3ds/model.h"
 
+#include <cmath>
+#include <string>
+
 using namespace O3DS;
 
 namespace
@@ -138,6 +141,35 @@ O3DS_TEST(FullSyncMarksValuesSent_SoAReturnToAnEarlierValueIsResent)
 	O3DS_CHECK(receiver.Parse(frame.data(), frame.size()));
 	O3DS_CHECK(count > 0);
 	O3DS_CHECK(receiver.findSubject("Actor")->mTransforms[0]->translation.value.v[0] == 1.0);
+}
+
+O3DS_TEST(Update_SkippedNonFiniteTransform_DoesNotShiftLaterTransformIds)
+{
+	// A non-finite transform is left out of an update. The ones after it must
+	// keep their own ids, or a receiver applies each to the bone before it.
+	SubjectList sender;
+	Subject* subject = sender.addSubject("Actor");
+	for (int i = 0; i < 3; ++i)
+	{
+		Transform* bone = subject->addTransform("Bone" + std::to_string(i), i - 1);
+		bone->transformOrder.push_back(O3DS::TTranslation);
+		bone->translation.value = Vector3d(i, 0.0, 0.0);
+	}
+
+	std::vector<char> frame;
+	O3DS_CHECK(subject->Serialize(frame, 0.0) > 0);
+	SubjectList receiver;
+	O3DS_CHECK(receiver.Parse(frame.data(), frame.size()));
+
+	subject->mTransforms[1]->translation.value = Vector3d(std::nan(""), 0.0, 0.0);
+	subject->mTransforms[2]->translation.value = Vector3d(20.0, 0.0, 0.0);
+	size_t count = 0;
+	O3DS_CHECK(subject->SerializeUpdate(frame, count, 1.0e-4, 0.02) > 0);
+	O3DS_CHECK(receiver.Parse(frame.data(), frame.size()));
+
+	Subject* received = receiver.findSubject("Actor");
+	O3DS_CHECK(received->mTransforms[1]->translation.value.v[0] == 1.0);
+	O3DS_CHECK(received->mTransforms[2]->translation.value.v[0] == 20.0);
 }
 
 // CORE-25: Transpose() returned an undeclared CMatrix4x4, so any use failed to compile.

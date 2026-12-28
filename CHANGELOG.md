@@ -753,6 +753,61 @@ implements the video seams of WP-V2 and changes none of them.
 
 ### Fixed
 
+- **Mocap, audio and core review** (2026-12-28). None of these is a wire change. The core fixes
+  are tested; the plugin changes were not compiled when this was written.
+  - **A captured mesh keeps animating when no camera sees it.** Meshes of `ACharacter` and
+    `ASkeletalMeshActor` stop refreshing their bones about a second after they were last rendered,
+    and the sender went on sending the frozen pose with new timestamps. The sender now sets the
+    mesh's Visibility Based Anim Tick Option to Always Tick Pose and Refresh Bones while it
+    captures it and puts the old value back afterwards. Test:
+    `Sender.TickOrder.CapturedMeshEvaluatesWhenNotRendered`.
+  - **Bones the mesh does not evaluate are sent in their reference pose**, as
+    `USkeletalMeshComponent::SnapshotPose` does. Bones dropped by the current LOD, and hidden
+    bones, were sent relative to a parent that had moved on. Test:
+    `Sender.PoseSampler.UnevaluatedBonesUseTheReferencePose`.
+  - **Curves that neither the mesh nor its skeleton lists are sent.** Since UE 5.3 a curve needs no
+    skeleton metadata; such a curve was left out without a message. A sender may send more curves
+    than before; Exclude Curve Patterns leaves them out. Test:
+    `Sender.Curves.CapturesCurvesTheSkeletonDoesNotList`.
+  - **Concealment no longer flings the skeleton after a hitch.** The prediction limit (Max Horizon
+    Ms) counted from the first poll after the gap, so a long hitch was extrapolated in full. It now
+    counts from the newest real frame. Test: `core.concealment_tests`.
+  - **A sender whose clock is behind the previous one's is received.** `ReorderGate` dropped a
+    smaller `frame_epoch` for good, so a subject moved to a PC with a slower clock stayed frozen
+    while the source said Receiving. After 2 s without the current epoch it is taken as a new
+    session. Test: `core.reorder_gate_tests`.
+  - **The clock mapping restarts** when a new session is applied and when the sender's clock was set
+    back by more than 100 ms. Frames were mapped into the past until the estimate caught up. Tests:
+    `core.clock_offset_tests`, `core.receiver_correctness_tests`.
+  - **A control event nobody could receive is dropped after its retry window** instead of being
+    sent when a connection comes up much later. Test: `core.control_state_tests`.
+  - **`Subject::SerializeUpdate` keeps later transforms' ids** when it skips a non-finite one. The
+    plugin never sent such a pose; other users of the core could. Test: `core.model_tests`.
+  - **Game audio sent from a PC with a 5.1 or 7.1 output keeps its level.** The mono mix averaged
+    every speaker channel, so ordinary sound came out 9.5 or 12 dB too quiet, and a stereo mix lost
+    the centre and surround channels. The submix is now folded down with the engine's weights.
+    Test: `Sender.Audio.SurroundSubmixKeepsItsLevel`.
+  - **An O3D Remote Audio Component in its default mode says why it is silent**: one warning when a
+    labelled stream arrives in Mix mode. Test:
+    `Receiver.RemoteAudioComponent.DefaultModeWarnsAboutLabelledStream`.
+  - **NNG Pair and Pull receivers keep up with audio.** Both held one message per connection
+    between polls, so with audio on, playback fell further behind the longer it ran. They now
+    hold 1,024 like Subscriber, and one poll takes up to 256 messages or 8 MiB instead of 16
+    messages, which also fell behind in an unfocused editor. Tests:
+    `Transport.NNG.OnePollTakesWhatArrived`, `.PollIsBoundedForAnyMessage`.
+  - **An NNG receiver or Repeater that connects late gets current frames.** A Push or Pair sender
+    with nobody connected kept up to 1,024 messages and played them first. Test:
+    `Transport.NNG.LatePeerGetsCurrentFrames`.
+  - **An NNG receiver recovers when the sender's PC lost power or its network.** Nothing told it
+    that the connection was dead. A receiver that dials now reconnects after 10 s without a
+    message, once it has received one. Test: `Transport.NNG.QuietConnectionIsDialedAgain`.
+  - **A refused NNG connection no longer upsets the connection count**, in the plugin and the
+    Repeater. An end with the wrong mode made the count negative, so the sender or receiver could
+    say it was disconnected while it was not. The refusal is now a warning in the log. Tests:
+    `Transport.NNG.RefusedPeerKeepsTheState`, `core.repeater_tests`.
+  - **UDP multicast joins on the interface that Bind Address names.** It joined on the one the
+    system prefers, which can be another network adapter. No test: it needs two adapters.
+
 - **WebRTC: a second video track is sent in the codec it asked for** (WP-F12; livekit_ffi
   v0.6.1). On LiveKit Cloud, a video track published on a connection after another one with a
   different codec was answered with, and sent as, the first track's codec. The LiveKit SFU takes

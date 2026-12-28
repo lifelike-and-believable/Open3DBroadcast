@@ -27,6 +27,12 @@ namespace O3DNngTesting
 	OPEN3DTRANSPORTNNG_API bool ProcessReceivedPayload(IOpen3DReceiver& Receiver, const TArray<uint8>& Bytes);
 
 	/**
+	 * How long a dialing receiver that has had data waits without any before it connects again
+	 * (10 s by default). Receiver must come from CreateReceiver().
+	 */
+	OPEN3DTRANSPORTNNG_API void ReceiverSetQuietRedialSeconds(IOpen3DReceiver& Receiver, double Seconds);
+
+	/**
 	 * Pauses or resumes the sender's worker (WP-A1 PR 4d): while paused it sends nothing, so the
 	 * send queue's policy can be observed. Sender must come from CreateSender().
 	 */

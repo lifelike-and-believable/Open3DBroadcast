@@ -52,6 +52,35 @@ void FO3DSenderCurveProcessor::EnsureCurveCache(USkeletalMeshComponent* SkelComp
     {
         RefreshCurveCache(SkelComp);
     }
+    if (SkelComp)
+    {
+        AddEvaluatedCurves(*SkelComp);
+    }
+}
+
+void FO3DSenderCurveProcessor::AddEvaluatedCurves(const USkeletalMeshComponent& SkelComp)
+{
+    // Since UE 5.3 a curve needs no metadata on the skeleton, so an animation, a Live Link pose or a
+    // Modify Curve node can produce curves the mesh and the skeleton do not list.
+    const UAnimInstance* AnimInstance = SkelComp.GetAnimInstance();
+    if (!AnimInstance)
+    {
+        return;
+    }
+
+    const int32 PreviousCount = CurveNames.Num();
+    for (const TPair<FName, float>& Curve : AnimInstance->GetAnimationCurveList(EAnimCurveType::AttributeCurve))
+    {
+        if (Curve.Key != NAME_None && !CurveNameSet.Contains(Curve.Key))
+        {
+            CurveNames.Add(Curve.Key);
+            CurveNameSet.Add(Curve.Key);
+        }
+    }
+    if (CurveNames.Num() != PreviousCount)
+    {
+        PublishCurveList();
+    }
 }
 
 void FO3DSenderCurveProcessor::CaptureCurves(USkeletalMeshComponent* SkelComp, bool bDebugCurves, TArray<float>& OutValues) const
@@ -150,14 +179,20 @@ void FO3DSenderCurveProcessor::RefreshCurveCache(USkeletalMeshComponent* SkelCom
                 }
             }
         }
-
-        CurveNames.Sort([](const FName& A, const FName& B)
-        {
-            return FCString::Strcmp(*A.ToString(), *B.ToString()) < 0;
-        });
     }
 
-    // A new shared list on every refresh, so the filter sees a new pointer and resets its
+    PublishCurveList();
+    bCurveCacheInitialized = true;
+}
+
+void FO3DSenderCurveProcessor::PublishCurveList()
+{
+    CurveNames.Sort([](const FName& A, const FName& B)
+    {
+        return FCString::Strcmp(*A.ToString(), *B.ToString()) < 0;
+    });
+
+    // A new shared list every time, so the filter sees a new pointer and resets its
     // last-sent state, as the refresh used to do in place.
     TSharedRef<FO3DSCurveList> NewList = MakeShared<FO3DSCurveList>();
     NewList->Names = CurveNames;
@@ -170,8 +205,6 @@ void FO3DSenderCurveProcessor::RefreshCurveCache(USkeletalMeshComponent* SkelCom
         }
     }
     CurveList = NewList;
-
-    bCurveCacheInitialized = true;
 }
 
 // ── Filtering (after sampling; no UObject access) ───────────────────────────────────────

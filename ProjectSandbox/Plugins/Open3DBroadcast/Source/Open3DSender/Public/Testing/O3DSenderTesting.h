@@ -107,11 +107,13 @@ struct FO3DSenderComponentTestAccess
 #endif
 };
 
-/** Befriended by UO3DSenderAudioCaptureComponent (WP-A2d). Header-only, like the accessor above. */
+/** Befriended by UO3DSenderAudioCaptureComponent (WP-A2d). */
 struct FO3DSenderAudioCaptureTestAccess
 {
 	/** Times the component tried to open its capture device (ADR 0008 item 8: once per start). */
 	static int32 GetNumMicOpenAttempts(const UO3DSenderAudioCaptureComponent& Component) { return Component.NumMicOpenAttempts; }
+	/** What the submix tap does with a 5.1 or 7.1 buffer (O3DSurroundDownmix.h). */
+	static OPEN3DSENDER_API bool DownmixSurroundToStereo(const TArray<float>& Interleaved, int32 NumChannels, TArray<float>& OutStereo);
 };
 
 /**

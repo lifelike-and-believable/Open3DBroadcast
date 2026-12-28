@@ -132,4 +132,38 @@ bool FO3DSenderAudioResampleContinuityTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DSenderAudioSurroundDownmixTest, "Open3DBroadcast.Sender.Audio.SurroundSubmixKeepsItsLevel", O3DB_TEST_FLAGS)
+bool FO3DSenderAudioSurroundDownmixTest::RunTest(const FString& Parameters)
+{
+	TArray<float> Stereo;
+
+	// A 2D sound on a 7.1 device is only in the front pair.
+	const TArray<float> FrontOnly = { 0.5f, 0.25f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+	TestTrue(TEXT("7.1 is folded down"), FO3DSenderAudioCaptureTestAccess::DownmixSurroundToStereo(FrontOnly, 8, Stereo));
+	if (!TestEqual(TEXT("One stereo frame"), Stereo.Num(), 2))
+	{
+		return false;
+	}
+	TestEqual(TEXT("Front left keeps its level"), Stereo[0], 0.5f);
+	TestEqual(TEXT("Front right keeps its level"), Stereo[1], 0.25f);
+
+	// 5.1, two frames: centre goes to both sides, the surround pair to its own side, the LFE nowhere.
+	const TArray<float> Surround = {
+		0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f,
+		0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
+	TestTrue(TEXT("5.1 is folded down"), FO3DSenderAudioCaptureTestAccess::DownmixSurroundToStereo(Surround, 6, Stereo));
+	if (!TestEqual(TEXT("Two stereo frames"), Stereo.Num(), 4))
+	{
+		return false;
+	}
+	TestEqual(TEXT("Centre in the left"), Stereo[0], 0.707f);
+	TestEqual(TEXT("Centre in the right"), Stereo[1], 0.707f);
+	TestEqual(TEXT("Left surround in the left"), Stereo[2], 0.707f);
+	TestEqual(TEXT("And not in the right"), Stereo[3], 0.0f);
+
+	const TArray<float> AlreadyStereo = { 0.5f, 0.5f };
+	TestFalse(TEXT("Stereo needs no fold-down"), FO3DSenderAudioCaptureTestAccess::DownmixSurroundToStereo(AlreadyStereo, 2, Stereo));
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

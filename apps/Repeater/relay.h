@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <mutex>
 #include <string>
 
@@ -75,8 +76,20 @@ namespace Repeater
 		std::string StatsLine() const;
 
 	private:
+		//! Keeps one of the stats' connection counts from a socket's pipe events. NNG reports a peer
+		//! it refuses (one that dialed the wrong port, say) as removed without reporting it as added,
+		//! and may report a removal before the addition, so each pipe is followed by its id.
+		struct PipeCounter
+		{
+			explicit PipeCounter(std::atomic<int>& count) : count(count) {}
+			std::atomic<int>& count;
+			std::mutex lock;
+			std::map<int, bool> pipes; //!< by id, from NNG_PIPE_EV_ADD_PRE; true once counted
+		};
+
 		void Count(nng_msg* msg);
 		void CloseSockets();
+		static void WatchPipes(nng_socket socket, PipeCounter& counter);
 		static void OnPipeEvent(nng_pipe pipe, nng_pipe_ev event, void* arg);
 
 		nng_socket mPull = NNG_SOCKET_INITIALIZER;
@@ -88,6 +101,8 @@ namespace Repeater
 		std::atomic<bool> mOpen{false};
 		std::atomic<bool> mStop{false};
 		RelayStats mStats;
+		PipeCounter mSenderPipes{mStats.senders};
+		PipeCounter mSubscriberPipes{mStats.subscribers};
 	};
 }
 }

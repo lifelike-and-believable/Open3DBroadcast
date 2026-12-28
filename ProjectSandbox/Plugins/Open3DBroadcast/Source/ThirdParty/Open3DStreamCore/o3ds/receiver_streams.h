@@ -150,7 +150,9 @@ namespace O3DS
 	//! parsed. Call before Parse(), and NoteFrameApplied() after it succeeds.
 	O3DS_API ParseContext MakeParseContext(const ReceiverStream& stream, uint64_t txSeq, uint32_t frameEpoch);
 
-	//! Records that the sequenced frame (tx_seq, frame_epoch) was parsed.
+	//! Records that the sequenced frame (tx_seq, frame_epoch) was parsed. A
+	//! frame of a new session (a changed epoch) restarts the stream's clock
+	//! estimator, so call this before clock.Observe() for the frame.
 	O3DS_API void NoteFrameApplied(ReceiverStream& stream, uint64_t txSeq, uint32_t frameEpoch);
 
 	//! Owns one ReceiverStream per sender stream, bounded in number. Not

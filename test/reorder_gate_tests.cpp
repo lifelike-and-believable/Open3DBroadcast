@@ -296,6 +296,45 @@ O3DS_TEST(ReorderGate_RestartViaEpoch_Rebaselines)
 	O3DS_CHECK_EQ(gate.Stats().lost, (uint64_t)0);
 }
 
+O3DS_TEST(ReorderGate_LowerEpochAfterSilence_IsANewSession)
+{
+	// The epoch is the sender's wall clock at its start. A subject that moves
+	// to a machine whose clock is behind (or a clock set back before a
+	// restart) starts in a LOWER epoch. While the old session is still
+	// sending, that is a straggler; once it has gone quiet, dropping it would
+	// blackhole the stream until the receiver restarts.
+	ReorderGate gate;
+	Delivered out;
+
+	gate.Push(MakeFrame(500, /*epoch*/ 100), 0.0, out.Sink());
+	gate.Push(MakeFrame(1, /*epoch*/ 40), 0.5, out.Sink());  // still within the silence: dropped
+	O3DS_CHECK_EQ(out.seqs.size(), (size_t)1);
+
+	gate.Push(MakeFrame(100, /*epoch*/ 40), 2.5, out.Sink());
+	gate.Push(MakeFrame(101, /*epoch*/ 40), 2.6, out.Sink());
+	O3DS_CHECK_EQ(out.seqs.size(), (size_t)3);
+	if (out.seqs.size() == 3)
+	{
+		O3DS_CHECK_EQ(out.seqs[1], (uint64_t)100);
+		O3DS_CHECK_EQ(out.seqs[2], (uint64_t)101);
+	}
+	O3DS_CHECK_EQ(gate.Stats().lost, (uint64_t)0);
+}
+
+O3DS_TEST(ReorderGate_LowerEpochWhileCurrentSessionSends_StaysDropped)
+{
+	ReorderGate gate;
+	Delivered out;
+
+	for (int i = 0; i < 10; ++i)
+	{
+		gate.Push(MakeFrame(1 + i, /*epoch*/ 100), i * 1.0, out.Sink());
+		gate.Push(MakeFrame(500 + i, /*epoch*/ 40), i * 1.0 + 0.5, out.Sink());
+	}
+	O3DS_CHECK_EQ(out.seqs.size(), (size_t)10);
+	O3DS_CHECK_EQ(gate.Stats().stale_dropped, (uint64_t)10);
+}
+
 O3DS_TEST(ReorderGate_RestartViaBackjumpHeuristic_LegacyStreamWithoutEpoch)
 {
 	// No frame_epoch ever set on this stream (epoch stays 0 throughout) -

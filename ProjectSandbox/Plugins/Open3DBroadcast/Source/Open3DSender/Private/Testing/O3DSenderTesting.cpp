@@ -10,6 +10,12 @@
 #include "O3DSenderPoseSampler.h"
 #include "O3DSenderAudioBinding.h"
 #include "O3DSenderTransportSettings.h"
+#include "O3DSurroundDownmix.h"
+
+bool FO3DSenderAudioCaptureTestAccess::DownmixSurroundToStereo(const TArray<float>& Interleaved, int32 NumChannels, TArray<float>& OutStereo)
+{
+	return O3DSenderAudio::DownmixSurroundToStereo(Interleaved.GetData(), Interleaved.Num() / NumChannels, NumChannels, OutStereo);
+}
 
 FO3DSenderCurveProcessorProbe::FO3DSenderCurveProcessorProbe()
 	: Filter(MakeUnique<FO3DSenderCurveFilter>())

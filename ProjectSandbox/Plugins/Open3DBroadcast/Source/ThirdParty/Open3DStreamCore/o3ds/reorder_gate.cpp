@@ -59,7 +59,7 @@ namespace O3DS
 		bool isRestart = false;
 		if (frame.epoch != 0)
 		{
-			if (mHaveEpoch && frame.epoch < mLastEpoch)
+			if (mHaveEpoch && frame.epoch < mLastEpoch && now_s - mLastEpochSeenS < mConfig.epoch_silence_s)
 			{
 				// Straggler from an older session, not a restart. Drop it
 				// like any other out-of-window frame; do NOT touch mLastEpoch.
@@ -68,17 +68,12 @@ namespace O3DS
 				return;
 			}
 
-			if (mHaveEpoch && frame.epoch > mLastEpoch)
-			{
-				isRestart = true;
-			}
+			isRestart = mHaveEpoch && frame.epoch != mLastEpoch;
 
-			// Only ever advances - a legacy (epoch==0) frame or an already-
-			// rejected older-epoch straggler must never move this backward.
-			if (frame.epoch > mLastEpoch)
-			{
-				mLastEpoch = frame.epoch;
-			}
+			// A legacy (epoch==0) frame or an already-rejected older-epoch
+			// straggler must never move this.
+			mLastEpoch = frame.epoch;
+			mLastEpochSeenS = now_s;
 			mHaveEpoch = true;
 		}
 		else if (mInitialized && !mHaveEpoch && frame.seq <= mLastApplied

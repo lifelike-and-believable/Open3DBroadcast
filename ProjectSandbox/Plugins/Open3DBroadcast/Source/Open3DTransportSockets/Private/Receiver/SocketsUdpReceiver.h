@@ -74,6 +74,8 @@ private:
 	/** WP-U6 (TRB-21): the joined IPv4 group (empty: none), allowed sender addresses (empty: any), port sharing. */
 	FString MulticastGroup;
 	TSharedPtr<FInternetAddr> JoinedGroupAddr;
+	/** The interface it was joined on; null when the system chose. */
+	TSharedPtr<FInternetAddr> JoinedInterfaceAddr;
 	TSet<FString> AllowedSources;
 	bool bReuseAddr = false;
 	int32 MaxDatagramBytes = O3DSockets::DefaultUdpMaxDatagramBytes;
