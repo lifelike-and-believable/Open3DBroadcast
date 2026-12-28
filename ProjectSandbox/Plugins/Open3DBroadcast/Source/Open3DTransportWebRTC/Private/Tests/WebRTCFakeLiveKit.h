@@ -32,6 +32,9 @@ namespace WebRTCSharedBlocksTest
 	struct FSbtFakeTrack
 	{
 		FString Name;
+		int32 SampleRate = 0;
+		int32 Channels = 0;
+		std::atomic<int32> PublishCalls{ 0 };
 		std::atomic<bool> bDestroyed{ false };
 	};
 
@@ -219,6 +222,14 @@ namespace WebRTCSharedBlocksTest
 		std::atomic<int32> SendDataResult{ 0 };
 		std::atomic<int32> SendCalls{ 0 };
 		std::atomic<int32> AudioPublishCalls{ 0 };
+		/**
+		 * While true, lk_audio_track_create blocks, as it does while the server answers the publish
+		 * request (backend_livekit.rs, publish_audio_track: up to 10 s).
+		 */
+		std::atomic<bool> bBlockAudioTrackCreates{ false };
+		std::atomic<int32> AudioTrackCreateCalls{ 0 };
+		/** lk_audio_track_create result; non-zero is the server refusing the track. */
+		std::atomic<int32> AudioTrackCreateResult{ 0 };
 		/** A send on a destroyed client, or a publish on a destroyed track or client (must stay 0). */
 		std::atomic<int32> CallsAfterDestroy{ 0 };
 		/** While true, lk_send_data_ex on a connected room blocks, as a slow real send does. */
@@ -594,8 +605,19 @@ namespace WebRTCSharedBlocksTest
 		{
 			Fake->CallsAfterDestroy.fetch_add(1);
 		}
+		Fake->AudioTrackCreateCalls.fetch_add(1);
+		while (Fake->bBlockAudioTrackCreates.load())
+		{
+			FPlatformProcess::YieldThread();
+		}
+		if (const int32 Code = Fake->AudioTrackCreateResult.load())
+		{
+			return SbtMakeResult(Code);
+		}
 		TUniquePtr<FSbtFakeTrack> Track = MakeUnique<FSbtFakeTrack>();
 		Track->Name = UTF8_TO_TCHAR(Config->track_name ? Config->track_name : "");
+		Track->SampleRate = Config->sample_rate;
+		Track->Channels = Config->channels;
 		*OutTrack = reinterpret_cast<LkAudioTrackHandle*>(Track.Get());
 		FScopeLock Lock(&Fake->Mutex);
 		Fake->Tracks.Add(MoveTemp(Track));
@@ -618,10 +640,12 @@ namespace WebRTCSharedBlocksTest
 		{
 			return SbtMakeResult(1);
 		}
-		if (reinterpret_cast<FSbtFakeTrack*>(Handle)->bDestroyed.load())
+		FSbtFakeTrack* Track = reinterpret_cast<FSbtFakeTrack*>(Handle);
+		if (Track->bDestroyed.load())
 		{
 			Fake->CallsAfterDestroy.fetch_add(1);
 		}
+		Track->PublishCalls.fetch_add(1);
 		Fake->AudioPublishCalls.fetch_add(1);
 		return SbtMakeResult(0);
 	}

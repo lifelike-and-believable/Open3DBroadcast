@@ -53,6 +53,9 @@ only from a failed initial connect.
    `lk_disconnect` removed. They are moved, under `AudioTracksMutex`, to a retired list (a late publish
    on one just fails), destroyed at `Stop` after the gate closes, and new tracks are created on the new
    room. An SDK-internal reconnect needs none of this.
+   *Amended 2026-12-28:* sinks publish under `AudioTracksMutex`, so nothing uses a retired track, and
+   the sender's audio track worker, which also creates the tracks, destroys them without waiting for
+   `Stop`.
 5. **Not used:** `lk_set_reconnect_backoff` and `lk_client_is_ready`. Both go to
    `docs/livekit_ffi_feature_request.md` with what they would need to do.
 6. **State shown:** `Reconnecting` while the policy is retrying; the sender no longer goes to `Failed`
@@ -75,7 +78,7 @@ clearing it, the double `LkConnDisconnected`, and a clock seam (no sleeps):
 - receiver: no reconnect while `Reconnecting` or idle with the watchdog off; reconnect with growing
   delays after `LkConnDisconnected`; the watchdog only in `Connected`;
 - sender: reconnects after `LkConnDisconnected` (disconnect first) and after `LkConnFailed`, with
-  backoff; audio after a reconnect goes to new tracks; Stop destroys retired ones.
+  backoff; audio after a reconnect goes to new tracks; the old ones are destroyed.
 - Not verified without a live LiveKit server: the timings against a real network drop (desk check).
 
 ## References

@@ -40,8 +40,8 @@ DECLARE_LOG_CATEGORY_EXTERN(LogO3DWebRTCSender, Log, All);
  * State shared between FO3DWebRTCSender, its audio sinks and the LiveKit connection callback
  * (ADR 0007 addendum, WP-S5: TRF-1). Never holds a sender pointer.
  *
- * - Audio sinks enter Gate before touching ClientHandle or AudioTracks. Stop() closes the gate
- *   (waiting for any publish in flight) before it destroys tracks and the client.
+ * - Audio sinks and AudioTrackWorker enter Gate before touching ClientHandle or AudioTracks. Stop()
+ *   closes the gate (waiting for any call in flight) before it destroys tracks and the client.
  * - ClientHandle is written by the game thread only while the gate is closed.
  * - The connection callback receives an opaque token that resolves to this object, so it can
  *   never reach a destroyed sender. Its destructor does no FFI work.
@@ -59,15 +59,38 @@ struct FWebRTCSenderLink
     TSharedRef<FO3DLifetimeGate, ESPMode::ThreadSafe> Gate = MakeShared<FO3DLifetimeGate, ESPMode::ThreadSafe>();
     LkClientHandle* ClientHandle = nullptr;
 
-    // Per-subject audio tracks (labeled audio publishing), keyed by StreamLabel.
-    FCriticalSection AudioTracksMutex;
-    TMap<FString, LkAudioTrackHandle*> AudioTracks;
+    /** One label's audio track, in the format its sink last sent. */
+    struct FAudioTrack
+    {
+        /** Null until AudioTrackWorker has published the track; its audio is dropped until then. */
+        LkAudioTrackHandle* Handle = nullptr;
+        int32 NumChannels = 0;
+        int32 SampleRate = 0;
+        /** FPlatformTime::Seconds() before which the worker does not try again, after LiveKit refused the track. */
+        double RetryTime = 0.0;
+    };
+
     /**
-     * Tracks of a room the sender closed to reconnect (ADR 0015): livekit_ffi dropped their
-     * pipelines, so a publish on one fails, but a sink may still hold one, so they are destroyed
-     * only in Stop, after the gate closes. Guarded by AudioTracksMutex.
+     * Per-subject audio tracks (labeled audio publishing), keyed by StreamLabel. A sink adds the
+     * entry and publishes to its handle, both under AudioTracksMutex; AudioTrackWorker creates and
+     * destroys the LiveKit tracks outside it, because either can wait for the server.
+     */
+    FCriticalSection AudioTracksMutex;
+    TMap<FString, FAudioTrack> AudioTracks;
+    /**
+     * Tracks no sink can reach any more: their format changed, or they belonged to a room the
+     * sender closed to reconnect (ADR 0015). AudioTrackWorker or Stop destroys them. Guarded by
+     * AudioTracksMutex.
      */
     TArray<LkAudioTrackHandle*> RetiredAudioTracks;
+    /** Counts the rooms the sender closed, so a track created in an earlier one is not used. Guarded by AudioTracksMutex. */
+    uint32 AudioRoomGeneration = 0;
+    /**
+     * Runs FO3DWebRTCSender's audio track body. lk_audio_track_create waits for the server (up to
+     * 10 s, backend_livekit.rs), and the sinks run on the audio render thread, so they never call
+     * it. Here, not in the sender, for the reason VideoWorker is.
+     */
+    FO3DTransportWorker AudioTrackWorker;
 
     TAtomic<bool> bConnected{ false };
 
@@ -263,6 +286,9 @@ public:
      */
     bool WaitForWorkerIdleForTesting(double TimeoutSeconds = 5.0) const;
 
+    /** Test hook: waits until every label that sent audio has its track and no retired track is left. False after TimeoutSeconds. */
+    bool WaitForAudioTracksForTesting(double TimeoutSeconds = 5.0) const;
+
     /** Test hook: waits until no video frame is queued and the video worker is between frames. */
     bool WaitForVideoIdleForTesting(double TimeoutSeconds = 5.0) const;
 
@@ -383,9 +409,16 @@ private:
     TMap<FString, FVideoTrack> VideoTracks;
     /** Video worker: no new track for a label before this time after a failed lk_video_track_create. */
     TMap<FString, double> VideoTrackRetryTime;
+    /** Audio track worker: destroys retired tracks, then creates one track a sink is waiting for. Returns the wait in ms. */
+    uint32 RunAudioTrackIteration();
+    /** Set by the audio track worker around each iteration; WaitForAudioTracksForTesting reads it. */
+    std::atomic<bool> bAudioTrackWorkerBusy{ false };
+
     /** Set by the video worker around each frame; WaitForVideoIdleForTesting reads it. */
     std::atomic<bool> bVideoWorkerBusy{ false };
     FO3DLogThrottle WebRTCVideoTrackLog;
+    /** Used by the audio track worker only. */
+    FO3DLogThrottle WebRTCAudioTrackLog;
     /** Game thread (Start): picks VideoCodec from VideoCodecChoice and the registered host encoders. */
     void ResolveVideoCodec();
     /** Set before Start by SetVideoFrameReadableForTesting; unset in production. */

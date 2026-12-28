@@ -956,6 +956,9 @@ bool FWebRTCS7Utf8LabelRoundTripTest::RunTest(const FString& Parameters)
 		const TSharedPtr<IO3DSenderAudioSink, ESPMode::ThreadSafe> Sink = Sender.CreateAudioSink(AudioConfig);
 		TArray<float> Pcm;
 		Pcm.SetNumZeroed(480);
+		// The first buffer asks for the track, which the sender publishes on its own thread.
+		TestFalse(TEXT("The first buffer waits for no track"), Sink.IsValid() && Sink->SubmitPcm(Name, Pcm.GetData(), 480, 1, 48000, 0.0));
+		TestTrue(TEXT("The track is published"), Sender.WaitForAudioTracksForTesting());
 		TestTrue(TEXT("Sink publishes while connected"), Sink.IsValid() && Sink->SubmitPcm(Name, Pcm.GetData(), 480, 1, 48000, 0.0));
 		if (Client->Tracks.Num() == 1)
 		{
@@ -1650,6 +1653,8 @@ bool FWebRTCReconnectSenderTest::RunTest(const FString& Parameters)
 		const TSharedPtr<IO3DSenderAudioSink, ESPMode::ThreadSafe> Sink = Sender.CreateAudioSink(AudioConfig);
 		TArray<float> Pcm;
 		Pcm.SetNumZeroed(480);
+		TestFalse(TEXT("The first buffer asks for the track"), Sink.IsValid() && Sink->SubmitPcm(TEXT("Hero"), Pcm.GetData(), 480, 1, 48000, 0.0));
+		TestTrue(TEXT("The track is published"), Sender.WaitForAudioTracksForTesting());
 		TestTrue(TEXT("Audio publishes"), Sink.IsValid() && Sink->SubmitPcm(TEXT("Hero"), Pcm.GetData(), 480, 1, 48000, 0.0));
 		TestEqual(TEXT("One audio track"), Client->Tracks.Num(), 1);
 
@@ -1670,18 +1675,20 @@ bool FWebRTCReconnectSenderTest::RunTest(const FString& Parameters)
 		Client->FireConnection(LkConnConnected);
 		Sender.Tick(0.0f);
 		TestTrue(TEXT("Connected again"), Sender.GetConnectionState() == EO3DConnectionState::Connected);
+		TestFalse(TEXT("The first buffer after the reconnect asks for a new track"), Sink.IsValid() && Sink->SubmitPcm(TEXT("Hero"), Pcm.GetData(), 480, 1, 48000, 0.0));
+		TestTrue(TEXT("The new track is published"), Sender.WaitForAudioTracksForTesting());
 		TestTrue(TEXT("Audio publishes after the reconnect"), Sink.IsValid() && Sink->SubmitPcm(TEXT("Hero"), Pcm.GetData(), 480, 1, 48000, 0.0));
 		TestEqual(TEXT("On a fresh track: the old one belonged to the closed room"), Client->Tracks.Num(), 2);
 		if (Client->Tracks.Num() == 2)
 		{
-			TestFalse(TEXT("The old track is kept until Stop (a late publish may still hold it)"), Client->Tracks[0]->bDestroyed);
+			TestTrue(TEXT("The old track is destroyed"), Client->Tracks[0]->bDestroyed);
+			TestEqual(TEXT("The old track got only the audio before the drop"), Client->Tracks[0]->PublishCalls, 1);
 			TestEqual(TEXT("The new track got the audio"), Client->Tracks[1]->PublishCalls, 1);
 		}
 
 		Sender.Stop();
 		if (Client->Tracks.Num() == 2)
 		{
-			TestTrue(TEXT("Stop destroys the retired track"), Client->Tracks[0]->bDestroyed);
 			TestTrue(TEXT("Stop destroys the live track"), Client->Tracks[1]->bDestroyed);
 		}
 	}

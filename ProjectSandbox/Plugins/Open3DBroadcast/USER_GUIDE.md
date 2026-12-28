@@ -755,8 +755,8 @@ Audio is set on the sender component, under **Audio**: tick **Enable Audio**, th
 
 | Setting | Default | Notes |
 |---|---|---|
-| **Sample Rate** | 48000 Hz | 8000 to 48000 Hz. |
-| **Num Channels** | 1 | 1 for mono, 2 for stereo. |
+| **Sample Rate** | 48000 Hz | 8000 to 48000 Hz, but not 44100: the WebRTC transport refuses it with an error in the log. |
+| **Num Channels** | 1 | 1 for mono. WebRTC audio is mono: LiveKit mixes a stereo capture down. |
 | **Bitrate Kbps** | 64 | The WebRTC transport passes it to LiveKit clamped to 16 to 128 kbps; 0 becomes 16. |
 
 The receiver plays the audio when **Enable Audio** is ticked on the LiveLink source.
