@@ -29,11 +29,11 @@ on:
   workflow_call:
     inputs:
       version:
-        description: 'Release version X.Y.Z, or empty (CI). When set, uplugin-artifact replaces the .uplugin files first.'
+        description: 'Release version X.Y.Z, or empty (CI). When set, uplugin-artifact replaces the .uplugin file first.'
         type: string
         default: ''
       uplugin-artifact:
-        description: 'Artifact holding the .uplugin files the release gate stamped with version (WP-R2, BC-5).'
+        description: 'Artifact holding the .uplugin file the release gate stamped with version (WP-R2, BC-5).'
         type: string
         default: ''
       engine-version:
@@ -58,12 +58,25 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Download the version-stamped .uplugin files
+      # An artifact of one file has no folders in it, so the path is the plugin's own folder.
+      - name: Download the version-stamped .uplugin file
         if: inputs.version != ''
         uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.uplugin-artifact }}
-          path: ProjectSandbox/Plugins
+          path: ProjectSandbox/Plugins/Open3DBroadcast
+
+      - name: Check the stamped version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          uplugin=ProjectSandbox/Plugins/Open3DBroadcast/Open3DBroadcast.uplugin
+          found="$(jq -r .VersionName "$uplugin")"
+          if [ "$found" != "$VERSION" ]; then
+            echo "::error::$uplugin has VersionName '$found', expected '$VERSION'."
+            exit 1
+          fi
 
       - name: Self-test the package checks
         run: python3 Build/Scripts/fab-package.py --self-test

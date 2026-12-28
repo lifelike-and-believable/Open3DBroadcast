@@ -753,6 +753,13 @@ implements the video seams of WP-V2 and changes none of them.
 
 ### Fixed
 
+- **The release workflow stamps the version again** (WP-R2). Since the WebRTC add-on's `.uplugin`
+  went away (WP-F12), the release gate uploads one file, and an artifact of one file carries no
+  folders. The stamped `.uplugin` therefore landed next to the plugin folder: the UE job would
+  have stopped at "Check the stamped version", and the Fab zip would have been built, without an
+  error, as version 1.0. Both jobs now unpack it into the plugin folder, and the Fab job checks
+  the version too. Not run yet: a dry run of the release workflow shows it.
+
 - **Editor panels** (independent review, 2026-12-28). Not yet built or run in the editor.
   - A transport option edited on a Blueprint's sender component now reaches the placed instances
     that still have the old value, as every other property does. Before, only **Transport**
