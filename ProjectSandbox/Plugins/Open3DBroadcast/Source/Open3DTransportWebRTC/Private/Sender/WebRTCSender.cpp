@@ -8,6 +8,7 @@
 #include "../Shared/WebRTCUtils.h"
 #include "HAL/PlatformTime.h"
 #include "HAL/PlatformProcess.h"
+#include "Misc/ScopeExit.h"
 #include "Logging/LogMacros.h"
 #include "Containers/StringConv.h"
 #include "O3DPerformanceMetrics.h"
@@ -44,6 +45,17 @@ namespace
     constexpr uint32 VideoFencePollMs = 1;
     /** Seconds before the video worker tries again to create a track LiveKit refused. */
     constexpr double VideoTrackRetryIntervalSec = 1.0;
+    /** The same for the audio track worker. */
+    constexpr double AudioTrackRetryIntervalSec = 1.0;
+
+    /**
+     * livekit_ffi up to 0.6.1 passes the samples of 10 ms to LiveKit as a queue length in ms, and
+     * libwebrtc aborts the process when that is not a multiple of 10 (44100 Hz: 441).
+     */
+    bool IsAudioSampleRateSupported(int32 SampleRate)
+    {
+        return (SampleRate / 100) % 10 == 0;
+    }
 
     /**
      * WR-2 / ADR 0005: a full sync is what receivers resync from and later updates name it
@@ -68,7 +80,8 @@ namespace
  *
  * Publishes audio to per-subject labeled audio tracks via lk_audio_track_publish_pcm_i16().
  * Each StreamLabel gets its own dedicated audio track, preventing distortion from multiple
- * concurrent audio sources.
+ * concurrent audio sources. The sender's audio track worker creates the tracks; SubmitPcm drops
+ * audio (returns false) until its track is published, and never waits for LiveKit.
  *
  * Lifetime (WP-S5, TRF-1): the sink holds the shared FWebRTCSenderLink, never the sender. Every
  * submit enters the link's gate and keeps it for the track lookup and the publish call, so
@@ -102,10 +115,15 @@ public:
             return false;
         }
 
-        // Get or create audio track for this subject
-        LkAudioTrackHandle* Track = GetOrCreateAudioTrack(StreamLabel, NumChannels, SampleRate);
-        if (!Track)
+        if (!IsAudioSampleRateSupported(SampleRate))
         {
+            int64 Suppressed = 0;
+            if (WebRTCAudioTrackLog.ShouldLog(Suppressed))
+            {
+                O3D_LOG(LogO3DWebRTCSender, Error,
+                    "WebRTC cannot send audio at %d Hz, so '%ls' is silent. Set the audio sample rate to 48000 Hz; %lld similar since the last error",
+                    SampleRate, *StreamLabel, Suppressed);
+            }
             return false;
         }
 
@@ -116,12 +134,18 @@ public:
         PcmConversionBuffer.SetNumUninitialized(TotalSamples);
         O3DAudio::ConvertFloatToPcm16(Interleaved, TotalSamples, PcmConversionBuffer.GetData());
 
-        // Publish to labeled audio track. Still inside the gate, so Track stays valid.
-        const LkResult Result = Link->Ffi.lk_audio_track_publish_pcm_i16(
-            Track,
-            PcmConversionBuffer.GetData(),
-            NumFrames
-        );
+        LkResult Result{};
+        {
+            // Held across the publish, which only copies into the track's ring buffer, so the worker
+            // never destroys a track that is being published to.
+            FScopeLock Lock(&Link->AudioTracksMutex);
+            LkAudioTrackHandle* Track = FindOrRequestAudioTrack(StreamLabel, NumChannels, SampleRate);
+            if (!Track)
+            {
+                return false;
+            }
+            Result = Link->Ffi.lk_audio_track_publish_pcm_i16(Track, PcmConversionBuffer.GetData(), NumFrames);
+        }
 
         if (Result.code != 0)
         {
@@ -152,56 +176,25 @@ private:
     FO3DLogThrottle WebRTCAudioTrackLog;
 
     /**
-     * Gets existing audio track for StreamLabel, or creates one if it doesn't exist.
-     * Called inside the gate; the map itself is guarded by Link->AudioTracksMutex.
+     * The label's track, or null while the worker publishes one. Inside the gate and
+     * Link->AudioTracksMutex. A track has the format it was created with, and livekit_ffi reads
+     * frames times that many channels from the buffer, so a new format gets a new track.
      */
-    LkAudioTrackHandle* GetOrCreateAudioTrack(const FString& StreamLabel, int32 NumChannels, int32 SampleRate)
+    LkAudioTrackHandle* FindOrRequestAudioTrack(const FString& StreamLabel, int32 NumChannels, int32 SampleRate)
     {
-        FScopeLock Lock(&Link->AudioTracksMutex);
-
-        // Check if track already exists for this subject
-        LkAudioTrackHandle* const* ExistingTrack = Link->AudioTracks.Find(StreamLabel);
-        if (ExistingTrack && *ExistingTrack)
+        FWebRTCSenderLink::FAudioTrack& Track = Link->AudioTracks.FindOrAdd(StreamLabel);
+        if (Track.NumChannels != NumChannels || Track.SampleRate != SampleRate)
         {
-            return *ExistingTrack;
-        }
-
-        // The converter must outlive lk_audio_track_create, which reads track_name (TRF-2).
-        const FTCHARToUTF8 TrackNameUtf8(*StreamLabel);
-        LkAudioTrackConfig TrackConfig;
-        TrackConfig.track_name = TrackNameUtf8.Get();
-        TrackConfig.sample_rate = SampleRate;
-        TrackConfig.channels = NumChannels;
-        TrackConfig.buffer_ms = 100; // 100ms buffer for smooth audio streaming
-
-        LkAudioTrackHandle* NewTrack = nullptr;
-        const LkResult Result = Link->Ffi.lk_audio_track_create(
-            Link->ClientHandle,
-            &TrackConfig,
-            &NewTrack
-        );
-
-        if (Result.code != 0 || !NewTrack)
-        {
-            // Retried with every audio buffer, so throttled (WP-R3, TR-6).
-            const FString Message = Link->Ffi.TakeMessage(Result);
-            int64 Suppressed = 0;
-            if (WebRTCAudioTrackLog.ShouldLog(Suppressed))
+            if (Track.Handle)
             {
-                O3D_LOG(LogO3DWebRTCSender, Error,
-                    "Failed to create audio track for '%ls' (ch=%d, sr=%d): %ls; %lld similar since the last error",
-                    *StreamLabel, NumChannels, SampleRate, *Message, Suppressed);
+                Link->RetiredAudioTracks.Add(Track.Handle);
             }
-            return nullptr;
+            Track = FWebRTCSenderLink::FAudioTrack();
+            Track.NumChannels = NumChannels;
+            Track.SampleRate = SampleRate;
+            Link->AudioTrackWorker.Wake();
         }
-
-        // Store and return new track
-        Link->AudioTracks.Add(StreamLabel, NewTrack);
-        O3D_LOG(LogO3DWebRTCSender, Log,
-            "Created audio track '%ls' (ch=%d, sr=%d kHz, buf=100ms)",
-            *StreamLabel, NumChannels, SampleRate / 1000);
-
-        return NewTrack;
+        return Track.Handle;
     }
 };
 
@@ -532,6 +525,11 @@ FO3DTransportResult FO3DWebRTCSender::Start()
     {
         HostVideoCodecs->RegisterBeforeFirstConnect(Ffi, *Context);
     }
+    if (!Link->AudioTrackWorker.IsRunning() && !Link->AudioTrackWorker.Start(TEXT("O3D_WebRTC_Audio_Track_Worker"), [this]() { return RunAudioTrackIteration(); }))
+    {
+        // Mocap and video do not need it; no audio track is published in this session.
+        O3D_LOG(LogO3DWebRTCSender, Error, "WebRTC sender could not start its audio track thread; no audio is sent.");
+    }
     if (Ffi.HasVideo() && !Link->VideoWorker.IsRunning())
     {
         ResolveVideoCodec();
@@ -563,6 +561,7 @@ FO3DTransportResult FO3DWebRTCSender::Start()
         ConnectionState.End(EO3DConnectionState::Failed, Result);
         bConnectRequested = false;
         Worker.Stop();
+        Link->AudioTrackWorker.Stop();
         Link->VideoWorker.Stop();
         return Result;
     }
@@ -583,8 +582,10 @@ void FO3DWebRTCSender::Stop()
     bRunning.store(false);
     Link->bVideoAccepting.store(false);
     // WR-2: the worker finds the gate closed from now on and sends nothing; join it, then
-    // nothing but this thread touches the queue. The same for the video worker and its tracks.
+    // nothing but this thread touches the queue. The same for the audio track and video workers and
+    // their tracks.
     Worker.Stop();
+    Link->AudioTrackWorker.Stop();
     Link->VideoWorker.Stop();
     DrainQueue();
     DrainVideoQueue();
@@ -609,18 +610,17 @@ void FO3DWebRTCSender::Stop()
     // Clean up all audio tracks before disconnecting
     {
         FScopeLock AudioLock(&Link->AudioTracksMutex);
-        for (auto& TrackEntry : Link->AudioTracks)
+        for (const TPair<FString, FWebRTCSenderLink::FAudioTrack>& TrackEntry : Link->AudioTracks)
         {
-            if (TrackEntry.Value)
+            if (TrackEntry.Value.Handle)
             {
-                const LkResult Result = Ffi.lk_audio_track_destroy(TrackEntry.Value);
+                const LkResult Result = Ffi.lk_audio_track_destroy(TrackEntry.Value.Handle);
                 if (Result.code != 0)
                 {
                     O3D_LOG(LogO3DWebRTCSender, Warning,
                         "Failed to destroy audio track '%ls': %ls",
                         *TrackEntry.Key, *Ffi.TakeMessage(Result));
                 }
-                TrackEntry.Value = nullptr;
             }
         }
         Link->AudioTracks.Reset();
@@ -1027,9 +1027,18 @@ bool FO3DWebRTCSender::TryConnect(const FString& InToken, uint64 TokenGeneration
     const FTCHARToUTF8 UrlUtf8(*RoomUrl);
     const FTCHARToUTF8 TokenUtf8(*InToken);
 
+    // Recorded before the call: livekit_ffi connects on its own thread, so a refused connect can
+    // already have reported Failed by the time the call returns, and that report must stay. Whatever
+    // it reports next is a change, even when the previous attempt ended in the same state.
+    const int32 PreviousLkState = Link->LkState.exchange(static_cast<int32>(LkConnConnecting));
+    const int32 PreviousAppliedLkState = AppliedLkState;
+    AppliedLkState = -1;
+
     const LkResult Result = Ffi.lk_connect_with_role_async(ClientHandle, UrlUtf8.Get(), TokenUtf8.Get(), LkRolePublisher);
     if (Result.code != 0)
     {
+        Link->LkState.store(PreviousLkState);
+        AppliedLkState = PreviousAppliedLkState;
         const double Delay = ReconnectPolicy.OnFailure(NowSeconds);
         O3D_LOG(LogO3DWebRTCSender, Error, "Failed to connect (code=%d): %ls. Retrying in %.1f s.", Result.code, *Ffi.TakeMessage(Result), Delay);
         return false;
@@ -1037,14 +1046,6 @@ bool FO3DWebRTCSender::TryConnect(const FString& InToken, uint64 TokenGeneration
 
     bConnectIssued = true;
     AppliedTokenGeneration = TokenGeneration;
-    // livekit_ffi reports Connecting from inside the connect call (backend_livekit.rs v0.4.0 :1021-1024); the
-    // sender records it too, so a later Disconnected or Failed is seen as a change even when the
-    // previous attempt ended in the same state.
-    int32 Previous = Link->LkState.load();
-    if (Previous != static_cast<int32>(LkConnConnected) && Previous != static_cast<int32>(LkConnReconnecting))
-    {
-        Link->LkState.compare_exchange_strong(Previous, static_cast<int32>(LkConnConnecting));
-    }
     O3D_LOG(LogO3DWebRTCSender, Log, "WebRTC sender connecting...");
     return true;
 }
@@ -1053,7 +1054,7 @@ void FO3DWebRTCSender::CloseHeldRoom()
 {
     // ADR 0015: after the SDK gave up, livekit_ffi keeps the room, and a connect returns 104 until
     // lk_disconnect (fast now: the room is already closed). The room's audio tracks went with it;
-    // they are retired, not destroyed, because a sink may still hold one (see RetiredAudioTracks).
+    // they are retired, and the audio track worker destroys them.
     const LkResult Result = Ffi.lk_disconnect(ClientHandle);
     if (Result.code != 0)
     {
@@ -1062,14 +1063,16 @@ void FO3DWebRTCSender::CloseHeldRoom()
     bRoomHeld = false;
 
     FScopeLock AudioLock(&Link->AudioTracksMutex);
-    for (const TPair<FString, LkAudioTrackHandle*>& TrackEntry : Link->AudioTracks)
+    for (const TPair<FString, FWebRTCSenderLink::FAudioTrack>& TrackEntry : Link->AudioTracks)
     {
-        if (TrackEntry.Value)
+        if (TrackEntry.Value.Handle)
         {
-            Link->RetiredAudioTracks.Add(TrackEntry.Value);
+            Link->RetiredAudioTracks.Add(TrackEntry.Value.Handle);
         }
     }
     Link->AudioTracks.Reset();
+    // A track the worker is creating right now belongs to the closed room.
+    ++Link->AudioRoomGeneration;
 }
 
 void FO3DWebRTCSender::ApplyRefreshedToken(const FString& InToken, uint64 TokenGeneration)
@@ -1189,6 +1192,127 @@ TSharedPtr<IO3DSenderAudioSink, ESPMode::ThreadSafe> FO3DWebRTCSender::CreateAud
     }
 
     return MakeShared<FWebRTCSenderAudioSink, ESPMode::ThreadSafe>(Link);
+}
+
+uint32 FO3DWebRTCSender::RunAudioTrackIteration()
+{
+    bAudioTrackWorkerBusy.store(true);
+    ON_SCOPE_EXIT
+    {
+        bAudioTrackWorkerBusy.store(false);
+    };
+
+    // The gate keeps ClientHandle alive across the calls, as for mocap sends.
+    FO3DLifetimeGate::FReadScope Scope(*Link->Gate, Link->Gate->GetEpoch());
+    if (!Scope || !Link->ClientHandle || !Link->bConnected.Load())
+    {
+        return WorkerIdleWaitMs;
+    }
+
+    TArray<LkAudioTrackHandle*> Retired;
+    FString StreamLabel;
+    FWebRTCSenderLink::FAudioTrack Request;
+    uint32 RoomGeneration = 0;
+    bool bCreate = false;
+    {
+        FScopeLock Lock(&Link->AudioTracksMutex);
+        Swap(Retired, Link->RetiredAudioTracks);
+        RoomGeneration = Link->AudioRoomGeneration;
+        const double NowSec = FPlatformTime::Seconds();
+        for (const TPair<FString, FWebRTCSenderLink::FAudioTrack>& TrackEntry : Link->AudioTracks)
+        {
+            if (!TrackEntry.Value.Handle && NowSec >= TrackEntry.Value.RetryTime)
+            {
+                StreamLabel = TrackEntry.Key;
+                Request = TrackEntry.Value;
+                bCreate = true;
+                break;
+            }
+        }
+    }
+
+    // Before the create: a track in a new format replaces the old one of the same name.
+    for (LkAudioTrackHandle* Handle : Retired)
+    {
+        Ffi.TakeMessage(Ffi.lk_audio_track_destroy(Handle));
+    }
+    if (!bCreate)
+    {
+        return WorkerIdleWaitMs;
+    }
+
+    // The converter must outlive lk_audio_track_create, which reads track_name (TRF-2).
+    const FTCHARToUTF8 TrackNameUtf8(*StreamLabel);
+    LkAudioTrackConfig TrackConfig;
+    TrackConfig.track_name = TrackNameUtf8.Get();
+    TrackConfig.sample_rate = Request.SampleRate;
+    TrackConfig.channels = Request.NumChannels;
+    TrackConfig.buffer_ms = 100; // 100ms buffer for smooth audio streaming
+
+    LkAudioTrackHandle* NewTrack = nullptr;
+    const LkResult Result = Ffi.lk_audio_track_create(Link->ClientHandle, &TrackConfig, &NewTrack);
+    const bool bCreated = Result.code == 0 && NewTrack;
+    {
+        FScopeLock Lock(&Link->AudioTracksMutex);
+        FWebRTCSenderLink::FAudioTrack* Track = Link->AudioTracks.Find(StreamLabel);
+        const bool bStillWanted = Track && Link->AudioRoomGeneration == RoomGeneration
+            && Track->NumChannels == Request.NumChannels && Track->SampleRate == Request.SampleRate;
+        if (bCreated && bStillWanted)
+        {
+            Track->Handle = NewTrack;
+        }
+        else if (bCreated)
+        {
+            // The format changed or the room closed meanwhile.
+            Link->RetiredAudioTracks.Add(NewTrack);
+        }
+        else if (bStillWanted)
+        {
+            Track->RetryTime = FPlatformTime::Seconds() + AudioTrackRetryIntervalSec;
+        }
+    }
+
+    if (bCreated)
+    {
+        O3D_LOG(LogO3DWebRTCSender, Log, "Created audio track '%ls' (ch=%d, sr=%d Hz, buf=100ms)",
+            *StreamLabel, Request.NumChannels, Request.SampleRate);
+    }
+    else
+    {
+        const FString Message = Ffi.TakeMessage(Result);
+        int64 Suppressed = 0;
+        if (WebRTCAudioTrackLog.ShouldLog(Suppressed))
+        {
+            O3D_LOG(LogO3DWebRTCSender, Error,
+                "Failed to create audio track for '%ls' (ch=%d, sr=%d, code=%d): %ls; %lld similar since the last error",
+                *StreamLabel, Request.NumChannels, Request.SampleRate, Result.code, *Message, Suppressed);
+        }
+    }
+    return 0;
+}
+
+bool FO3DWebRTCSender::WaitForAudioTracksForTesting(double TimeoutSeconds) const
+{
+    const double Deadline = FPlatformTime::Seconds() + TimeoutSeconds;
+    do
+    {
+        bool bReady = false;
+        {
+            FScopeLock Lock(&Link->AudioTracksMutex);
+            bReady = Link->RetiredAudioTracks.Num() == 0;
+            for (const TPair<FString, FWebRTCSenderLink::FAudioTrack>& TrackEntry : Link->AudioTracks)
+            {
+                bReady &= TrackEntry.Value.Handle != nullptr;
+            }
+        }
+        if (bReady && !bAudioTrackWorkerBusy.load())
+        {
+            return true;
+        }
+        FPlatformProcess::YieldThread();
+    }
+    while (FPlatformTime::Seconds() < Deadline);
+    return false;
 }
 
 TSharedPtr<IO3DSenderVideoSink, ESPMode::ThreadSafe> FO3DWebRTCSender::CreateVideoSink()

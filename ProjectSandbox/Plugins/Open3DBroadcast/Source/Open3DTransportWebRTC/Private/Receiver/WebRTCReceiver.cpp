@@ -861,6 +861,13 @@ bool FO3DWebRTCReceiver::BeginConnect(const FString& InToken, uint64 TokenGenera
     // Converters live across the FFI call (TRF-2). The token is never logged.
     const FTCHARToUTF8 UrlUtf8(*RoomUrl);
     const FTCHARToUTF8 TokenUtf8(*InToken);
+
+    // Before the call: livekit_ffi connects on its own thread, so a refused connect can already have
+    // asked for the next reconnect by the time the call returns, and clearing the flag then would
+    // lose it.
+    Link->LastDataReceiveTime.store(Now());
+    Link->bReconnectPending.Store(false);
+
     const LkResult Result = Ffi.lk_connect_with_role_async(ClientHandle, UrlUtf8.Get(), TokenUtf8.Get(), LkRoleSubscriber);
 
     if (Result.code != 0)
@@ -872,8 +879,6 @@ bool FO3DWebRTCReceiver::BeginConnect(const FString& InToken, uint64 TokenGenera
 
     bConnectIssued = true;
     AppliedTokenGeneration = TokenGeneration;
-    Link->LastDataReceiveTime.store(Now());
-    Link->bReconnectPending.Store(false);
 
     O3D_LOG(LogO3DWebRTCReceiver, Log, "WebRTC receiver connecting...");
     return true;
@@ -963,13 +968,14 @@ void FO3DWebRTCReceiver::ApplyRefreshedToken(const FString& InToken, uint64 Toke
         return;
     }
 
-    // livekit_ffi.h: "If not supported, returns error; fallback is disconnect + reconnect."
-    // The reconnect path recreates the client and connects with the current token. A token change
-    // is not a failure, so it does not wait for the backoff.
-    O3D_LOG(LogO3DWebRTCReceiver, Warning, "lk_refresh_token failed (code=%d): %ls. Reconnecting with the new token.",
+    // lk_refresh_token fails in every livekit_ffi release so far (501, backend_livekit.rs), so the
+    // header's fallback, disconnect and reconnect, would drop the picture, the sound and the motion
+    // at every refresh of a healthy session. LiveKit checks the token when a client joins and renews
+    // a connected client's token itself, so the receiver keeps the session, as the sender does, and
+    // the new token is used on the next connect.
+    O3D_LOG(LogO3DWebRTCReceiver, Log,
+        "lk_refresh_token failed (code=%d): %ls. The new token will be used on the next connect.",
         Result.code, *Ffi.TakeMessage(Result));
-    bReconnectScheduled = true;
-    Link->RequestReconnect();
 }
 
 void FO3DWebRTCReceiver::ProcessReconnectIfNeeded()

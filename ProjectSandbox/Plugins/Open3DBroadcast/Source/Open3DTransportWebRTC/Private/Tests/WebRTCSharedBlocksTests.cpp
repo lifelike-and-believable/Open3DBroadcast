@@ -340,6 +340,8 @@ bool FWebRTCSharedBlocksSenderAudioIndependentTest::RunTest(const FString& Param
 		// Audio goes to its own track, so it is published regardless.
 		TArray<float> Pcm;
 		Pcm.SetNumZeroed(480 * 2);
+		TestFalse(TEXT("The first buffer asks for the track"), AudioSink->SubmitPcm(TEXT("SubjectA"), Pcm.GetData(), 480, 2, 48000, 0.0));
+		TestTrue(TEXT("The track is published"), Sender.WaitForAudioTracksForTesting());
 		TestTrue(TEXT("Audio is published while the data channel refuses"), AudioSink->SubmitPcm(TEXT("SubjectA"), Pcm.GetData(), 480, 2, 48000, 0.0));
 		TestTrue(TEXT("Audio is published again"), AudioSink->SubmitPcm(TEXT("SubjectA"), Pcm.GetData(), 480, 2, 48000, 0.01));
 		TestEqual(TEXT("Both audio frames reached LiveKit"), Fake.AudioPublishCalls.load(), 2);
@@ -348,6 +350,121 @@ bool FWebRTCSharedBlocksSenderAudioIndependentTest::RunTest(const FString& Param
 
 		Sender.Stop();
 		TestFalse(TEXT("Audio after Stop is refused"), AudioSink->SubmitPcm(TEXT("SubjectA"), Pcm.GetData(), 480, 2, 48000, 0.02));
+	}
+	TestEqual(TEXT("Nothing reached a destroyed client or track"), Fake.CallsAfterDestroy.load(), 0);
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Audio tracks: created off the audio render thread, one per label and format
+// ---------------------------------------------------------------------------------------------
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCSharedBlocksAudioTrackCreateTest,
+	"Open3DBroadcast.Transport.WebRTC.SharedBlocks.SenderAudioNeverWaitsForATrack",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCSharedBlocksAudioTrackCreateTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCSharedBlocksTest;
+	AddExpectedError(TEXT("Failed to create audio track for 'SubjectB'"), EAutomationExpectedMessageFlags::Contains, 1);
+	FSbtFakeLiveKit Fake;
+	{
+		FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeApi());
+		if (!SbtStartSender(*this, Fake, Sender))
+		{
+			return false;
+		}
+		const TSharedPtr<IO3DSenderAudioSink, ESPMode::ThreadSafe> AudioSink = Sender.CreateAudioSink(SbtMakeAudioConfig());
+		if (!TestTrue(TEXT("Audio sink created"), AudioSink.IsValid()))
+		{
+			return false;
+		}
+		TArray<float> Pcm;
+		Pcm.SetNumZeroed(480 * 2);
+
+		// The server takes its time to answer. This thread stands for the audio render thread: with
+		// the create on it, the first SubmitPcm would never return.
+		Fake.bBlockAudioTrackCreates.store(true);
+		TestFalse(TEXT("Dropped while the track is published"), AudioSink->SubmitPcm(TEXT("SubjectA"), Pcm.GetData(), 480, 2, 48000, 0.0));
+		const double Deadline = FPlatformTime::Seconds() + 5.0;
+		while (Fake.AudioTrackCreateCalls.load() == 0 && FPlatformTime::Seconds() < Deadline)
+		{
+			FPlatformProcess::YieldThread();
+		}
+		TestFalse(TEXT("Still dropped"), AudioSink->SubmitPcm(TEXT("SubjectA"), Pcm.GetData(), 480, 2, 48000, 0.01));
+		Fake.bBlockAudioTrackCreates.store(false);
+		TestTrue(TEXT("The track is published"), Sender.WaitForAudioTracksForTesting());
+		TestEqual(TEXT("Asked for once"), Fake.AudioTrackCreateCalls.load(), 1);
+		TestTrue(TEXT("Audio is published"), AudioSink->SubmitPcm(TEXT("SubjectA"), Pcm.GetData(), 480, 2, 48000, 0.02));
+
+		// A refused track is tried again after a pause, not with every buffer.
+		Fake.AudioTrackCreateResult.store(5);
+		TestFalse(TEXT("No track for the second label"), AudioSink->SubmitPcm(TEXT("SubjectB"), Pcm.GetData(), 480, 2, 48000, 0.03));
+		TestFalse(TEXT("The server refuses it"), Sender.WaitForAudioTracksForTesting(0.3));
+		TestFalse(TEXT("Audio is dropped"), AudioSink->SubmitPcm(TEXT("SubjectB"), Pcm.GetData(), 480, 2, 48000, 0.04));
+		TestEqual(TEXT("Asked for once so far"), Fake.AudioTrackCreateCalls.load(), 2);
+		Fake.AudioTrackCreateResult.store(0);
+		TestTrue(TEXT("The retry publishes it"), Sender.WaitForAudioTracksForTesting());
+		TestTrue(TEXT("Audio is published on it"), AudioSink->SubmitPcm(TEXT("SubjectB"), Pcm.GetData(), 480, 2, 48000, 0.05));
+		TestEqual(TEXT("Two tracks"), Fake.NumTracks(), 2);
+		Sender.Stop();
+	}
+	TestEqual(TEXT("Nothing reached a destroyed client or track"), Fake.CallsAfterDestroy.load(), 0);
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCSharedBlocksAudioFormatChangeTest,
+	"Open3DBroadcast.Transport.WebRTC.SharedBlocks.SenderAudioFormatChangeMakesANewTrack",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCSharedBlocksAudioFormatChangeTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCSharedBlocksTest;
+	AddExpectedError(TEXT("WebRTC cannot send audio at 44100 Hz"), EAutomationExpectedMessageFlags::Contains, 1);
+	FSbtFakeLiveKit Fake;
+	{
+		FO3DWebRTCSender Sender(FSbtFakeLiveKit::MakeApi());
+		if (!SbtStartSender(*this, Fake, Sender))
+		{
+			return false;
+		}
+		const TSharedPtr<IO3DSenderAudioSink, ESPMode::ThreadSafe> AudioSink = Sender.CreateAudioSink(SbtMakeAudioConfig());
+		if (!TestTrue(TEXT("Audio sink created"), AudioSink.IsValid()))
+		{
+			return false;
+		}
+		TArray<float> Pcm;
+		Pcm.SetNumZeroed(480 * 2);
+
+		AudioSink->SubmitPcm(TEXT("SubjectA"), Pcm.GetData(), 480, 2, 48000, 0.0);
+		TestTrue(TEXT("The stereo track is published"), Sender.WaitForAudioTracksForTesting());
+		TestTrue(TEXT("Stereo audio is published"), AudioSink->SubmitPcm(TEXT("SubjectA"), Pcm.GetData(), 480, 2, 48000, 0.01));
+
+		// lk_audio_track_publish_pcm_i16 reads frames times the track's channels: mono audio on the
+		// stereo track would be read past its end.
+		TestFalse(TEXT("Mono audio does not go to the stereo track"), AudioSink->SubmitPcm(TEXT("SubjectA"), Pcm.GetData(), 480, 1, 48000, 0.02));
+		TestTrue(TEXT("The mono track is published"), Sender.WaitForAudioTracksForTesting());
+		TestTrue(TEXT("Mono audio is published"), AudioSink->SubmitPcm(TEXT("SubjectA"), Pcm.GetData(), 480, 1, 48000, 0.03));
+		if (TestEqual(TEXT("Two tracks were made"), Fake.NumTracks(), 2))
+		{
+			FScopeLock Lock(&Fake.Mutex);
+			TestTrue(TEXT("The stereo track is gone"), Fake.Tracks[0]->bDestroyed.load());
+			TestEqual(TEXT("It got the stereo buffer only"), Fake.Tracks[0]->PublishCalls.load(), 1);
+			TestEqual(TEXT("The new track is mono"), Fake.Tracks[1]->Channels, 1);
+			TestEqual(TEXT("It got the mono buffer"), Fake.Tracks[1]->PublishCalls.load(), 1);
+		}
+
+		// A rate that aborts the process in livekit_ffi 0.6.1 never reaches it.
+		TestFalse(TEXT("44100 Hz is refused"), AudioSink->SubmitPcm(TEXT("SubjectA"), Pcm.GetData(), 441, 1, 44100, 0.04));
+		TestTrue(TEXT("Nothing is asked for"), Sender.WaitForAudioTracksForTesting());
+		TestEqual(TEXT("No track was made for it"), Fake.NumTracks(), 2);
+		Sender.Stop();
 	}
 	TestEqual(TEXT("Nothing reached a destroyed client or track"), Fake.CallsAfterDestroy.load(), 0);
 #else
