@@ -26,7 +26,7 @@
 
 ## Introduction
 
-The **Open3DBroadcast Plugin** is a comprehensive Unreal Engine plugin for streaming skeletal animation data and audio in real-time. It enables you to capture motion from skeletal meshes in one Unreal Engine instance and receive it in another (or the same) instance using various network transports.
+The **Open3DBroadcast Plugin** is a comprehensive Unreal Engine plugin for streaming skeletal animation data, audio and (Experimental) video in real-time. It enables you to capture motion from skeletal meshes in one Unreal Engine instance and receive it in another (or the same) instance using various network transports.
 
 ### Requirements and Status
 
@@ -40,6 +40,7 @@ The **Open3DBroadcast Plugin** is a comprehensive Unreal Engine plugin for strea
 
 - **Real-time skeletal animation streaming** at configurable frame rates
 - **Audio capture and streaming** from game audio or microphone
+- **Video** (Experimental) over MoQ and WebRTC, from a texture to a texture
 - **Several transports**: Loopback (in-process), TCP, UDP, NNG, MoQ (Experimental) and WebRTC (LiveKit)
 - **LiveLink integration**: received subjects drive animation through LiveLink
 - **Curve and morph target support** for facial animation
@@ -208,7 +209,7 @@ The **Transport** group of the Details panel (and the LiveLink **Add Source** pa
 
 - An empty row uses the project default for that option if one is set (see [Project-wide transport defaults](#project-wide-transport-defaults)), otherwise the transport's default; the row shows that value as grey hint text. Opening the panel never writes a default into the component or the source settings, so selecting an actor does not mark the level as changed.
 - A value is written when you commit it: Enter, moving focus away, or releasing a number box after dragging. Dragging a number does not write on every step.
-- Each committed value is one undo step (**Ctrl+Z**). Changing the transport is one undo step too; the options of the previous transport are cleared with it, and undo brings them back.
+- Each committed value is one undo step (**Ctrl+Z**). Changing the transport is one undo step too; undo brings the previous transport and its options back.
 - Credential rows (for example the WebRTC access token) open empty, show where the current value comes from, and never store the value in the level, the Blueprint or a LiveLink preset. They are not undo steps.
 - NNG shows **Mode** and **Role** as two rows. An empty role uses the usual role for the mode.
 
@@ -351,7 +352,7 @@ Concealment settings in the source's LiveLink **Settings** panel apply as soon a
 
 A game, or a tool that sets up its connection in code, can add a receiver source without the LiveLink panel:
 
-- **Create Open3DStream LiveLink Source** (Open3DBroadcast | Receiver) takes the transport name (for example `udp` or `webrtc`), a map of transport options with the keys in the [Transport Options Reference](#transport-options-reference), a Context Name and Enable Audio. It returns true and a **LiveLink Source Handle** when the source was added. Options you leave out take the [project defaults](#project-wide-transport-defaults).
+- **Create Open3DStream LiveLink Source** (Open3DBroadcast | Receiver) takes the transport name (for example `udp` or `webrtc`), a map of transport options with the keys in the [Transport Options Reference](#transport-options-reference), a Context Name and Enable Audio. It returns true and a **LiveLink Source Handle** when the source was added. It has no input for video: for a source that receives video, use the **Add Source** panel or a LiveLink preset saved from such a source. Options you leave out take the [project defaults](#project-wide-transport-defaults).
 - Use LiveLink's own nodes on the handle: **Remove Source** to remove it, **Get Source Status** for its status line ("Receiving via ...", or why it is not), and **Is Source Still Valid**.
 - Set credentials (for example a WebRTC token) with **Set Transport Secret** before creating the source, not in the options map: a credential found in the map is moved to the credential store for this session, with a warning.
 - The source saves into a LiveLink preset like one made in the LiveLink panel.
@@ -1560,6 +1561,7 @@ Set in the **Open3DStream Receiver** panel when you create the source (or as the
 | One row per option | `TransportOptions` | empty | The transport's options; see the [Transport Options Reference](#transport-options-reference). Not edited as a map |
 | **Enable Audio** | `bEnableAudio` | false | Play the audio the stream carries |
 | **Audio Codec** | `AudioCodec` | **Transport Default** (None) | Codec to decode with: **Transport Default**, **PCM16** or **Opus**. Available while **Enable Audio** is ticked |
+| **Enable Video (Experimental)** | `bEnableVideo` | false | Receive the video the stream carries, over MoQ or WebRTC; see [Receiving Video](#receiving-video-experimental). Not an input of **Create Open3DStream LiveLink Source** |
 | **Context Name** (advanced) | `ContextName` | empty | Runtime context for audio, control and metrics; see [Separate Receivers](#separate-receivers-runtime-contexts) |
 
 There is no audio stream label on the source: the receiver labels each audio stream itself, and the [O3D Remote Audio Component](#remote-audio-component-properties) chooses which stream it plays.
@@ -1740,6 +1742,18 @@ Events (bind them in the Details panel's **Events** section, or with **Assign** 
 | Node | What it does | Notes |
 |------|--------------|-------|
 | **Create Open3DStream LiveLink Source** | Creates a receiver source and adds it to LiveLink, in a game or in the editor | Inputs: Transport Name, Options (a map with the keys of the [Transport Options Reference](#transport-options-reference)), Context Name, Enable Audio. Outputs: a LiveLink Source Handle and a Return Value that is false when the transport has no receiver or LiveLink is not available. See [Creating a Source at Runtime](#creating-a-source-at-runtime-blueprint-or-c) |
+
+### Video Components (Experimental)
+
+`UO3DSenderVideoCaptureComponent` and `UO3DRemoteVideoComponent` (module `Open3DVideo`). Category **Open3DBroadcast | Video**.
+
+| Node | What it does | Notes |
+|------|--------------|-------|
+| **Set Sender Component** | Chooses the sender whose transport carries the video | On O3D Sender Video Capture. Unset: the sender on the same actor |
+| **Get Capture Stats** | Frames captured and dropped, the codec sent and the encoder in use | On O3D Sender Video Capture |
+| **Get Video Texture** | The texture the received video is shown in | On O3D Remote Video. None until the first frame arrives |
+| **On Video Texture Changed** (event) | Fires when that texture is created or replaced | On O3D Remote Video |
+| **Get Video Stats** | Frames shown and skipped, gaps and decode errors | On O3D Remote Video |
 
 ### Credentials
 

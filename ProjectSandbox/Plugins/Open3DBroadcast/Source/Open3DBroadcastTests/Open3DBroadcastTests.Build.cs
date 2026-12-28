@@ -36,7 +36,8 @@ public class Open3DBroadcastTests : ModuleRules
         });
 
         // Open3DBroadcastEditor and UnrealEd: the WP-F7 panel tests build SO3DTransportOptionsPanel
-        // and check the editor's transaction buffer (ADR 0010 §8).
+        // and check the editor's transaction buffer (ADR 0010 §8). PropertyEditor: a details view for
+        // the sender component's customization.
         List<string> PrivateModules = new List<string>
         {
             "Sockets",
@@ -45,6 +46,7 @@ public class Open3DBroadcastTests : ModuleRules
             "Slate",
             "SlateCore",
             "UnrealEd",
+            "PropertyEditor",
             // The code-built skeletal mesh (O3DTestSkeletalMesh.cpp) constructs LOD render data.
             "RenderCore",
             "RHI",

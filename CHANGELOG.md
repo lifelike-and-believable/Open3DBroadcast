@@ -1048,6 +1048,33 @@ implements the video seams of WP-V2 and changes none of them.
   buffers keep their allocation, and the audio bus no longer copies each
   frame (SHR-18).
 
+- **Docs match the code again**: the transport comparison left video out and described WebRTC
+  sending without its queue, and the plugin README said UDP has no multicast. The user guide now
+  lists **Enable Video** and the video components' nodes, and says that **Create Open3DStream
+  LiveLink Source** has no video input.
+
+- **The release workflow stamps the version again** (WP-R2). Since the WebRTC add-on's `.uplugin`
+  went away (WP-F12), the release gate uploads one file, and an artifact of one file carries no
+  folders. The stamped `.uplugin` therefore landed next to the plugin folder: the UE job would
+  have stopped at "Check the stamped version", and the Fab zip would have been built, without an
+  error, as version 1.0. Both jobs now unpack it into the plugin folder, and the Fab job checks
+  the version too. Not run yet: a dry run of the release workflow shows it.
+
+- **Editor panels** (independent review, 2026-12-28). Not yet built or run in the editor.
+  - A transport option edited on a Blueprint's sender component now reaches the placed instances
+    that still have the old value, as every other property does. Before, only **Transport**
+    followed the Blueprint: placed actors kept their old host, port or track name.
+  - Opening the Details panel on several sender components with different transports no longer
+    writes the first one's transport to all of them. The row shows **Multiple Values** until you
+    pick one.
+  - Up and Down on a closed drop-down now change the value: the transport options' choices, and
+    **Transport** and **Audio Codec** in the receiver's **Add Source** panel. Before, the list
+    moved and the setting did not.
+  - Undoing a transport change in the **Add Source** panel brings back that transport's option rows.
+  - Tests: `Open3DBroadcast.Editor.OptionsPanel.TemplateEditReachesInstances`,
+    `Open3DBroadcast.Editor.SenderDetails.MultiSelectKeepsTransports`. The `plugin` test floor
+    rises by 2, to 692.
+
 ### Changed
 
 - **VP8 is the default video codec; H.264 is opt-in** (WP-VC7, [ADR 0016](docs/adr/0016-video-over-moq.md) Amendment 1; maintainer, 2026-12-02). This reverses ADR 0016's Q2 (option D2): encoding H.264 on NVIDIA and AMD goes through the engine's NVCodecs and AMFCodecs, whose vendor SDK terms put codec licensing on the developer (counsel question W1), so 1.0 does not choose H.264 for the user. The capture component's **Codec** (and **Get Capture Stats**' codec before a stream binds) now defaults to **VP8**, encoded in software by LibVpx from read-back CPU frames; `FO3DVideoEncoderConfig`, `FO3DVideoEncodingSettings`, `FO3DVideoEncoderCapability` and `FO3DVideoAccessUnit` default to VP8 too. WebRTC's `webrtc.video_codec` = `auto` (still the option's default) now always resolves to VP8, through libwebrtc's software encoder, even where a hardware H.264 encoder is registered; `h264` sends H.264 through the host encoder as before. H.264 stays fully available when chosen, AV1 and VP9 are unchanged, and video stays off unless a capture component is added. A capture component saved with **Codec** left at its default now sends VP8; one saved with H.264 chosen keeps it (no enumerator moved). No wire change: the codec byte already carries VP8 (6), so no version bump. Tests: 3 more (`Open3DBroadcast.Video.CaptureComponent.DefaultsToVP8`, `.Video.EncodingSink.DefaultsToVP8`, `.Transport.WebRTC.Video.Sender.AutoIsVP8WithHostH264`); `.Transport.WebRTC.Video.Sender.HostEncoderEncodesAndDelivers` now sets `h264`. The `plugin` test floor rises by 3, to 686. Not verified: the UE build and the automation tests (no UE in the environment that made the change); the CPU cost of VP8 at 1080p30 as the default (ADR 0016 V4).

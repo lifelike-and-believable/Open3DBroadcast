@@ -444,6 +444,12 @@ FText FO3DSenderComponentCustomization::GetResidualDeliveryWarning()
 
 void FO3DSenderComponentCustomization::HandleTransportSelectionChanged(TSharedPtr<FName> NewSelection, ESelectInfo::Type /*SelectInfo*/)
 {
+    // SelectInfo cannot tell a sync from an edit: Up and Down on the closed combo pass Direct too.
+    if (bSyncingTransportCombo)
+    {
+        return;
+    }
+
     O3D_LOG(LogO3DSenderDetails, Verbose, "HandleTransportSelectionChanged: %ls",
         (NewSelection.IsValid() ? *NewSelection->ToString() : TEXT("<none>")));
     if (!TransportNameHandle.IsValid() || !NewSelection.IsValid())
@@ -595,7 +601,11 @@ void FO3DSenderComponentCustomization::SyncTransportComboSelection()
         return;
     }
 
-    const FName CurrentSelection = GetSelectedTransportName();
+    const TGuardValue<bool> SyncGuard(bSyncingTransportCombo, true);
+
+    // Several components with different transports show no selection, so the user can pick any
+    // transport for all of them.
+    const FName CurrentSelection = HasMultipleTransports() ? NAME_None : GetSelectedTransportName();
 
     TSharedPtr<FName> MatchingItem;
     for (const TSharedPtr<FName>& Option : TransportOptions)
@@ -605,11 +615,6 @@ void FO3DSenderComponentCustomization::SyncTransportComboSelection()
             MatchingItem = Option;
             break;
         }
-    }
-
-    if (!MatchingItem.IsValid() && TransportOptions.Num() > 0)
-    {
-        MatchingItem = TransportOptions[0];
     }
 
     if (MatchingItem.IsValid())
@@ -636,6 +641,11 @@ TSharedRef<SWidget> FO3DSenderComponentCustomization::GenerateTransportWidget(TS
 
 FText FO3DSenderComponentCustomization::GetSelectedTransportText() const
 {
+    if (HasMultipleTransports())
+    {
+        return NSLOCTEXT("PropertyEditor", "MultipleValues", "Multiple Values");
+    }
+
     const FName Transport = GetSelectedTransportName();
     return Transport.IsNone()
         ? NSLOCTEXT("O3DSenderCustomization", "TransportNoneSelected", "Select Transport")
@@ -659,6 +669,12 @@ FName FO3DSenderComponentCustomization::GetSelectedTransportName() const
     }
 
     return NAME_None;
+}
+
+bool FO3DSenderComponentCustomization::HasMultipleTransports() const
+{
+    FName PropertyValue = NAME_None;
+    return TransportNameHandle.IsValid() && TransportNameHandle->GetValue(PropertyValue) == FPropertyAccess::MultipleValues;
 }
 
 bool FO3DSenderComponentCustomization::IsTransportSelectionEnabled() const

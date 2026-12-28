@@ -8,6 +8,8 @@
 // - A commit that changes nothing records nothing; Int values are clamped and scaled.
 // - Secret fields write to FO3DSecretStore only, never to the option map or the undo buffer.
 // - A panel whose object is gone does nothing.
+// - An option edited on a template reaches the instances that still have the old value.
+// - Opening the Details panel on several senders changes none of them.
 //
 // Uses test-only transport names and keys. No network. Needs the editor (GEditor->Trans).
 
@@ -17,6 +19,9 @@
 
 #include "Editor.h"
 #include "Editor/Transactor.h"
+#include "IDetailsView.h"
+#include "Modules/ModuleManager.h"
+#include "PropertyEditorModule.h"
 #include "UObject/Package.h"
 
 #include "O3DReceiverSourceSettings.h"
@@ -413,6 +418,62 @@ bool FO3DOptionsPanelRegisteredTransportsTest::RunTest(const FString& Parameters
 	}
 
 	TestEqual(TEXT("Opening every panel records no transaction"), GetUndoQueueLength(), QueueBefore);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DOptionsPanelTemplateEditTest, "Open3DBroadcast.Editor.OptionsPanel.TemplateEditReachesInstances",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FO3DOptionsPanelTemplateEditTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DPanelTestUtil;
+	const FScopedPanelTestTransport Scope;
+
+	if (!TestNotEqual(TEXT("The editor has a transaction buffer"), GetUndoQueueLength(), static_cast<int32>(INDEX_NONE)))
+	{
+		return false;
+	}
+
+	// The class default object stands in for a Blueprint's component template: both are the
+	// archetype of their instances. The test transport keeps other senders in memory out of it.
+	UO3DSenderComponent* Template = GetMutableDefault<UO3DSenderComponent>();
+	const TGuardValue<FName> TransportGuard(Template->TransportName, FName(TransportName));
+	const TGuardValue<TMap<FString, FString>> OptionsGuard(Template->TransportOptions, TMap<FString, FString>());
+
+	UO3DSenderComponent* Follower = NewSender(TransportName);
+	UO3DSenderComponent* WithOwnValue = NewSender(TransportName);
+	WithOwnValue->TransportOptions.Add(PortKey, TEXT("2222"));
+	UO3DSenderComponent* OnOtherTransport = NewSender(TEXT("Loopback"));
+
+	FO3DSenderOptionTarget Target(Template);
+	TestTrue(TEXT("The commit changes the template"), Target.CommitOption(PortKey, TEXT("1234")));
+	TestEqual(TEXT("Template"), Template->GetTransportOption(PortKey), FString(TEXT("1234")));
+	TestEqual(TEXT("An instance with the old value follows"), Follower->GetTransportOption(PortKey), FString(TEXT("1234")));
+	TestEqual(TEXT("An instance with a value of its own keeps it"), WithOwnValue->GetTransportOption(PortKey), FString(TEXT("2222")));
+	TestFalse(TEXT("An instance on another transport is left alone"), OnOtherTransport->TransportOptions.Contains(PortKey));
+
+	TestTrue(TEXT("Undo succeeds"), GEditor->UndoTransaction());
+	TestFalse(TEXT("Undo restores the instance with the template"), Follower->TransportOptions.Contains(PortKey));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DSenderDetailsMultiSelectTest, "Open3DBroadcast.Editor.SenderDetails.MultiSelectKeepsTransports",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FO3DSenderDetailsMultiSelectTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DPanelTestUtil;
+	const FScopedPanelTestTransport Scope;
+
+	UO3DSenderComponent* First = NewSender(TransportName);
+	UO3DSenderComponent* Second = NewSender(TEXT("Loopback"));
+
+	FPropertyEditorModule& PropertyModule = FModuleManager::LoadModuleChecked<FPropertyEditorModule>("PropertyEditor");
+	FDetailsViewArgs Args;
+	Args.NameAreaSettings = FDetailsViewArgs::HideNameArea;
+	const TSharedRef<IDetailsView> View = PropertyModule.CreateDetailView(Args);
+	View->SetObjects(TArray<UObject*>{ First, Second });
+
+	TestEqual(TEXT("First keeps its transport"), First->GetTransportName(), FName(TransportName));
+	TestEqual(TEXT("Second keeps its transport"), Second->GetTransportName(), FName(TEXT("Loopback")));
 	return true;
 }
 

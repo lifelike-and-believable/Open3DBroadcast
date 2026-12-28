@@ -42,7 +42,7 @@ Open these in the firewall of the machine that listens. A receiver and sender on
 |---|---|---|---|
 | Loopback | none | | In-process only, sender and receiver in the same editor or game. |
 | TCP | 17700 | The sender | It serves one receiver at a time. |
-| UDP | 17800 | The receiver | The sender sends to it. Optional broadcast; no multicast. |
+| UDP | 17800 | The receiver | The sender sends to it. Broadcast and IPv4 multicast are optional. |
 | NNG | 6000 (pub/sub), 7000 (pair), 8000 (push/pull) | By mode: the pub and pair sender, the pull receiver | TCP only. |
 | MoQ | none locally | The relay | Outbound QUIC (UDP) to the relay's port. |
 | WebRTC | none locally | The LiveKit server | Outbound WSS, usually port 443, plus the TURN fallback the server offers. |
@@ -58,9 +58,10 @@ Open these in the firewall of the machine that listens. A receiver and sender on
 
 ## Features
 
-- A sender component that captures a skeletal mesh's pose, curves and, optionally, microphone audio, and streams them.
+- A sender component that captures a skeletal mesh's pose, curves and, optionally, audio (the game's mix or a microphone), and streams them.
 - A LiveLink source that receives streams and drives animation through LiveLink.
 - Transports: Loopback, TCP, UDP, NNG, MoQ (Experimental) and WebRTC (LiveKit).
+- Video beside the animation, over MoQ and WebRTC (Experimental): a component that sends a texture and one that shows what arrives.
 - A control channel for sending values and events alongside the animation.
 - Blueprint access to the sender, the receiver and the control channel.
 - Everything it compiles or links is in the plugin: no external dependencies or pre-build steps.

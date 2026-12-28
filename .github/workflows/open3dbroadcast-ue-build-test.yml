@@ -65,14 +65,15 @@ jobs:
           lfs: true
           submodules: false
 
-      # Release only: the .uplugin files the release gate stamped with the tag's version (WP-R2,
-      # BC-5), so the package, the tests and the Fab zip all carry it.
-      - name: Download the version-stamped .uplugin files
+      # Release only: the .uplugin file the release gate stamped with the tag's version (WP-R2,
+      # BC-5), so the package, the tests and the Fab zip all carry it. An artifact of one file has
+      # no folders in it, so the path is the plugin's own folder.
+      - name: Download the version-stamped .uplugin file
         if: inputs.version != ''
         uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.uplugin-artifact }}
-          path: ProjectSandbox/Plugins
+          path: ProjectSandbox/Plugins/Open3DBroadcast
 
       - name: Check the stamped version
         if: inputs.version != ''
