@@ -277,12 +277,13 @@ While idle for `tcp.keepalive` ms the sender writes a keepalive frame whose payl
 - Room-based: senders and receivers join a LiveKit room through a LiveKit server, which handles signalling and NAT traversal
 - Mocap and control travel as LiveKit data; control uses the `__o3d.ctl` label
 - Audio is published as LiveKit audio tracks; LiveKit encodes and decodes it with Opus
+- Video (Experimental) is published as LiveKit video tracks; LiveKit encodes and decodes it
 
 **Threading Model**:
 - **Event-driven** via LiveKit FFI callbacks on LiveKit's threads
-- **Sender**: `SendSerialized` and `SendControl` hand each message to LiveKit on the caller's thread; LiveKit's refusal is the backpressure (`DroppedBackpressure`). No send queue or worker
+- **Sender**: `SendSerialized` queues the frame, and a worker thread hands it to LiveKit. While the worker is behind, the oldest frames beyond 16 waiting are dropped (never a full sync), and at 32 the newest is refused (`DroppedBackpressure`). `SendControl` hands the message to LiveKit on the caller's thread
 - **Receiver**: the data callback puts frames (refuse-newest, 16 MiB) and control (1,024 envelopes) on hand-off queues; `Poll` delivers them through `FO3DUnifiedReceiveDemux`. Audio goes from the audio callback straight to the sink
-- **Reconnect**: LiveKit's own on the sender; on the receiver a no-data watchdog recreates the client
+- **Reconnect**: LiveKit's own on both ends. A receiver can also recreate the client after a time without data (`webrtc.reconnect_timeout`, off by default)
 
 **Connection Model**:
 - **Room-based**: senders and receivers are participants of one room
@@ -339,7 +340,7 @@ While idle for `tcp.keepalive` ms the sender writes a keepalive frame whose payl
 - `connect_timeout` - Seconds before an unfinished connection attempt is abandoned and retried (1 to 120, default 15)
 - `moq.session` - The `<session>` part of the default namespace
 
-The defaults differ between the ends, so set the namespace and the track name on both. Start a custom namespace with `mocap/`: the transport then puts audio on `audio/...` and control on `control/...` with the same rest of the namespace.
+The defaults are the same on both ends. If you change the namespace or the track name, change it on both. Start a custom namespace with `mocap/`: the transport then puts audio on `audio/...` and control on `control/...` with the same rest of the namespace.
 
 **Audio**:
 - The shared `FO3DQueuedSenderAudioSink`, as on Loopback, TCP, UDP and NNG
@@ -367,9 +368,10 @@ The defaults differ between the ends, so set the namespace and the track name on
 | **Core Interfaces** | Yes | Yes | Yes | Yes | Yes | Yes |
 | **Send serialized frames** | Yes | Yes | Yes | Yes | Yes | Yes |
 | **Audio Support** | Yes | Yes | Yes | Yes | Yes | Yes |
+| **Video (Experimental)** | No | No | No | No | Yes, LiveKit video tracks | Yes, `video/` track |
 | **Control (events and values)** | Yes, own queue | Yes, in-band | Yes, in-band | Yes, in-band | Yes, `__o3d.ctl` data label | Yes, `control/` track |
 | **Stats Reporting** | Yes | Yes | Yes | Yes | Yes | Yes |
-| **Backpressure Handling** | Queue, refuses new frames | Queue, refuses new frames | Queue, refuses new frames | Queue, drops oldest frames | LiveKit refuses | Queue, refuses new frames |
+| **Backpressure Handling** | Queue, refuses new frames | Queue, refuses new frames | Queue, refuses new frames | Queue, drops oldest frames | Queue, drops oldest frames | Queue, refuses new frames |
 | **Reconnection** | N/A | Automatic | Automatic (receiver) | N/A | Automatic | Automatic |
 | **Multiple Receivers** | Yes, per channel | Pub/Sub: yes | No, one at a time | Yes, by multicast or broadcast | Yes, room | Yes, relay fan-out |
 | **Reliable, Ordered Delivery** | Yes | Pair, Push/Pull: yes. Pub/Sub: no | Yes | No | Yes; no with `webrtc.prefer_lossy` | No |
@@ -484,7 +486,8 @@ it applies equally to every transport in this document.
 
 ### WebRTC
 - **Connection failures**: LiveKit reconnects
-- **Send refused by LiveKit**: `DroppedBackpressure`, counted in `DroppedFrames` and `SendErrors`
+- **Queue overflow**: the oldest waiting frames are dropped and counted; callers are refused only at twice the soft cap
+- **Send refused by LiveKit**: the frame is dropped, counted in `DroppedFrames` and `SendErrors`, and a full sync follows
 - **Frame larger than 15,000 bytes**: refused (`TooLarge`); the transport logs an error and the sender component a warning
 - **Receiver backlog**: frames beyond 16 MiB waiting for `Poll` are refused and counted in `DroppedFrames`
 - **Token expiry**: with automatic token fetch the token is refreshed before it expires; a manual token must be replaced by you
@@ -510,7 +513,7 @@ it applies equally to every transport in this document.
 | **NNG** | LAN round trip | Send queue (4 MiB by default) |
 | **TCP** | LAN round trip; a lost packet holds back the frames after it | Send queue (4 MiB by default) and the receiver's hand-off queue |
 | **UDP** | LAN round trip; nothing waits for a lost datagram | Up to 4 frames waiting (oldest dropped) |
-| **WebRTC** | Path through the LiveKit server, plus LiveKit's buffering | Inside LiveKit |
+| **WebRTC** | Path through the LiveKit server, plus LiveKit's buffering | Up to 16 frames waiting (oldest dropped), and inside LiveKit |
 | **MoQ** | Path from the sender to the relay to the receiver | Send queue (8 MiB by default) and moq-ffi |
 
 **Notes**:
@@ -603,7 +606,7 @@ Sender->StartCapture();
 - **NNG**: Send worker thread, synchronous receive polling over NNG's own I/O threads
 - **TCP**: Send worker thread and receive worker thread; delivery from `Poll`
 - **UDP**: Send worker thread, synchronous receive polling
-- **WebRTC**: LiveKit callbacks; sends on the caller's thread, receive hand-off to `Poll`
+- **WebRTC**: Send worker thread, LiveKit callbacks, receive hand-off to `Poll`
 - **MoQ**: Send worker thread, a dispatcher thread for the FFI, delivery from `Poll`
 
 ### Network Topology

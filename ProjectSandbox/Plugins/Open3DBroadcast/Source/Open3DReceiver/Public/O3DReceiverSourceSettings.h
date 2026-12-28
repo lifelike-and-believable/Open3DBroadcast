@@ -50,7 +50,7 @@ public:
     FName AudioCodec = NAME_None;
 
     /**
-     * Experimental. Receive video from transports that carry it (MoQ), for the Remote Video
+     * Experimental. Receive video from transports that carry it (MoQ, WebRTC), for the Remote Video
      * components of this source's runtime context (Open3DVideo). Off by default: on MoQ it
      * subscribes to the sender's video track, which costs the bandwidth of the stream. Applies
      * when the transport starts.
