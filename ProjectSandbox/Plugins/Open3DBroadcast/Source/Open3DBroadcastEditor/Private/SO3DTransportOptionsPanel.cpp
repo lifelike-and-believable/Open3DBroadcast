@@ -470,10 +470,10 @@ void SO3DTransportOptionsPanel::HandleBoolChanged(ECheckBoxState NewState, int32
 	CommitFieldAt(FieldIndex, NewState == ECheckBoxState::Checked ? TEXT("true") : TEXT("false"));
 }
 
-void SO3DTransportOptionsPanel::HandleEnumChanged(TSharedPtr<FO3DTransportOptionEnumValue> NewSelection, ESelectInfo::Type SelectInfo, int32 FieldIndex)
+void SO3DTransportOptionsPanel::HandleEnumChanged(TSharedPtr<FO3DTransportOptionEnumValue> NewSelection, ESelectInfo::Type /*SelectInfo*/, int32 FieldIndex)
 {
-	// Direct is a programmatic selection, not the user's.
-	if (SelectInfo == ESelectInfo::Direct || !NewSelection.IsValid())
+	// Every selection here is the user's, also Direct: Up and Down on the closed combo pass it.
+	if (!NewSelection.IsValid())
 	{
 		return;
 	}

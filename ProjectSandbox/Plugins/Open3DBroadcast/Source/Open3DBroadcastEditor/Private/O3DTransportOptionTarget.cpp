@@ -128,11 +128,35 @@ UObject* FO3DSenderOptionTarget::GetObject() const
 
 void FO3DSenderOptionTarget::WriteOption(const FString& Key, const FString& Value)
 {
-	if (UO3DSenderComponent* Component = WeakComponent.Get())
+	UO3DSenderComponent* Component = WeakComponent.Get();
+	if (!Component)
 	{
-		// The component's setter: an empty value removes the key, a secret key never lands here
-		// (CommitOption refuses secret keys).
-		Component->SetTransportOption(Key, Value);
+		return;
+	}
+
+	// The Details panel passes an edit of a Blueprint's component on to the placed instances that
+	// still have the old value. This write goes around the property system, so it has to do the
+	// same, or the instances keep the old option while Transport itself follows the Blueprint.
+	const FString OldValue = Component->GetTransportOption(Key);
+	TArray<UObject*> Instances;
+	if (Component->IsTemplate())
+	{
+		Component->GetArchetypeInstances(Instances);
+	}
+
+	// The component's setter: an empty value removes the key, a secret key never lands here
+	// (CommitOption refuses secret keys).
+	Component->SetTransportOption(Key, Value);
+
+	for (UObject* Object : Instances)
+	{
+		UO3DSenderComponent* Instance = Cast<UO3DSenderComponent>(Object);
+		if (Instance
+			&& Instance->GetTransportName() == Component->GetTransportName()
+			&& Instance->GetTransportOption(Key).Equals(OldValue, ESearchCase::CaseSensitive))
+		{
+			Instance->SetTransportOption(Key, Value);
+		}
 	}
 }
 

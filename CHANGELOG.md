@@ -753,6 +753,20 @@ implements the video seams of WP-V2 and changes none of them.
 
 ### Fixed
 
+- **Editor panels** (independent review, 2026-12-28). Not yet built or run in the editor.
+  - A transport option edited on a Blueprint's sender component now reaches the placed instances
+    that still have the old value, as every other property does. Before, only **Transport**
+    followed the Blueprint: placed actors kept their old host, port or track name.
+  - Opening the Details panel on several sender components with different transports no longer
+    writes the first one's transport to all of them. The row shows **Multiple Values** until you
+    pick one.
+  - Up and Down on a closed drop-down now change the value: the transport options' choices, and
+    **Transport** and **Audio Codec** in the receiver's **Add Source** panel. Before, the list
+    moved and the setting did not.
+  - Undoing a transport change in the **Add Source** panel brings back that transport's option rows.
+  - Tests: `Open3DBroadcast.Editor.OptionsPanel.TemplateEditReachesInstances`,
+    `Open3DBroadcast.Editor.SenderDetails.MultiSelectKeepsTransports`. The `plugin` test floor
+    rises by 2, to 692.
 - **WebRTC: a second video track is sent in the codec it asked for** (WP-F12; livekit_ffi
   v0.6.1). On LiveKit Cloud, a video track published on a connection after another one with a
   different codec was answered with, and sent as, the first track's codec. The LiveKit SFU takes

@@ -236,6 +236,15 @@ void SO3DReceiverSourceFactoryPanel::HandleSettingsPropertyChanged(const FProper
 	}
 }
 
+void SO3DReceiverSourceFactoryPanel::PostUndo(bool bSuccess)
+{
+	// Undo restores the settings without a property change event, so mirror them here: after an
+	// undone transport change the option rows would still be the other transport's.
+	RefreshTransportOptions();
+	RefreshTransportCustomization();
+	SyncAudioCodecSelection();
+}
+
 bool SO3DReceiverSourceFactoryPanel::HandleIsPropertyVisible(const FPropertyAndParent& PropertyAndParent) const
 {
 	const FProperty& Property = PropertyAndParent.Property;
@@ -326,6 +335,7 @@ void SO3DReceiverSourceFactoryPanel::SyncAudioCodecSelection()
 		return;
 	}
 
+	const TGuardValue<bool> SyncGuard(bSyncingCombos, true);
 	const FName CurrentCodec = SourceSettingsObject.IsValid() ? SourceSettingsObject->Settings.AudioCodec : NAME_None;
 
 	TSharedPtr<FName> MatchingItem;
@@ -353,10 +363,10 @@ void SO3DReceiverSourceFactoryPanel::SyncAudioCodecSelection()
 	}
 }
 
-void SO3DReceiverSourceFactoryPanel::HandleAudioCodecSelectionChanged(TSharedPtr<FName> NewSelection, ESelectInfo::Type SelectInfo)
+void SO3DReceiverSourceFactoryPanel::HandleAudioCodecSelectionChanged(TSharedPtr<FName> NewSelection, ESelectInfo::Type /*SelectInfo*/)
 {
-	// Direct is SyncAudioCodecSelection mirroring the stored value, not a user edit.
-	if (!SourceSettingsObject.IsValid() || SelectInfo == ESelectInfo::Direct)
+	// SelectInfo cannot tell a sync from an edit: Up and Down on the closed combo pass Direct too.
+	if (!SourceSettingsObject.IsValid() || bSyncingCombos)
 	{
 		return;
 	}
@@ -460,6 +470,7 @@ void SO3DReceiverSourceFactoryPanel::SyncTransportSelection()
 		return;
 	}
 
+	const TGuardValue<bool> SyncGuard(bSyncingCombos, true);
 	const FName CurrentSelection = GetCurrentTransportName();
 
 	TSharedPtr<FName> MatchingItem;
@@ -482,10 +493,10 @@ void SO3DReceiverSourceFactoryPanel::SyncTransportSelection()
 	}
 }
 
-void SO3DReceiverSourceFactoryPanel::HandleTransportSelectionChanged(TSharedPtr<FName> NewSelection, ESelectInfo::Type SelectInfo)
+void SO3DReceiverSourceFactoryPanel::HandleTransportSelectionChanged(TSharedPtr<FName> NewSelection, ESelectInfo::Type /*SelectInfo*/)
 {
-	// Direct is SyncTransportSelection mirroring the stored value, not a user edit.
-	if (!SourceSettingsObject.IsValid() || !NewSelection.IsValid() || SelectInfo == ESelectInfo::Direct)
+	// SelectInfo cannot tell a sync from an edit: Up and Down on the closed combo pass Direct too.
+	if (!SourceSettingsObject.IsValid() || !NewSelection.IsValid() || bSyncingCombos)
 	{
 		return;
 	}

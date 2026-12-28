@@ -36,6 +36,8 @@ private:
     TSharedRef<SWidget> GenerateTransportWidget(TSharedPtr<FName> InItem) const;
     FText GetSelectedTransportText() const;
     FName GetSelectedTransportName() const;
+    /** True when the selected components use different transports. */
+    bool HasMultipleTransports() const;
     EVisibility GetTransportCustomizationVisibility() const;
 
     /**
@@ -57,6 +59,8 @@ private:
     TSharedPtr<IPropertyHandle> TransportNameHandle;
     TSharedPtr<SComboBox<TSharedPtr<FName>>> TransportComboBox;
     TArray<TSharedPtr<FName>> TransportOptions;
+    /** True while SyncTransportComboSelection mirrors the stored value: that is not a user edit. */
+    bool bSyncingTransportCombo = false;
     /** Transport the current options panel was built for; the panel is rebuilt only when it changes. */
     FName BuiltPanelTransport = NAME_None;
     TWeakObjectPtr<UO3DSenderComponent> BuiltPanelComponent;

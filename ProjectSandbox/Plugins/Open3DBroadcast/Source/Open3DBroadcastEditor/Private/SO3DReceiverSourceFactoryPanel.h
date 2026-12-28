@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "EditorUndoClient.h"
 #include "LiveLinkSourceFactory.h"
 #include "O3DReceiverSourceSettings.h"
 #include "Types/SlateEnums.h"
@@ -25,7 +26,7 @@ struct FPropertyChangedEvent;
  * user presses Create Source. Transport and codec choices are undoable edits of that copy; the
  * transport options come from the transport's schema through SO3DTransportOptionsPanel.
  */
-class SO3DReceiverSourceFactoryPanel : public SCompoundWidget
+class SO3DReceiverSourceFactoryPanel : public SCompoundWidget, public FSelfRegisteringEditorUndoClient
 {
 public:
 	SLATE_BEGIN_ARGS(SO3DReceiverSourceFactoryPanel) {}
@@ -35,6 +36,10 @@ public:
 	void Construct(const FArguments& InArgs);
 
 	virtual bool SupportsKeyboardFocus() const override { return true; }
+
+	//~ FEditorUndoClient
+	virtual void PostUndo(bool bSuccess) override;
+	virtual void PostRedo(bool bSuccess) override { PostUndo(bSuccess); }
 
 private:
 	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
@@ -75,4 +80,6 @@ private:
 	TArray<TSharedPtr<FName>> TransportOptions;
 	TSharedPtr<SComboBox<TSharedPtr<FName>>> AudioCodecComboBox;
 	TArray<TSharedPtr<FName>> AudioCodecOptions;
+	/** True while a combo mirrors the stored value: that is not a user edit. */
+	bool bSyncingCombos = false;
 };
