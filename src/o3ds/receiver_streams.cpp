@@ -132,6 +132,12 @@ namespace O3DS
 		{
 			return;
 		}
+		if (stream.haveApplied && frameEpoch != stream.lastAppliedEpoch)
+		{
+			// A new session may come from another machine, or from the same one
+			// after its clock was set.
+			stream.clock = ClockOffsetEstimator();
+		}
 		stream.lastAppliedSeq = txSeq;
 		stream.lastAppliedEpoch = frameEpoch;
 		stream.haveApplied = true;

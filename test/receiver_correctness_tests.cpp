@@ -714,6 +714,21 @@ O3DS_TEST(LegacyOrdering_ResetDoesNotTouchGatedState)
 	O3DS_CHECK_EQ(stream.gate.Stats().dup_dropped, (uint64_t)1);
 }
 
+O3DS_TEST(NewSession_RestartsTheClockMapping)
+{
+	// The subject moves to another machine whose UTC clock is 3 s ahead. Its
+	// session has its own clock offset: keeping the old one would present its
+	// frames 3 s in the future and slew back over 15 s.
+	ReceiverStream stream;
+	const uint64_t recvUs = 20000000000ull;
+	NoteFrameApplied(stream, 10, 5);
+	stream.clock.Observe(recvUs - 1000, recvUs);
+
+	NoteFrameApplied(stream, 1, 6);
+	const uint64_t laterUs = recvUs + 5000000;
+	O3DS_CHECK_EQ(stream.clock.Observe(laterUs + 3000000, laterUs).mapped_presentation_time_us, laterUs);
+}
+
 // ---------------------------------------------------------------------------
 // Render-ahead once per real frame (RCV-10)
 // ---------------------------------------------------------------------------
