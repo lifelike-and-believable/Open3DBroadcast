@@ -84,7 +84,11 @@ namespace O3DS
 	//! backward. Senders should generate frame_epoch with
 	//! O3DS::NewSessionEpoch() (sequencing.h), which is best-effort
 	//! monotonic across restarts (derived from wall-clock seconds) - see
-	//! its own doc comment for the failure mode this doesn't cover.
+	//! its own doc comment. A new session can still start in a smaller epoch
+	//! (the subject moved to a machine whose clock is behind, or the clock
+	//! was set back before a restart), so a smaller epoch is taken as a new
+	//! session once no frame of the current one arrived for
+	//! Config::epoch_silence_s; dropping it would blackhole the stream.
 	//! Config::reset_backjump is used only as a fallback for streams that
 	//! never set frame_epoch (legacy senders): once a stream has shown a
 	//! non-zero epoch, the backjump heuristic is not consulted again for it.
@@ -107,6 +111,7 @@ namespace O3DS
 			double max_delay_s = 0.05;      // max time to wait on one gap, in the caller's `now_s` clock
 			uint64_t reset_backjump = 256;  // legacy-only (no frame_epoch) restart heuristic threshold
 			uint64_t max_forward_jump = 4096; // larger forward jumps need a confirming next frame (CORE-15); 0 disables
+			double epoch_silence_s = 2.0;   // silence of the current session after which a smaller epoch starts a new one
 		};
 
 		ReorderGate();
@@ -162,6 +167,7 @@ namespace O3DS
 
 		bool mHaveEpoch = false;
 		uint32_t mLastEpoch = 0;
+		double mLastEpochSeenS = 0.0;                 // now_s of the last frame of mLastEpoch
 
 		bool mHaveJumpCandidate = false;
 		Frame mJumpCandidate;                         // a frame beyond max_forward_jump awaiting confirmation (CORE-15)
