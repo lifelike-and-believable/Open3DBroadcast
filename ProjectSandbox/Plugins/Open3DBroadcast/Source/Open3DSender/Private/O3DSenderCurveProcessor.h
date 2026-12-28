@@ -21,6 +21,10 @@ public:
     void Reset();
     void InvalidateCache();
 
+    /**
+     * Builds the curve list when it is stale, and adds curves the animation produced that it does
+     * not hold yet. Names are never removed, so a curve that comes and goes changes the list once.
+     */
     void EnsureCurveCache(USkeletalMeshComponent* SkelComp);
 
     /**
@@ -34,6 +38,9 @@ public:
 
 private:
     void RefreshCurveCache(USkeletalMeshComponent* SkelComp);
+    void AddEvaluatedCurves(const USkeletalMeshComponent& SkelComp);
+    /** Sorts CurveNames and replaces CurveList with a new list of them. */
+    void PublishCurveList();
 
 private:
     TArray<FName> CurveNames;

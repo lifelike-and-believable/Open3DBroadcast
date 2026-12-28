@@ -7,7 +7,8 @@
 // known. The sender samples in TG_PostUpdateWork after the mesh's tick, so what it captures in a
 // frame must be that frame's pose, never the previous one.
 //
-// The same setup shows what is captured for bones the mesh does not evaluate.
+// The same setup shows what is captured for bones the mesh does not evaluate and for curves its
+// skeleton does not list.
 
 #include "O3DTestHarness.h"
 
@@ -238,6 +239,35 @@ bool FO3DSenderUnevaluatedBonesTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("Bone %d is at its reference offset"), BoneIndex),
 			Frame.BoneLocalTransforms[BoneIndex].GetTranslation().Equals(FVector(0.0, 0.0, 10.0), 1e-3));
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DSenderUnlistedCurveTest, "Open3DBroadcast.Sender.Curves.CapturesCurvesTheSkeletonDoesNotList", O3DB_TEST_FLAGS)
+bool FO3DSenderUnlistedCurveTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DSenderRootBoneTests;
+
+	FRootBoneTestWorld TestWorld;
+	UWorld* World = TestWorld.Get();
+	if (!TestNotNull(TEXT("A standalone game world"), World))
+	{
+		return false;
+	}
+
+	USkeletalMesh* MeshAsset = O3DTestSkeletalMesh::CreateChainMesh(GetTransientPackage(), 2, 1);
+	FO3DSPoseFrame Frame;
+	if (!TestTrue(TEXT("A frame was captured"), CaptureLastFrame(*World, MeshAsset, UO3DCurveMakerAnimInstance::StaticClass(), Frame))
+		|| !TestTrue(TEXT("With a curve list"), Frame.CurveList.IsValid()))
+	{
+		return false;
+	}
+	TestEqual(TEXT("The skeleton's curve and the animation's"), Frame.CurveList->Names.Num(), 2);
+	const int32 CurveIndex = Frame.CurveList->Names.Find(FName(O3DTestSkeletalMesh::UnlistedCurveName));
+	if (!TestTrue(TEXT("The curve only the animation knows is captured"), Frame.RawCurveValues.IsValidIndex(CurveIndex)))
+	{
+		return false;
+	}
+	TestEqual(TEXT("With its value"), Frame.RawCurveValues[CurveIndex], O3DTestSkeletalMesh::UnlistedCurveValue);
 	return true;
 }
 
