@@ -130,8 +130,8 @@ bool FO3DVideoI420ToBgraTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Y 235 is white"), Bgra[0] == 255 && Bgra[1] == 255 && Bgra[2] == 255);
 	O3DVideo::I420ToBgra(MakeI420(2, 2, 255, 128, 128), Bgra);
 	TestTrue(TEXT("Above 235 clamps"), Bgra[0] == 255 && Bgra[1] == 255 && Bgra[2] == 255);
-	// BT.709 limited-range red (Y 63, Cb 102, Cr 240): R saturates, G and B stay near 0.
-	O3DVideo::I420ToBgra(MakeI420(2, 2, 63, 102, 240), Bgra);
+	// BT.601 limited-range red (Y 82, Cb 90, Cr 240): R saturates, G and B stay near 0.
+	O3DVideo::I420ToBgra(MakeI420(2, 2, 82, 90, 240), Bgra);
 	TestTrue(TEXT("Red"), Bgra[0] == 0 && Bgra[1] <= 2 && Bgra[2] == 255);
 
 	FO3DDecodedVideoFrame Short = MakeI420(4, 4, 16, 128, 128);
@@ -169,8 +169,8 @@ bool FO3DVideoBgraToI420Test::RunTest(const FString& Parameters)
 		}
 		return Frame;
 	};
-	// Y, U, V of a uniform 2x2 frame of (R, G, B): BT.709 limited range, the values I420ToBgra
-	// takes back to the colour (its test reads Y 63, Cb 102, Cr 240 as red).
+	// Y, U, V of a uniform 2x2 frame of (R, G, B): BT.601 limited range, the values I420ToBgra
+	// takes back to the colour (its test reads Y 82, Cb 90, Cr 240 as red).
 	const auto Yuv = [this, &MakeFrame](const TCHAR* What, uint8 R, uint8 G, uint8 B, uint8 Y, uint8 U, uint8 V)
 	{
 		TArray<uint8> I420;
@@ -183,9 +183,9 @@ bool FO3DVideoBgraToI420Test::RunTest(const FString& Parameters)
 	Yuv(TEXT("Black"), 0, 0, 0, 16, 128, 128);
 	Yuv(TEXT("White"), 255, 255, 255, 235, 128, 128);
 	Yuv(TEXT("Grey"), 128, 128, 128, 126, 128, 128);
-	Yuv(TEXT("Red"), 255, 0, 0, 63, 102, 240);
-	Yuv(TEXT("Green"), 0, 255, 0, 172, 42, 26);
-	Yuv(TEXT("Blue"), 0, 0, 255, 32, 240, 118);
+	Yuv(TEXT("Red"), 255, 0, 0, 82, 90, 240);
+	Yuv(TEXT("Green"), 0, 255, 0, 144, 54, 34);
+	Yuv(TEXT("Blue"), 0, 0, 255, 41, 240, 110);
 
 	// Red over blue, two rows each: a chroma sample averages its 2x2 block.
 	FO3DVideoFrame Mixed = MakeFrame(2, 2, 255, 0, 0);
@@ -197,8 +197,8 @@ bool FO3DVideoBgraToI420Test::RunTest(const FString& Parameters)
 	}
 	TArray<uint8> I420;
 	O3DVideo::BgraToI420(Mixed, I420);
-	TestTrue(TEXT("Red rows keep red luma, blue rows blue"), I420[0] == 63 && I420[1] == 63 && I420[2] == 32 && I420[3] == 32);
-	TestTrue(TEXT("Chroma of the average (128, 0, 128)"), I420[4] == 171 && I420[5] == 179);
+	TestTrue(TEXT("Red rows keep red luma, blue rows blue"), I420[0] == 82 && I420[1] == 82 && I420[2] == 41 && I420[3] == 41);
+	TestTrue(TEXT("Chroma of the average (128, 0, 128)"), I420[4] == 165 && I420[5] == 175);
 
 	// Odd sizes: chroma is (Width + 1) / 2 by (Height + 1) / 2, packed with no padding.
 	TestTrue(TEXT("3x3 converted"), O3DVideo::BgraToI420(MakeFrame(3, 3, 255, 255, 255), I420));

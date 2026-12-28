@@ -147,7 +147,7 @@ void UO3DRemoteVideoComponent::ShowPicture(FO3DRemoteVideoPicture&& Picture)
 		{
 			return;
 		}
-		// The decoder's RGB is gamma encoded (BT.709), so the sampler linearizes it.
+		// The decoder's RGB is gamma encoded, so the sampler linearizes it.
 		NewTexture->SRGB = true;
 		// UpdateTextureRegions skips a streamable texture without calling the cleanup
 		// (Texture2D.cpp:1447-1450), which would leak each frame's pixels.
