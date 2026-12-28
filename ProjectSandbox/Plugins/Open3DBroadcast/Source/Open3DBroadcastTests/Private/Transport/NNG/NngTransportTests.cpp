@@ -464,7 +464,7 @@ bool FO3DNngPollBoundTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	constexpr int32 Messages = 100;
+	constexpr int32 Messages = 400;
 	TArray<uint8> Payload;
 	Payload.SetNumZeroed(16);
 	TArray<uint8> Envelope;
@@ -483,7 +483,9 @@ bool FO3DNngPollBoundTest::RunTest(const FString& Parameters)
 
 	ReceiverRef->Poll();
 	const int32 FirstPoll = Sink->Count.load();
-	TestTrue(*FString::Printf(TEXT("One Poll handled some messages (%d)"), FirstPoll), FirstPoll > 0);
+	// An editor in the background polls three times a second, so 128 is what one 60 Hz stream with
+	// audio and some headroom needs from one Poll there.
+	TestTrue(*FString::Printf(TEXT("One Poll keeps up with a background editor (%d)"), FirstPoll), FirstPoll >= 128);
 	TestTrue(*FString::Printf(TEXT("But not the whole flood (%d of %d)"), FirstPoll, Messages), FirstPoll < Messages);
 	return true;
 }

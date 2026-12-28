@@ -8,6 +8,7 @@
 #include "O3DRedact.h"
 #include "Transport/O3DTransportOptions.h"
 
+#include "Containers/Queue.h"
 #include "Logging/LogMacros.h"
 #include "HAL/PlatformTime.h"
 #include "O3DFfiContextRegistry.h"
@@ -32,6 +33,17 @@ namespace O3DNngReceiverPrivate
 {
     /** Largest message accepted. Also set as NNG_OPT_RECVMAXSZ, so NNG enforces it (TRB-42). */
     constexpr uint64 MaxPayloadBytes = 50ull * 1024ull * 1024ull;
+    /**
+     * Messages that wait for Poll, which drains them only once per tick (TRB-36). NNG counts its
+     * receive buffer in messages.
+     */
+    constexpr int32 MaxWaitingMessages = 1024;
+    /**
+     * Bounds one Poll as the TCP receiver does. An editor in the background ticks three times a
+     * second, so a smaller bound cannot keep up with one 60 Hz stream and its audio there.
+     */
+    constexpr int32 MaxMessagesPerPoll = 256;
+    constexpr int64 MaxBytesPerPoll = 8 * 1024 * 1024;
 
     /** Reopening a socket that failed to listen or dial: 0.1 s doubling to 5 s, as before WP-A1 PR 4d. */
     FO3DReconnectPolicySettings MakeReopenSettings()
@@ -50,7 +62,7 @@ namespace O3DNngReceiverPrivate
     }
 
     /** NNG pipe callback. `Context` is an opaque token, never a receiver pointer (TRB-42). */
-    void ReceiverPipeCallback(nng_pipe /*Pipe*/, nng_pipe_ev Event, void* Context)
+    void ReceiverPipeCallback(nng_pipe NngPipe, nng_pipe_ev Event, void* Context)
     {
         const TSharedPtr<FNngReceiverPipeContext, ESPMode::ThreadSafe> Pipe = GetReceiverPipeContextRegistry().Resolve(Context);
         if (!Pipe.IsValid())
@@ -58,30 +70,138 @@ namespace O3DNngReceiverPrivate
             return;
         }
 
-        if (Event == NNG_PIPE_EV_ADD_POST)
+        const int32 PipeId = nng_pipe_id(NngPipe);
+        if (Event == NNG_PIPE_EV_ADD_PRE)
         {
-            const int32 Count = Pipe->PipeCount.fetch_add(1) + 1;
-            Pipe->bConnected.store(true);
-            O3D_LOG(LogO3DNngReceiver, Log, "NNG receiver pipe added (count=%d)", Count);
+            Pipe->Pipes.OnAdding(PipeId);
+        }
+        else if (Event == NNG_PIPE_EV_ADD_POST)
+        {
+            if (Pipe->Pipes.OnAdded(PipeId))
+            {
+                Pipe->bConnected.store(true);
+                O3D_LOG(LogO3DNngReceiver, Log, "NNG receiver pipe added (count=%d)", Pipe->Pipes.Num());
+            }
         }
         else if (Event == NNG_PIPE_EV_REM_POST)
         {
-            const int32 Count = Pipe->PipeCount.fetch_sub(1) - 1;
-            if (Count <= 0)
+            if (!Pipe->Pipes.OnRemoved(PipeId))
+            {
+                if (Pipe->RefusedPeerLog.ShouldLog())
+                {
+                    O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver refused a connection. The other end's Mode does not match (Sub needs Pub, Pull needs Push, Pair needs Pair), or a Pair receiver already has its sender.");
+                }
+                return;
+            }
+            const int32 Count = Pipe->Pipes.Num();
+            if (Count == 0)
             {
                 Pipe->bConnected.store(Pipe->bConnectedWithoutPipes.load());
             }
-            O3D_LOG(LogO3DNngReceiver, Log, "NNG receiver pipe removed (count=%d)", FMath::Max(0, Count));
+            O3D_LOG(LogO3DNngReceiver, Log, "NNG receiver pipe removed (count=%d)", Count);
         }
     }
+
+    /**
+     * Receives for a Pull socket while nobody polls. Pull has no receive buffer: it holds one
+     * message per sender and reads the next from the network only once that one is taken, so
+     * polling it once per tick took one or two messages per tick, and mocap with audio fell
+     * further behind every second.
+     *
+     * One nng_aio receives, queues the message and receives again. At MaxWaitingMessages it stops
+     * until Poll takes one, so a slow receiver holds the sender back and nothing is lost.
+     */
+    class FNngPullPump
+    {
+    public:
+        ~FNngPullPump()
+        {
+            // Cancels the receive and waits for its callback, so nothing below is in use.
+            nng_aio_stop(Aio);
+            nng_aio_free(Aio);
+            nng_msg* Message = nullptr;
+            while (Waiting.Dequeue(Message))
+            {
+                nng_msg_free(Message);
+            }
+        }
+
+        int Start(nng_socket InSocket)
+        {
+            Socket = InSocket;
+            const int Ret = nng_aio_alloc(&Aio, &FNngPullPump::OnReceived, this);
+            if (Ret == 0)
+            {
+                nng_recv_aio(Socket, Aio);
+            }
+            return Ret;
+        }
+
+        /** Game thread. NNG_EAGAIN when nothing waits. */
+        int Receive(nng_msg*& OutMessage)
+        {
+            const bool bReceived = Waiting.Dequeue(OutMessage);
+            const int32 NumWaiting = bReceived ? NumMessages.fetch_sub(1) - 1 : NumMessages.load();
+            const int Error = bReceived ? 0 : LastError.exchange(0);
+            if (NumWaiting < MaxWaitingMessages && bIdle.exchange(false))
+            {
+                nng_recv_aio(Socket, Aio);
+            }
+            return bReceived ? 0 : (Error != 0 ? Error : static_cast<int>(NNG_EAGAIN));
+        }
+
+    private:
+        /** An NNG thread; never two at once, because the one nng_aio is started again only from here or while idle. */
+        static void OnReceived(void* Self)
+        {
+            FNngPullPump& Pump = *static_cast<FNngPullPump*>(Self);
+            const int Ret = nng_aio_result(Pump.Aio);
+            if (Ret == NNG_ECANCELED)
+            {
+                return; // the destructor
+            }
+            if (Ret != 0)
+            {
+                Pump.LastError.store(Ret);
+                Pump.bIdle.store(true);
+                return;
+            }
+            Pump.Waiting.Enqueue(nng_aio_get_msg(Pump.Aio));
+            if (Pump.NumMessages.fetch_add(1) + 1 < MaxWaitingMessages)
+            {
+                nng_recv_aio(Pump.Socket, Pump.Aio);
+            }
+            else
+            {
+                Pump.bIdle.store(true);
+            }
+        }
+
+        nng_socket Socket{ NNG_SOCKET_INITIALIZER };
+        nng_aio* Aio = nullptr;
+        TQueue<nng_msg*, EQueueMode::Spsc> Waiting;
+        std::atomic<int32> NumMessages{ 0 };
+        /** No receive is under way; Receive starts the next one. */
+        std::atomic<bool> bIdle{ false };
+        std::atomic<int> LastError{ 0 };
+    };
 }
 
 struct FO3DNngReceiver::FNngSocketWrapper
 {
     nng_socket Socket{ NNG_SOCKET_INITIALIZER };
+    /** Pull only. */
+    TUniquePtr<O3DNngReceiverPrivate::FNngPullPump> PullPump;
+
+    /** The next received message, which the caller frees; NNG_EAGAIN when there is none. */
+    int Receive(nng_msg*& OutMessage)
+    {
+        return PullPump.IsValid() ? PullPump->Receive(OutMessage) : nng_recvmsg(Socket, &OutMessage, NNG_FLAG_NONBLOCK);
+    }
 
     ~FNngSocketWrapper()
     {
+        PullPump.Reset();
         if (Socket.id != 0)
         {
             nng_close(Socket);
@@ -134,7 +254,7 @@ FO3DTransportResult FO3DNngReceiver::Initialize(const FO3DTransportConfig& Confi
     FramesReceived.store(0);
     BytesReceived.store(0);
     ReceiveErrors.store(0);
-    PipeContext->PipeCount.store(0);
+    PipeContext->Pipes.Reset();
     PipeContext->bConnectedWithoutPipes.store(Options.bListen);
     LastErrorLogTimestamp = 0.0;
 
@@ -226,8 +346,7 @@ void FO3DNngReceiver::Stop()
 }
 
 /**
- * Takes up to FramesPerPoll messages NNG already received (nng_recv, NNG_FLAG_NONBLOCK |
- * NNG_FLAG_ALLOC) and routes each through the demux. Counts every message once (TRB-42): mocap in
+ * Takes up to MaxMessagesPerPoll messages NNG already received and routes each through the demux. Counts every message once (TRB-42): mocap in
  * FramesReceived and BytesReceived, rejects (bad audio, malformed, too large) and receive errors
  * in ReceiveErrors. Reopens a socket that failed to listen or dial when the policy allows.
  */
@@ -250,17 +369,17 @@ int32 FO3DNngReceiver::Poll()
     // WP-R1 (TR-3): every message counts towards the bound, not only frames, so control,
     // keepalive, empty or malformed messages cannot keep the game thread in one Poll.
     int32 MessagesTaken = 0;
+    int64 BytesTaken = 0;
 
-    while (MessagesTaken < FO3DNngReceiver::FramesPerPoll && Socket)
+    while (MessagesTaken < O3DNngReceiverPrivate::MaxMessagesPerPoll && BytesTaken < O3DNngReceiverPrivate::MaxBytesPerPoll && Socket)
     {
-        ++MessagesTaken;
-        void* Buffer = nullptr;
-        size_t Size = 0;
-        const int Ret = nng_recv(Socket->Socket, &Buffer, &Size, NNG_FLAG_NONBLOCK | NNG_FLAG_ALLOC);
+        nng_msg* Message = nullptr;
+        const int Ret = Socket->Receive(Message);
         if (Ret == NNG_EAGAIN || Ret == NNG_ETIMEDOUT)
         {
             break;
         }
+        ++MessagesTaken;
 
         if (Ret != 0)
         {
@@ -268,9 +387,12 @@ int32 FO3DNngReceiver::Poll()
             break;
         }
 
+        const size_t Size = nng_msg_len(Message);
+        BytesTaken += static_cast<int64>(Size);
+        LastMessageTime = FPlatformTime::Seconds();
         if (Size == 0)
         {
-            nng_free(Buffer, Size);
+            nng_msg_free(Message);
             continue;
         }
 
@@ -281,14 +403,14 @@ int32 FO3DNngReceiver::Poll()
             {
                 O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver payload %llu bytes exceeds safety cap; dropping. %lld oversized since the last warning.", static_cast<unsigned long long>(Size), Suppressed);
             }
-            nng_free(Buffer, Size);
+            nng_msg_free(Message);
             ReceiveErrors.fetch_add(1);
             continue;
         }
 
         EO3DDemuxResult Result = EO3DDemuxResult::Malformed;
-        ProcessReceivedPayload(static_cast<const uint8*>(Buffer), static_cast<int32>(Size), &Result);
-        nng_free(Buffer, Size);
+        ProcessReceivedPayload(static_cast<const uint8*>(nng_msg_body(Message)), static_cast<int32>(Size), &Result);
+        nng_msg_free(Message);
 
         switch (Result)
         {
@@ -310,7 +432,24 @@ int32 FO3DNngReceiver::Poll()
         }
     }
 
+    // After the loop: a hitch longer than the limit leaves messages waiting, not a dead connection.
+    if (MessagesTaken == 0)
+    {
+        RedialIfQuiet();
+    }
     return FramesProcessed;
+}
+
+void FO3DNngReceiver::RedialIfQuiet()
+{
+    if (Options.bListen || Socket == nullptr || LastMessageTime <= 0.0 || PipeContext->Pipes.Num() == 0
+        || FPlatformTime::Seconds() - LastMessageTime < QuietRedialSeconds)
+    {
+        return;
+    }
+    O3D_LOG(LogO3DNngReceiver, Log, "NNG receiver got nothing for %.0f s; connecting to %ls again.", QuietRedialSeconds, *O3DRedact::Url(Options.CanonicalUri));
+    CloseSocket();
+    PipeContext->bConnected.store(false);
 }
 
 FO3DTransportStats FO3DNngReceiver::GetStats() const
@@ -327,7 +466,7 @@ void FO3DNngReceiver::UpdateConnectionState()
 {
     // Pipe events arrive on NNG threads that hold only the pipe context, so Poll turns the pipe
     // count into connection-state changes (ADR 0007 item 3), on the game thread.
-    const bool bHasPeer = Socket != nullptr && PipeContext->PipeCount.load() > 0;
+    const bool bHasPeer = Socket != nullptr && PipeContext->Pipes.Num() > 0;
     if (bHasPeer == bSawPeer)
     {
         return;
@@ -369,18 +508,6 @@ bool FO3DNngReceiver::OpenSocket(int32* OutNngError)
         {
             Ret = nng_socket_set(NewSocket->Socket, NNG_OPT_SUB_SUBSCRIBE, "", 0);
         }
-        if (Ret == 0)
-        {
-            // Receive buffer is an int counting messages (TRB-36). A sub socket drops messages
-            // that arrive while this queue is full, and Poll() drains it only once per tick.
-            constexpr int NngRecvBufMessages = 1024;
-            const int SetRecvBufRet = nng_socket_set_int(NewSocket->Socket, NNG_OPT_RECVBUF, NngRecvBufMessages);
-            if (SetRecvBufRet != 0)
-            {
-                O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver could not set receive buffer to %d messages (%d %ls)",
-                    NngRecvBufMessages, SetRecvBufRet, UTF8_TO_TCHAR(nng_strerror(SetRecvBufRet)));
-            }
-        }
         break;
     case O3DNNG::ENngMode::Pair:
         Ret = nng_pair1_open(&NewSocket->Socket);
@@ -392,6 +519,18 @@ bool FO3DNngReceiver::OpenSocket(int32* OutNngError)
         O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver unsupported mode %ls", *O3DNNG::ModeToString(Options.Mode));
         delete NewSocket;
         return false;
+    }
+
+    if (Ret == 0 && Options.Mode != O3DNNG::ENngMode::Pull)
+    {
+        // A sub socket drops messages that arrive while this buffer is full; a pair socket starts
+        // with no buffer at all and then hands Poll one or two messages per tick.
+        const int SetRecvBufRet = nng_socket_set_int(NewSocket->Socket, NNG_OPT_RECVBUF, O3DNngReceiverPrivate::MaxWaitingMessages);
+        if (SetRecvBufRet != 0)
+        {
+            O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver could not set receive buffer to %d messages (%d %ls)",
+                O3DNngReceiverPrivate::MaxWaitingMessages, SetRecvBufRet, UTF8_TO_TCHAR(nng_strerror(SetRecvBufRet)));
+        }
     }
 
     if (Ret == 0)
@@ -407,9 +546,13 @@ bool FO3DNngReceiver::OpenSocket(int32* OutNngError)
         }
 
         // Notifications are registered before listen/dial so the first pipe event is not missed.
-        PipeContext->PipeCount.store(0);
+        PipeContext->Pipes.Reset();
         PipeContext->bConnected.store(false);
-        const int AddNotify = nng_pipe_notify(NewSocket->Socket, NNG_PIPE_EV_ADD_POST, O3DNngReceiverPrivate::ReceiverPipeCallback, PipeToken);
+        int AddNotify = nng_pipe_notify(NewSocket->Socket, NNG_PIPE_EV_ADD_PRE, O3DNngReceiverPrivate::ReceiverPipeCallback, PipeToken);
+        if (AddNotify == 0)
+        {
+            AddNotify = nng_pipe_notify(NewSocket->Socket, NNG_PIPE_EV_ADD_POST, O3DNngReceiverPrivate::ReceiverPipeCallback, PipeToken);
+        }
         if (AddNotify != 0)
         {
             O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver pipe notify add failed (%d) %ls", AddNotify, UTF8_TO_TCHAR(nng_strerror(AddNotify)));
@@ -420,6 +563,15 @@ bool FO3DNngReceiver::OpenSocket(int32* OutNngError)
             O3D_LOG(LogO3DNngReceiver, Warning, "NNG receiver pipe notify remove failed (%d) %ls", RemoveNotify, UTF8_TO_TCHAR(nng_strerror(RemoveNotify)));
         }
 
+        if (Options.Mode == O3DNNG::ENngMode::Pull)
+        {
+            NewSocket->PullPump = MakeUnique<O3DNngReceiverPrivate::FNngPullPump>();
+            Ret = NewSocket->PullPump->Start(NewSocket->Socket);
+        }
+    }
+
+    if (Ret == 0)
+    {
         const FTCHARToUTF8 AddressUtf8(*Options.TcpAddress);
         if (Options.bListen)
         {
@@ -451,6 +603,7 @@ bool FO3DNngReceiver::OpenSocket(int32* OutNngError)
         PipeContext->bConnected.store(true);
     }
 
+    LastMessageTime = 0.0;
     Socket = NewSocket;
     return true;
 }

@@ -60,7 +60,7 @@ namespace O3DNngSenderPrivate
     }
 
     /** NNG pipe callback. `Context` is an opaque token, never a sender pointer (WP-S5). */
-    void SenderPipeCallback(nng_pipe /*Pipe*/, nng_pipe_ev Event, void* Context)
+    void SenderPipeCallback(nng_pipe NngPipe, nng_pipe_ev Event, void* Context)
     {
         const TSharedPtr<FNngSenderPipeContext, ESPMode::ThreadSafe> Pipe = GetSenderPipeContextRegistry().Resolve(Context);
         if (!Pipe.IsValid())
@@ -68,11 +68,19 @@ namespace O3DNngSenderPrivate
             return;
         }
 
-        if (Event == NNG_PIPE_EV_ADD_POST)
+        const int32 PipeId = nng_pipe_id(NngPipe);
+        if (Event == NNG_PIPE_EV_ADD_PRE)
         {
-            const int32 Count = Pipe->PipeCount.fetch_add(1) + 1;
+            Pipe->Pipes.OnAdding(PipeId);
+        }
+        else if (Event == NNG_PIPE_EV_ADD_POST)
+        {
+            if (!Pipe->Pipes.OnAdded(PipeId))
+            {
+                return;
+            }
             Pipe->bConnected.store(true);
-            O3D_LOG(LogO3DNngSender, Log, "NNG sender connection established (pipe count=%d)", Count);
+            O3D_LOG(LogO3DNngSender, Log, "NNG sender connection established (pipe count=%d)", Pipe->Pipes.Num());
 
             // ADR 0005 (vi): the new peer has no full Subject yet. Copied under the lock and
             // called outside it.
@@ -88,12 +96,20 @@ namespace O3DNngSenderPrivate
         }
         else if (Event == NNG_PIPE_EV_REM_POST)
         {
-            const int32 Count = Pipe->PipeCount.fetch_sub(1) - 1;
-            if (Count <= 0)
+            if (!Pipe->Pipes.OnRemoved(PipeId))
+            {
+                if (Pipe->RefusedPeerLog.ShouldLog())
+                {
+                    O3D_LOG(LogO3DNngSender, Warning, "NNG sender refused a connection. The other end's Mode does not match (Pub needs Sub, Push needs Pull, Pair needs Pair), or a Pair sender already has its receiver.");
+                }
+                return;
+            }
+            const int32 Count = Pipe->Pipes.Num();
+            if (Count == 0)
             {
                 Pipe->bConnected.store(Pipe->bConnectedWithoutPipes.load());
             }
-            O3D_LOG(LogO3DNngSender, Log, "NNG sender connection lost (pipe count=%d)", FMath::Max(0, Count));
+            O3D_LOG(LogO3DNngSender, Log, "NNG sender connection lost (pipe count=%d)", Count);
         }
     }
 }
@@ -192,7 +208,7 @@ FO3DTransportResult FO3DNngSender::Initialize(const FO3DTransportConfig& Config)
     BytesSent.store(0);
     DroppedFrames.store(0);
     SendErrors.store(0);
-    PipeContext->PipeCount.store(0);
+    PipeContext->Pipes.Reset();
     // A listening socket is ready without peers; a dialing one only once a pipe exists.
     PipeContext->bConnectedWithoutPipes.store(Options.bListen);
     LastErrorLogTimestamp = 0.0;
@@ -428,10 +444,14 @@ bool FO3DNngSender::OpenSocket(int32* OutNngError)
     {
         // Options and pipe notifications are set before listen/dial, so the first pipe event
         // cannot be missed and "connected" comes only from pipe events for a dialer (TRB-42).
-        PipeContext->PipeCount.store(0);
+        PipeContext->Pipes.Reset();
         PipeContext->bConnected.store(false);
 
-        const int NotifyAdd = nng_pipe_notify(NewSocket->Socket, NNG_PIPE_EV_ADD_POST, O3DNngSenderPrivate::SenderPipeCallback, PipeToken);
+        int NotifyAdd = nng_pipe_notify(NewSocket->Socket, NNG_PIPE_EV_ADD_PRE, O3DNngSenderPrivate::SenderPipeCallback, PipeToken);
+        if (NotifyAdd == 0)
+        {
+            NotifyAdd = nng_pipe_notify(NewSocket->Socket, NNG_PIPE_EV_ADD_POST, O3DNngSenderPrivate::SenderPipeCallback, PipeToken);
+        }
         if (NotifyAdd != 0)
         {
             O3D_LOG(LogO3DNngSender, Warning, "NNG sender pipe notify add failed (%d) %ls", NotifyAdd, UTF8_TO_TCHAR(nng_strerror(NotifyAdd)));
@@ -564,11 +584,23 @@ uint32 FO3DNngSender::RunWorkerIteration()
         return 0;
     }
 
+    // With no peer, a Push or Pair socket does not refuse a message: it keeps up to its send buffer of
+    // them, and a receiver or Repeater that appears later first plays seconds of old motion. Pub
+    // discards them itself.
+    if (Options.Mode != O3DNNG::ENngMode::Pub && PipeContext->Pipes.Num() == 0)
+    {
+        if (bFrame)
+        {
+            RecordSendDrop();
+        }
+        return 0;
+    }
+
     const int32 PayloadSize = Item.Bytes.Num();
     const int Ret = nng_send(Socket->Socket, Item.Bytes.GetData(), static_cast<size_t>(PayloadSize), NNG_FLAG_NONBLOCK);
     if (Ret == NNG_EAGAIN)
     {
-        // No peer ready, or NNG's own send buffer is full (TRB-34). This item is the oldest one
+        // NNG's own send buffer is full (TRB-34). This item is the oldest one
         // queued: drop it. It is never put back at the tail, which would reorder frames,
         // busy-spin while no peer exists and replay a stale backlog. Frames are counted.
         if (bFrame)
@@ -603,7 +635,7 @@ void FO3DNngSender::UpdateConnectionStateOnWorker()
 {
     // Pipe events arrive on NNG threads that hold only the pipe context, so the worker turns
     // the pipe count into connection-state changes (ADR 0007 item 3).
-    const bool bHasPeer = Socket != nullptr && PipeContext->PipeCount.load() > 0;
+    const bool bHasPeer = Socket != nullptr && PipeContext->Pipes.Num() > 0;
     if (bHasPeer == bWorkerSawPeer)
     {
         return;

@@ -13,6 +13,11 @@
 //   (push) a pull receiver that listens for the whole test, so no listener is reopened on one port
 //   (a closed NNG listener can linger); every 50th cycle waits until the sender is connected, so
 //   Stop also runs while frames reach a peer.
+// - OnePollTakesWhatArrived: in Pair and Push/Pull, messages keep arriving between two Polls, so one
+//   Poll takes them all and the delay does not grow.
+// - LatePeerGetsCurrentFrames: Pair and Push drop what is sent while no peer is connected.
+// - RefusedPeerKeepsTheState: a receiver in the wrong mode does not hide the right one.
+// - QuietConnectionIsDialedAgain: a dialing receiver whose data stopped connects again, once.
 // The worker is paused through a test hook rather than by relying on a slow network (HANDOFF
 // pitfall 14). No fixed sleeps: every wait polls a condition against a deadline.
 
@@ -29,6 +34,7 @@
 #include "HAL/Runnable.h"
 #include "HAL/RunnableThread.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/ScopeLock.h"
 #include "O3DUnifiedMessage.h"
 #include "Transport/O3DReceiverInterface.h"
@@ -163,8 +169,8 @@ namespace O3DNngBlocksTests
 	};
 
 	/**
-	 * A connected pair-mode sender (listens) and receiver (dials) on one ephemeral port. Setup
-	 * returns once a probe frame went through and nothing waits in the sender's queue.
+	 * A connected sender (listens) and receiver (dials) on one ephemeral port, in pair mode unless
+	 * told otherwise. Setup returns once a probe frame went through and nothing waits in the sender's queue.
 	 */
 	struct FNngBlocksPair
 	{
@@ -175,15 +181,15 @@ namespace O3DNngBlocksTests
 		TSharedRef<FNngBlocksControlSink, ESPMode::ThreadSafe> ControlSink = MakeShared<FNngBlocksControlSink, ESPMode::ThreadSafe>();
 		FO3DTransportConfig SenderConfig;
 
-		bool Setup(FAutomationTestBase& Test)
+		bool Setup(FAutomationTestBase& Test, const TCHAR* SenderMode = TEXT("pair"), const TCHAR* ReceiverMode = TEXT("pair"))
 		{
 			const int32 Port = O3DTests::FindFreeLoopbackPort(/*bTcp=*/true);
 			if (!Test.TestTrue(TEXT("Loopback TCP port allocated"), Port > 0))
 			{
 				return false;
 			}
-			SenderConfig = MakeNngConfig(true, TEXT("pair"), TEXT("server"), Port);
-			const FO3DTransportConfig ReceiverConfig = MakeNngConfig(false, TEXT("pair"), TEXT("client"), Port);
+			SenderConfig = MakeNngConfig(true, SenderMode, TEXT("server"), Port);
+			const FO3DTransportConfig ReceiverConfig = MakeNngConfig(false, ReceiverMode, TEXT("client"), Port);
 			if (!Test.TestTrue(TEXT("Sender initializes"), Sender->Initialize(SenderConfig).IsOk())
 				|| !Test.TestTrue(TEXT("Receiver initializes"), Receiver->Initialize(ReceiverConfig).IsOk()))
 			{
@@ -199,7 +205,7 @@ namespace O3DNngBlocksTests
 				return false;
 			}
 
-			// Probe until one arrives: a pair socket drops what it cannot hand to a peer yet.
+			// Probe until one arrives: the sender drops what it cannot hand to a peer yet.
 			const TArray<uint8> Probe = MakeIndexedFrame(-1, 64);
 			double NextProbe = 0.0;
 			const bool bConnected = PollNngReceiverFor(*Receiver, TimeoutSeconds, [this, &Probe, &NextProbe]()
@@ -384,6 +390,162 @@ bool FO3DNngAudioIndependentTest::RunTest(const FString& Parameters)
 	}));
 	TestEqual(TEXT("One audio frame"), Pair.AudioSink->Calls.load(), 1);
 	TestEqual(TEXT("One control payload"), Pair.ControlSink->Calls.load(), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DNngOnePollTest, "Open3DBroadcast.Transport.NNG.OnePollTakesWhatArrived", O3DB_TEST_FLAGS)
+bool FO3DNngOnePollTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DNngBlocksTests;
+	const TCHAR* const Modes[][2] = { { TEXT("pair"), TEXT("pair") }, { TEXT("push"), TEXT("pull") } };
+	for (const TCHAR* const (&Mode)[2] : Modes)
+	{
+		FNngBlocksPair Pair;
+		if (!Pair.Setup(*this, Mode[0], Mode[1]))
+		{
+			return false;
+		}
+		constexpr int32 NumFrames = 100;
+		const int64 SentBefore = Pair.Sender->GetStats().FramesSent;
+		for (int32 Index = 0; Index < NumFrames; ++Index)
+		{
+			const TArray<uint8> Frame = MakeIndexedFrame(Index, 256);
+			Pair.Sender->SendSerialized(FO3DSendPayload::MakeCopy(Frame.GetData(), Frame.Num(), TEXT("Backlog"), 0.0));
+		}
+		// Nothing polls while they arrive. Arrival cannot be seen from here, so it gets a second.
+		O3DTests::PollUntil(TimeoutSeconds, [&Pair, SentBefore]() { return Pair.Sender->GetStats().FramesSent - SentBefore >= NumFrames; });
+		const double Deadline = FPlatformTime::Seconds() + 1.0;
+		while (FPlatformTime::Seconds() < Deadline)
+		{
+			FPlatformProcess::YieldThread();
+		}
+
+		Pair.Receiver->Poll();
+		const TArray<int32> Received = ReceivedIndices(*Pair.Consumer);
+		TestEqual(*FString::Printf(TEXT("%s: one Poll takes every waiting frame"), Mode[0]), Received.Num(), NumFrames);
+		bool bInOrder = true;
+		for (int32 Index = 0; Index < Received.Num(); ++Index)
+		{
+			bInOrder &= Received[Index] == Index;
+		}
+		TestTrue(*FString::Printf(TEXT("%s: in order"), Mode[0]), bInOrder);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DNngLatePeerTest, "Open3DBroadcast.Transport.NNG.LatePeerGetsCurrentFrames", O3DB_TEST_FLAGS)
+bool FO3DNngLatePeerTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DNngBlocksTests;
+	// The sender starts first in both: Push dials an end that does not listen yet, Pair listens.
+	const TCHAR* const Cases[][4] = {
+		{ TEXT("push"), TEXT("client"), TEXT("pull"), TEXT("server") },
+		{ TEXT("pair"), TEXT("server"), TEXT("pair"), TEXT("client") } };
+	for (const TCHAR* const (&Case)[4] : Cases)
+	{
+		const int32 Port = O3DTests::FindFreeLoopbackPort(/*bTcp=*/true);
+		const TSharedRef<IOpen3DSender> Sender = O3DNngTesting::CreateSender();
+		const TSharedRef<IOpen3DReceiver> Receiver = O3DNngTesting::CreateReceiver();
+		const TSharedRef<FO3DRecordingFrameConsumer> Consumer = MakeShared<FO3DRecordingFrameConsumer>();
+		ON_SCOPE_EXIT { Receiver->Stop(); Sender->Stop(); };
+		if (!TestTrue(TEXT("Loopback TCP port allocated"), Port > 0)
+			|| !TestTrue(TEXT("Sender starts"), Sender->Initialize(MakeNngConfig(true, Case[0], Case[1], Port)).IsOk() && Sender->Start().IsOk()))
+		{
+			return false;
+		}
+
+		constexpr int32 NumOldFrames = 50;
+		for (int32 Index = 0; Index < NumOldFrames; ++Index)
+		{
+			const TArray<uint8> Frame = MakeIndexedFrame(Index, 256);
+			Sender->SendSerialized(FO3DSendPayload::MakeCopy(Frame.GetData(), Frame.Num(), TEXT("Old"), 0.0));
+		}
+		O3DTests::PollUntil(TimeoutSeconds, [&Sender]() { const FO3DTransportStats Stats = Sender->GetStats(); return Stats.FramesSent + Stats.DroppedFrames >= NumOldFrames; });
+		TestEqual(*FString::Printf(TEXT("%s: frames sent to nobody count as dropped"), Case[0]), Sender->GetStats().DroppedFrames, static_cast<int64>(NumOldFrames));
+
+		if (!TestTrue(TEXT("Receiver initializes"), Receiver->Initialize(MakeNngConfig(false, Case[2], Case[3], Port)).IsOk()))
+		{
+			return false;
+		}
+		Receiver->SetConsumer(Consumer);
+		if (!TestTrue(TEXT("Receiver starts"), Receiver->Start().IsOk()))
+		{
+			return false;
+		}
+		constexpr int32 FirstCurrentIndex = 1000;
+		int32 NextIndex = FirstCurrentIndex;
+		double NextSend = 0.0;
+		const bool bArrived = PollNngReceiverFor(*Receiver, TimeoutSeconds, [&Sender, &Consumer, &NextIndex, &NextSend]()
+		{
+			const double Now = FPlatformTime::Seconds();
+			if (Now >= NextSend)
+			{
+				NextSend = Now + 0.05;
+				const TArray<uint8> Frame = MakeIndexedFrame(NextIndex++, 256);
+				Sender->SendSerialized(FO3DSendPayload::MakeCopy(Frame.GetData(), Frame.Num(), TEXT("Current"), Now));
+			}
+			return Consumer->Num() > 0;
+		});
+		if (TestTrue(*FString::Printf(TEXT("%s: a frame arrives"), Case[0]), bArrived))
+		{
+			TestTrue(*FString::Printf(TEXT("%s: the first one is current, not old"), Case[0]), ReceivedIndices(*Consumer)[0] >= FirstCurrentIndex);
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DNngRefusedPeerTest, "Open3DBroadcast.Transport.NNG.RefusedPeerKeepsTheState", O3DB_TEST_FLAGS)
+bool FO3DNngRefusedPeerTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DNngBlocksTests;
+	AddExpectedError(TEXT("refused a connection"), EAutomationExpectedMessageFlags::Contains, 0);
+	const int32 Port = O3DTests::FindFreeLoopbackPort(/*bTcp=*/true);
+	const TSharedRef<IOpen3DSender> Sender = O3DNngTesting::CreateSender();
+	const TSharedRef<IOpen3DReceiver> Wrong = O3DNngTesting::CreateReceiver();
+	const TSharedRef<IOpen3DReceiver> Right = O3DNngTesting::CreateReceiver();
+	ON_SCOPE_EXIT { Wrong->Stop(); Right->Stop(); Sender->Stop(); };
+	Wrong->SetConsumer(MakeShared<FO3DRecordingFrameConsumer>());
+	Right->SetConsumer(MakeShared<FO3DRecordingFrameConsumer>());
+	if (!TestTrue(TEXT("Loopback TCP port allocated"), Port > 0)
+		|| !TestTrue(TEXT("Pub sender starts"), Sender->Initialize(MakeNngConfig(true, TEXT("pub"), TEXT("server"), Port)).IsOk() && Sender->Start().IsOk())
+		|| !TestTrue(TEXT("Pair receiver starts"), Wrong->Initialize(MakeNngConfig(false, TEXT("pair"), TEXT("client"), Port)).IsOk() && Wrong->Start().IsOk()))
+	{
+		return false;
+	}
+	// Refusals are not visible from here. NNG redials at least once a second, so this sees a few.
+	PollNngReceiverFor(*Wrong, 2.5, []() { return false; });
+	TestTrue(TEXT("The sender is not connected to it"), Sender->GetConnectionState() == EO3DConnectionState::Connecting);
+	TestTrue(TEXT("Nor is that receiver"), Wrong->GetConnectionState() == EO3DConnectionState::Connecting);
+
+	if (!TestTrue(TEXT("Sub receiver starts"), Right->Initialize(MakeNngConfig(false, TEXT("sub"), TEXT("client"), Port)).IsOk() && Right->Start().IsOk()))
+	{
+		return false;
+	}
+	TestTrue(TEXT("Both ends of the matching pair show Connected"), PollNngReceiverFor(*Right, TimeoutSeconds, [&Sender, &Right]()
+	{
+		return Sender->GetConnectionState() == EO3DConnectionState::Connected && Right->GetConnectionState() == EO3DConnectionState::Connected;
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DNngQuietRedialTest, "Open3DBroadcast.Transport.NNG.QuietConnectionIsDialedAgain", O3DB_TEST_FLAGS)
+bool FO3DNngQuietRedialTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DNngBlocksTests;
+	// A dead connection cannot be made on one machine without a proxy; one that only went quiet
+	// looks the same to the receiver.
+	FNngBlocksPair Pair;
+	O3DNngTesting::ReceiverSetQuietRedialSeconds(*Pair.Receiver, 0.5);
+	TSharedRef<std::atomic<int32>, ESPMode::ThreadSafe> Joined = MakeShared<std::atomic<int32>, ESPMode::ThreadSafe>(0);
+	Pair.Sender->SetPeerJoinedCallback([Joined]() { Joined->fetch_add(1); });
+	if (!Pair.Setup(*this, TEXT("pub"), TEXT("sub")))
+	{
+		return false;
+	}
+	TestTrue(TEXT("The receiver connects again after the data stops"), PollNngReceiverFor(*Pair.Receiver, TimeoutSeconds, [&Joined]() { return Joined->load() >= 2; }));
+	PollNngReceiverFor(*Pair.Receiver, 1.5, []() { return false; });
+	TestEqual(TEXT("Once: a connection that never had data is left alone"), Joined->load(), 2);
+	TestTrue(TEXT("And stays connected"), Pair.Receiver->GetConnectionState() == EO3DConnectionState::Connected);
 	return true;
 }
 

@@ -517,6 +517,7 @@ Every address defaults to `127.0.0.1`, so a sender and a receiver on one machine
 - Pub/Sub is rated unreliable. Pair and Push/Pull are reliable and ordered.
 - A subscriber receives every message the publisher sends. There are no subscription topics; a topic left in an old configuration is ignored with a warning.
 - Carries audio and control. No encryption and no authentication.
+- A lost connection comes back by itself. If the other machine lost power or its network cable, a receiver that dials notices after 10 seconds without data.
 
 **Use when:** several receivers on a LAN need the same stream (Pub/Sub), or one receiver needs a reliable link that either end can open (Pair, Push/Pull).
 

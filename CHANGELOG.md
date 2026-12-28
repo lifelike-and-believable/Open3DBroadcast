@@ -790,6 +790,23 @@ implements the video seams of WP-V2 and changes none of them.
   - **An O3D Remote Audio Component in its default mode says why it is silent**: one warning when a
     labelled stream arrives in Mix mode. Test:
     `Receiver.RemoteAudioComponent.DefaultModeWarnsAboutLabelledStream`.
+  - **NNG Pair and Pull receivers keep up with audio.** Both held one message per connection
+    between polls, so with audio on, playback fell further behind the longer it ran. They now
+    hold 1,024 like Subscriber, and one poll takes up to 256 messages or 8 MiB instead of 16
+    messages, which also fell behind in an unfocused editor. Tests:
+    `Transport.NNG.OnePollTakesWhatArrived`, `.PollIsBoundedForAnyMessage`.
+  - **An NNG receiver or Repeater that connects late gets current frames.** A Push or Pair sender
+    with nobody connected kept up to 1,024 messages and played them first. Test:
+    `Transport.NNG.LatePeerGetsCurrentFrames`.
+  - **An NNG receiver recovers when the sender's PC lost power or its network.** Nothing told it
+    that the connection was dead. A receiver that dials now reconnects after 10 s without a
+    message, once it has received one. Test: `Transport.NNG.QuietConnectionIsDialedAgain`.
+  - **A refused NNG connection no longer upsets the connection count**, in the plugin and the
+    Repeater. An end with the wrong mode made the count negative, so the sender or receiver could
+    say it was disconnected while it was not. The refusal is now a warning in the log. Tests:
+    `Transport.NNG.RefusedPeerKeepsTheState`, `core.repeater_tests`.
+  - **UDP multicast joins on the interface that Bind Address names.** It joined on the one the
+    system prefers, which can be another network adapter. No test: it needs two adapters.
 
 - **WebRTC: a second video track is sent in the codec it asked for** (WP-F12; livekit_ffi
   v0.6.1). On LiveKit Cloud, a video track published on a connection after another one with a

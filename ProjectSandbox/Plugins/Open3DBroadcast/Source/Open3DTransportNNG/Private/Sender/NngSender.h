@@ -10,7 +10,9 @@
 #include "Transport/O3DSendQueue.h"
 #include "Transport/O3DSenderAudioSinkBase.h"
 #include "Transport/O3DTransportWorker.h"
+#include "O3DLogThrottle.h"
 #include "Shared/NngHelpers.h"
+#include "Shared/NngPipeSet.h"
 #include "O3DPerformanceMetrics.h"
 #include "O3DRuntimeContext.h"
 
@@ -18,14 +20,16 @@
 
 /**
  * Context for the NNG pipe-notify callback, reached through an opaque token (TRF-12 pattern).
- * Holds atomics only, so an NNG thread may drop the last reference.
+ * Holds no pointer to the sender, so an NNG thread may drop the last reference.
  */
 struct FNngSenderPipeContext
 {
-    std::atomic<int32> PipeCount{0};
+    FNngPipeSet Pipes;
     std::atomic<bool> bConnected{false};
     /** True for listening/pub sockets, which stay "connected" with no pipes. */
     std::atomic<bool> bConnectedWithoutPipes{true};
+    /** A refused peer redials about once a second. */
+    FO3DLogThrottle RefusedPeerLog{30.0};
 
     /** IOpen3DSender::SetPeerJoinedCallback's callback, called for each added pipe (ADR 0005 (vi)). */
     FCriticalSection PeerJoinedLock;

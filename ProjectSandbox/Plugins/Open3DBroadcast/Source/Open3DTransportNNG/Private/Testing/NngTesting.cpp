@@ -18,6 +18,11 @@ struct FO3DNngReceiverTestAccessor
 	{
 		return Receiver.ProcessReceivedPayload(Bytes.GetData(), Bytes.Num());
 	}
+
+	static void SetQuietRedialSeconds(FO3DNngReceiver& Receiver, double Seconds)
+	{
+		Receiver.QuietRedialSeconds = Seconds;
+	}
 };
 
 namespace O3DNngTesting
@@ -35,6 +40,11 @@ namespace O3DNngTesting
 	bool ProcessReceivedPayload(IOpen3DReceiver& Receiver, const TArray<uint8>& Bytes)
 	{
 		return FO3DNngReceiverTestAccessor::ProcessReceivedPayload(static_cast<FO3DNngReceiver&>(Receiver), Bytes);
+	}
+
+	void ReceiverSetQuietRedialSeconds(IOpen3DReceiver& Receiver, double Seconds)
+	{
+		FO3DNngReceiverTestAccessor::SetQuietRedialSeconds(static_cast<FO3DNngReceiver&>(Receiver), Seconds);
 	}
 
 	void SenderSetWorkerPaused(IOpen3DSender& Sender, bool bPaused)
