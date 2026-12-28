@@ -77,10 +77,9 @@ Record pass or fail and paste the relevant log lines for each case into the PR.
   (with `TOKEN_TTL=180` the refresh starts about 120 s after connect).
 - Expect after about 120 s, on each side: `Fetching token...`, then
   `Applied refreshed LiveKit token`. There is no reconnect and the subject keeps animating.
-- If LiveKit's FFI does not support refresh, expect on the sender:
-  `lk_refresh_token failed ... The new token will be used on the next connect.` and on the
-  receiver: `... Reconnecting with the new token.` followed by a reconnect. Note which one you saw;
-  it tells us whether the shipped `livekit_ffi.dll` implements `lk_refresh_token`.
+- No `livekit_ffi.dll` so far implements `lk_refresh_token` (it returns 501), so expect
+  `lk_refresh_token failed (code=501) ... The new token will be used on the next connect.` on each
+  side instead, also without a reconnect: LiveKit renews a connected client's token itself.
 - Leave it running past 180 s (the first token's expiry). Streaming continues.
 
 ### 6. Token server down, then back (TRF-24)
@@ -161,5 +160,6 @@ apart (ADR 0011 Verification, WebRTC), and whether the real data channel keeps c
 
 ## Not covered here
 
-- Refresh fallback on the sender (a full reconnect) is not implemented; see the WP-S7 PR notes.
+- A reconnect just to apply a refreshed token: neither side does one (LiveKit renews a connected
+  client's token itself).
 - Token endpoint authentication and secret storage are WP-S9.

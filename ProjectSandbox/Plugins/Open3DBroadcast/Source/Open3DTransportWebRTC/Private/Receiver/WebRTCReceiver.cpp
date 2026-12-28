@@ -963,13 +963,14 @@ void FO3DWebRTCReceiver::ApplyRefreshedToken(const FString& InToken, uint64 Toke
         return;
     }
 
-    // livekit_ffi.h: "If not supported, returns error; fallback is disconnect + reconnect."
-    // The reconnect path recreates the client and connects with the current token. A token change
-    // is not a failure, so it does not wait for the backoff.
-    O3D_LOG(LogO3DWebRTCReceiver, Warning, "lk_refresh_token failed (code=%d): %ls. Reconnecting with the new token.",
+    // lk_refresh_token fails in every livekit_ffi release so far (501, backend_livekit.rs), so the
+    // header's fallback, disconnect and reconnect, would drop the picture, the sound and the motion
+    // at every refresh of a healthy session. LiveKit checks the token when a client joins and renews
+    // a connected client's token itself, so the receiver keeps the session, as the sender does, and
+    // the new token is used on the next connect.
+    O3D_LOG(LogO3DWebRTCReceiver, Log,
+        "lk_refresh_token failed (code=%d): %ls. The new token will be used on the next connect.",
         Result.code, *Ffi.TakeMessage(Result));
-    bReconnectScheduled = true;
-    Link->RequestReconnect();
 }
 
 void FO3DWebRTCReceiver::ProcessReconnectIfNeeded()

@@ -721,18 +721,19 @@ bool FWebRTCS7ReceiverRefreshTokenTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCS7ReceiverRefreshFallbackTest,
-	"Open3DBroadcast.Transport.WebRTC.Token.ReceiverRefreshFailureReconnects",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCS7ReceiverRefreshUnsupportedTest,
+	"Open3DBroadcast.Transport.WebRTC.Token.ReceiverRefreshFailureKeepsTheSession",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FWebRTCS7ReceiverRefreshFallbackTest::RunTest(const FString& Parameters)
+bool FWebRTCS7ReceiverRefreshUnsupportedTest::RunTest(const FString& Parameters)
 {
 #if PLATFORM_WINDOWS
 	using namespace WebRTCS7Test;
 	FFakeLiveKit Fake;
-	Fake.RefreshTokenResult = 101; // lk_refresh_token unsupported
+	Fake.RefreshTokenResult = 501; // what livekit_ffi always returns (backend_livekit.rs, lk_refresh_token)
+	double ClockOffset = 0.0;
 	const FFakeFetcherRef Fetcher = MakeShared<FFakeTokenFetcher, ESPMode::ThreadSafe>();
 	{
-		FO3DWebRTCReceiver Receiver(FFakeLiveKit::MakeApi(), MakeFetcherFactory(Fetcher));
+		FO3DWebRTCReceiver Receiver(FFakeLiveKit::MakeApi(), MakeFetcherFactory(Fetcher), [&ClockOffset]() { return FPlatformTime::Seconds() + ClockOffset; });
 		if (!TestTrue(TEXT("Initialize"), Receiver.Initialize(MakeAutoFetchConfig()).IsOk()))
 		{
 			return false;
@@ -749,16 +750,20 @@ bool FWebRTCS7ReceiverRefreshFallbackTest::RunTest(const FString& Parameters)
 		Receiver.Poll();
 
 		TestEqual(TEXT("lk_refresh_token was tried"), FirstClient->RefreshTokens.Num(), 1);
-		TestTrue(TEXT("Old client destroyed by the fallback reconnect"), FirstClient->bDestroyed);
-		TestEqual(TEXT("A new client was created"), Fake.Clients.Num(), 2);
+		TestFalse(TEXT("The session is kept"), FirstClient->bDestroyed);
+		TestEqual(TEXT("On the same client"), Fake.Clients.Num(), 1);
+		TestEqual(TEXT("Without another connect"), FirstClient->ConnectTokens.Num(), 1);
+		TestTrue(TEXT("Still connected"), Receiver.GetConnectionState() == EO3DConnectionState::Connected);
+
+		// LiveKit gives up later: the reconnect uses the refreshed token.
+		FirstClient->FireConnection(LkConnDisconnected);
+		Receiver.Poll();
+		ClockOffset += 1.3;
+		Receiver.Poll();
 		FFakeClient* SecondClient = Fake.LastClient();
-		if (SecondClient && SecondClient != FirstClient)
+		if (TestTrue(TEXT("Reconnects with a new client"), SecondClient && SecondClient != FirstClient && SecondClient->ConnectTokens.Num() == 1))
 		{
-			TestEqual(TEXT("Reconnect connects once"), SecondClient->ConnectTokens.Num(), 1);
-			if (SecondClient->ConnectTokens.Num() == 1)
-			{
-				TestEqual(TEXT("Reconnect uses the new token"), SecondClient->ConnectTokens[0], FString(TEXT("token-long")));
-			}
+			TestEqual(TEXT("With the new token"), SecondClient->ConnectTokens[0], FString(TEXT("token-long")));
 		}
 		Receiver.Stop();
 	}
