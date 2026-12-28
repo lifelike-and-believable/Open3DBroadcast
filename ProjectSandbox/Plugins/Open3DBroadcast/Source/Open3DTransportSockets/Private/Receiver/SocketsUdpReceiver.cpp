@@ -416,7 +416,10 @@ FO3DTransportResult FO3DSocketsUdpReceiver::CreateSocket()
 		TSharedRef<FInternetAddr> GroupAddr = SocketSubsystem->CreateInternetAddr();
 		bool bGroupValid = false;
 		GroupAddr->SetIp(*MulticastGroup, bGroupValid);
-		if (!bGroupValid || !Socket->JoinMulticastGroup(*GroupAddr))
+		// Without an interface the system joins on the one its routes prefer, which on a machine with
+		// several network adapters need not be the one Bind Address names.
+		const bool bOneInterface = BindTarget.Host != TEXT("0.0.0.0") && !O3DTransportOptions::IsLoopbackHost(BindTarget.Host);
+		if (!bGroupValid || !(bOneInterface ? Socket->JoinMulticastGroup(*GroupAddr, BindAddr) : Socket->JoinMulticastGroup(*GroupAddr)))
 		{
 			const ESocketErrors Error = SocketSubsystem->GetLastErrorCode();
 			O3D_LOG(LogSocketsUdpReceiver, Warning, "UDP receiver could not join multicast group %ls (socket error %d).", *MulticastGroup, static_cast<int32>(Error));
@@ -424,6 +427,7 @@ FO3DTransportResult FO3DSocketsUdpReceiver::CreateSocket()
 			return FO3DTransportResult::Error(EO3DTransportError::ConnectFailed, FString::Printf(TEXT("Could not join multicast group %s (socket error %d)."), *MulticastGroup, static_cast<int32>(Error)));
 		}
 		JoinedGroupAddr = GroupAddr;
+		JoinedInterfaceAddr = bOneInterface ? BindAddrPtr : nullptr;
 	}
 
 	O3D_LOG(LogSocketsUdpReceiver, Log, "UDP receiver listening on %ls:%d (multicast=%ls, allowed senders=%d, recvBuf=%d).",
@@ -440,9 +444,17 @@ void FO3DSocketsUdpReceiver::DestroySocket()
 {
 	if (Socket && JoinedGroupAddr.IsValid())
 	{
-		Socket->LeaveMulticastGroup(*JoinedGroupAddr);
+		if (JoinedInterfaceAddr.IsValid())
+		{
+			Socket->LeaveMulticastGroup(*JoinedGroupAddr, *JoinedInterfaceAddr);
+		}
+		else
+		{
+			Socket->LeaveMulticastGroup(*JoinedGroupAddr);
+		}
 	}
 	JoinedGroupAddr.Reset();
+	JoinedInterfaceAddr.Reset();
 	if (Socket && SocketSubsystem)
 	{
 		SocketSubsystem->DestroySocket(Socket);
