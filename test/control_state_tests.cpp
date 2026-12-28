@@ -329,6 +329,32 @@ O3DS_TEST(ControlPub_RefusedMessagesAreRetriedWithinTheWindow)
 	O3DS_CHECK(late.empty());
 }
 
+O3DS_TEST(ControlPub_MessageRefusedOnEveryTickIsDroppedAfterTheWindow)
+{
+	// No receiver connected: the transport refuses the event tick after tick.
+	// Each refusal must not restart the window, or an old cue fires whenever
+	// the link comes up.
+	PublisherConfig pc;
+	pc.retry_window_s = 0.5;
+	ControlPublisher pub(kSource, "TestSender", pc);
+	pub.Start(1000);
+	O3DS_CHECK(pub.FireEvent("light.cue", "", Value::MakeInt(12), SenderUs(0.0)) == PublishResult::Ok);
+
+	double lastAttemptS = 0.0;
+	for (double t = 0.0; t < 3.0; t += kDt)
+	{
+		std::vector<OutgoingMessage> out;
+		pub.Tick(t, SenderUs(t), 0, out);
+		for (const OutgoingMessage& m : out)
+		{
+			lastAttemptS = t;
+			pub.OnSendRefused(m, t);
+		}
+	}
+	O3DS_CHECK(lastAttemptS > 0.4);
+	O3DS_CHECK(lastAttemptS <= 0.5 + kDt);
+}
+
 // ---------------------------------------------------------------------------
 // Values: loss, reordering, late join, snapshots
 // ---------------------------------------------------------------------------
