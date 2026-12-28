@@ -219,6 +219,28 @@ O3DS_TEST(ConcealmentEngine_HorizonBound_StopsExtrapolatingAndHolds)
 	O3DS_CHECK_EQ(engine.Metrics().fallbackHoldCount, (uint64_t)2);
 }
 
+O3DS_TEST(ConcealmentEngine_LateFirstPoll_DoesNotExtrapolatePastTheHorizon)
+{
+	// A hitch: the presentation clock jumps half a second past the newest real
+	// frame before anything polls. The prediction must stop where it would have
+	// stopped with regular polling, not carry the motion across the whole gap.
+	ConcealmentConfig config;
+	config.starvationThresholdSeconds = 0.05;
+	config.maxConcealHorizonSeconds = 0.15;
+
+	ConcealmentEngine engine(std::make_unique<LinearPredictor>(), config);
+	engine.ObserveRealFrame(MakeSample(0.0, 1, 10.0, 2.0));
+	engine.ObserveRealFrame(MakeSample(0.02, 2, 10.0, 2.0));
+
+	PoseSample out;
+	O3DS_CHECK(engine.TryConceal(0.52, out));
+
+	const PoseSample limit = MakeSample(0.02 + 0.05 + 0.15, 3, 10.0, 2.0);
+	O3DS_CHECK(std::abs(out.translations[0].v[0] - limit.translations[0].v[0]) < 1.0e-6);
+	O3DS_CHECK_EQ(out.t, 0.52);
+	O3DS_CHECK_EQ(engine.Metrics().fallbackHoldCount, (uint64_t)1);
+}
+
 O3DS_TEST(ConcealmentEngine_LinearPredictor_BeatsHold_OnRecoveryMetrics)
 {
 	// Same dropped-frame scenario run through both predictors: constant
