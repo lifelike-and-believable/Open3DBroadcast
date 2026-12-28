@@ -22,8 +22,13 @@ enum class EMoQErrorCode : uint8
     Internal,
     Unsupported,
     BufferTooSmall,
+    /** moq_publish_data: the uplink is behind and the payload was not taken; the track stays good. */
+    Backlogged,
     Unknown
 };
+
+/** MOQ_ERROR_BACKLOGGED, which moq-ffi builds newer than the bundled v0.2.3 return and its header does not name yet. */
+inline constexpr int32 MoQResultCodeBacklogged = 8;
 
 /** Lightweight result helper used across the MoQ transport */
 struct FMoQResult

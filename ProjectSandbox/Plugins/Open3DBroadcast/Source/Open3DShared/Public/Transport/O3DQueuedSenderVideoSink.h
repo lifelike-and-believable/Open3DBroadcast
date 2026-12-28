@@ -19,7 +19,8 @@
  * a socket or FFI call.
  *
  * Drop to the next keyframe: when the queue refuses an access unit, its stream waits for a
- * keyframe. Until one is accepted, the stream's other access units are refused without being
+ * keyframe; when the transport's worker could not send one it had taken from the queue
+ * (FO3DSendQueue::NoteVideoDiscarded), every stream of the sink does. Until one is accepted, the stream's other access units are refused without being
  * queued (the decoder could not use them), and each refusal returns DroppedBackpressure so the
  * caller asks its encoder for a keyframe. Refused access units still take a frame seq, so a
  * receiver sees the gap. Mocap, audio and control are never refused for video: video has its own
@@ -46,6 +47,8 @@ private:
 	{
 		uint32 NextFrameSeq = 0;
 		bool bAwaitingKeyframe = false;
+		/** FO3DSendQueue::GetVideoDiscards when this stream last submitted. */
+		uint32 SeenDiscards = 0;
 	};
 
 	const FO3DAudioPublishStateRef State;

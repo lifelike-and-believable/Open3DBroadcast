@@ -35,6 +35,8 @@ namespace O3DMoQSenderPrivate
 	/** Idle wait of the worker; an Enqueue wakes it earlier. */
 	constexpr uint32 IdleWaitMs = 100;
 	constexpr uint32 PausedWaitMs = 5;
+	/** Wait before control the uplink could not take is tried again, when nothing else wakes the worker. */
+	constexpr uint32 HeldControlWaitMs = 20;
 
 	const TCHAR* TrackLabel(EO3DSendItemKind Kind)
 	{
@@ -508,6 +510,10 @@ EO3DSendResult FO3DMoQSender::SendControl(const uint8* Envelope, int32 Len)
 	{
 		return EO3DSendResult::NotConnected;
 	}
+	if (bControlHeld.load())
+	{
+		return EO3DSendResult::DroppedBackpressure; // the uplink is behind; the control publisher retries
+	}
 	return Queue->Enqueue(FO3DSendItem::MakeControl(TArray<uint8>(Envelope, Len)));
 }
 
@@ -898,6 +904,9 @@ void FO3DMoQSender::DrainQueue()
 	// dropped, as before WP-A1 PR 4e; audio and control do not (they are not frames).
 	check(!Worker.IsRunning());
 	DroppedFrames.fetch_add(Queue->Empty());
+	HeldControl.Reset();
+	bControlHeld.store(false);
+	bVideoAwaitingKeyframe = false;
 }
 
 void FO3DMoQSender::SetWorkerPausedForTesting(bool bPaused)
@@ -917,14 +926,14 @@ void FO3DMoQSender::SetWorkerPausedForTesting(bool bPaused)
 	}
 }
 
-bool FO3DMoQSender::PublishItem(const FO3DSendItem& Item)
+EMoQErrorCode FO3DMoQSender::PublishItem(const FO3DSendItem& Item)
 {
 	const ETrack Track = TrackOf(Item.Kind);
 	// TRF-9: publish on a snapshot taken under PublisherMutex, never on the shared member.
 	const TSharedPtr<FMoQPublisherHandle, ESPMode::ThreadSafe> Publisher = GetPublisher(Track);
 	if (!Publisher.IsValid() || !Publisher->IsValid())
 	{
-		return false;
+		return EMoQErrorCode::NotConnected;
 	}
 
 	// Audio, control and video use stream mode; mocap uses the configured mode.
@@ -932,6 +941,23 @@ bool FO3DMoQSender::PublishItem(const FO3DSendItem& Item)
 	const MoqDeliveryMode DeliveryMode = Track == ETrack::Mocap ? Options.DeliveryMode : MOQ_DELIVERY_STREAM;
 
 	const FMoQResult Wrapped = Publisher->Publish(Item.Bytes.GetData(), Item.Bytes.Num(), DeliveryMode);
+	if (Wrapped.Code == EMoQErrorCode::Backlogged)
+	{
+		// The uplink is slower than what is published. The track and the session are good, so
+		// nothing is announced again: the item is late already and what follows it is fresher.
+		if (Track == ETrack::Mocap)
+		{
+			DroppedFrames.fetch_add(1);
+			SenderMetrics->RecordTransportFrameDropped();
+		}
+		// Control is not lost: the worker holds it and tries again.
+		if (!bControl && O3DMoQSenderPrivate::ClaimLogSlot(LastDropLogTimeSeconds, kDropLogIntervalSeconds))
+		{
+			O3D_LOG(LogO3DMoQSender, Warning, "The connection to the MoQ relay is too slow for what is sent; dropping %ls until it catches up. Lower the video bitrate if this continues.",
+				O3DMoQSenderPrivate::TrackLabel(Item.Kind));
+		}
+		return Wrapped.Code;
+	}
 	if (!Wrapped.IsOk())
 	{
 		// Not a payload moq-ffi rejects (InvalidArgument), not a session that has ended
@@ -970,18 +996,18 @@ bool FO3DMoQSender::PublishItem(const FO3DSendItem& Item)
 		{
 			DroppedFrames.fetch_add(1);
 		}
-		return false;
+		return Wrapped.Code;
 	}
 
 	PublisherRecovery[static_cast<int32>(Track)].bPublished.store(true);
 	if (Track == ETrack::Audio || Track == ETrack::Video)
 	{
 		BytesSent.fetch_add(Item.Bytes.Num());
-		return true;
+		return EMoQErrorCode::Ok;
 	}
 	if (bControl)
 	{
-		return true;
+		return EMoQErrorCode::Ok;
 	}
 
 	FramesSent.fetch_add(1);
@@ -994,7 +1020,25 @@ bool FO3DMoQSender::PublishItem(const FO3DSendItem& Item)
 	LatencyStats.TotalLatencyMs += LatencyMs;
 	LatencyStats.Samples++;
 	LatencyStats.MaxLatencyMs = FMath::Max(LatencyStats.MaxLatencyMs, LatencyMs);
-	return true;
+	return EMoQErrorCode::Ok;
+}
+
+void FO3DMoQSender::RetryHeldControl()
+{
+	while (HeldControl.Num() > 0)
+	{
+		if (!IsPublisherReady(ETrack::Control))
+		{
+			HeldControl.Reset(); // the session ended: dropped, as anything queued is
+			break;
+		}
+		if (PublishItem(HeldControl[0]) == EMoQErrorCode::Backlogged)
+		{
+			break;
+		}
+		HeldControl.RemoveAt(0);
+	}
+	bControlHeld.store(HeldControl.Num() > 0);
 }
 
 uint32 FO3DMoQSender::RunWorkerIteration()
@@ -1007,6 +1051,8 @@ uint32 FO3DMoQSender::RunWorkerIteration()
 		return PausedWaitMs;
 	}
 
+	RetryHeldControl();
+
 	FO3DSendItem Item;
 	const bool bDequeued = Queue->Dequeue(Item);
 	for (int32 Discarded = Queue->ConsumeMocapDiscarded(); Discarded > 0; --Discarded)
@@ -1015,7 +1061,13 @@ uint32 FO3DMoQSender::RunWorkerIteration()
 	}
 	if (!bDequeued)
 	{
-		return IdleWaitMs;
+		return HeldControl.Num() > 0 ? HeldControlWaitMs : IdleWaitMs;
+	}
+
+	const bool bVideo = Item.Kind == EO3DSendItemKind::Video;
+	if (bVideo && bVideoAwaitingKeyframe && !Item.bKeyframe)
+	{
+		return 0; // no decoder could use it; the sink already asks for a keyframe
 	}
 
 	if (!IsPublisherReady(TrackOf(Item.Kind)))
@@ -1027,10 +1079,34 @@ uint32 FO3DMoQSender::RunWorkerIteration()
 			DroppedFrames.fetch_add(1);
 			SenderMetrics->RecordTransportFrameDropped();
 		}
+		if (bVideo)
+		{
+			bVideoAwaitingKeyframe = true;
+			Queue->NoteVideoDiscarded();
+		}
 		return 0;
 	}
 
-	PublishItem(Item);
+	if (Item.Kind == EO3DSendItemKind::Control && HeldControl.Num() > 0)
+	{
+		HeldControl.Add(MoveTemp(Item)); // behind the ones that wait, to keep the order
+		return 0;
+	}
+
+	const EMoQErrorCode Published = PublishItem(Item);
+	if (bVideo)
+	{
+		bVideoAwaitingKeyframe = Published != EMoQErrorCode::Ok;
+		if (bVideoAwaitingKeyframe)
+		{
+			Queue->NoteVideoDiscarded();
+		}
+	}
+	else if (Item.Kind == EO3DSendItemKind::Control && Published == EMoQErrorCode::Backlogged)
+	{
+		HeldControl.Add(MoveTemp(Item));
+		bControlHeld.store(true);
+	}
 	return 0;
 }
 

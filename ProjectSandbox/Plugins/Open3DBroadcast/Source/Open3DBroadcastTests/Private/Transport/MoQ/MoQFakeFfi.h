@@ -141,6 +141,25 @@ public:
 	}
 
 	/**
+	 * Makes moq_publish_data refuse everything on Namespace, as the Draft 18 moq-ffi after v0.2.3
+	 * does while a payload of that publisher has waited more than 500 ms to be sent
+	 * (backend_moq.rs, StreamGroups::is_backlogged): MOQ_ERROR_BACKLOGGED, the payload is not
+	 * taken, and the publisher and the session stay good.
+	 */
+	void SetBacklogged(const FString& Namespace, bool bBacklogged)
+	{
+		FScopeLock Lock(&Mutex);
+		if (bBacklogged)
+		{
+			BackloggedNamespaces.Add(Namespace);
+		}
+		else
+		{
+			BackloggedNamespaces.Remove(Namespace);
+		}
+	}
+
+	/**
 	 * Ends client ClientId's session on its own, on the calling thread, which plays the library
 	 * thread. moq_ffi.h (moq_connect, moq_last_error): the connection callback gets FAILED (session
 	 * error) or DISCONNECTED (clean close) on a library thread, with "Session ended: <reason>" set
@@ -324,6 +343,11 @@ public:
 					{
 						Self->SetLastErrorLocked(RefusalText());
 						return MoqResult{MOQ_ERROR_CONNECTION_FAILED, Self->AllocMessageLocked(RefusalText())};
+					}
+					if (Self->BackloggedNamespaces.Contains(Source.Namespace))
+					{
+						++Self->BacklogRefusals;
+						return MoqResult{static_cast<MoqResultCode>(8), Self->AllocMessageLocked("The connection cannot keep up")};
 					}
 					if (Source.DeliveryMode == MOQ_DELIVERY_DATAGRAM && NumBytes > DatagramPayloadLimit)
 					{
@@ -586,6 +610,7 @@ public:
 	}
 	int32 GetPublishersCreated() const { FScopeLock Lock(&Mutex); return PublishersCreated; }
 	int32 GetPublishersDestroyed() const { FScopeLock Lock(&Mutex); return PublishersDestroyed; }
+	int32 GetBacklogRefusals() const { FScopeLock Lock(&Mutex); return BacklogRefusals; }
 	int32 GetPublishCalls() const { FScopeLock Lock(&Mutex); return PublishCalls; }
 	/** Every publisher created so far, including destroyed ones, in creation order. */
 	TArray<FPublisher> GetPublishers() const { FScopeLock Lock(&Mutex); return Publishers; }
@@ -739,6 +764,7 @@ private:
 	TArray<FString> AnnounceLog;
 	TArray<FString> ConnectUrls;
 	TSet<FString> RefusedByRelay;
+	TSet<FString> BackloggedNamespaces;
 	TArray<TUniqueFunction<void()>> HeldWork;
 	/** Per-thread last error; a returned pointer stays valid until that thread's next error. */
 	TMap<uint32, TArray<ANSICHAR>> LastErrorByThread;
@@ -748,6 +774,7 @@ private:
 	int32 PublishersCreated = 0;
 	int32 PublishersDestroyed = 0;
 	int32 PublishCalls = 0;
+	int32 BacklogRefusals = 0;
 	int64 PublishedBytes = 0;
 	int32 StringsAllocated = 0;
 	int32 StringsFreed = 0;

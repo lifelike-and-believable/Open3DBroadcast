@@ -35,7 +35,8 @@
  * - Audio, control and video: the limits are hard caps; a full kind refuses the newest item.
  *   Queued audio, control and video are never discarded to make room for anything. A refused
  *   video item leaves its stream waiting for a keyframe; the sink that enqueues video handles that
- *   (FO3DQueuedSenderVideoSink), because the queue does not know the streams.
+ *   (FO3DQueuedSenderVideoSink), because the queue does not know the streams. The same goes for a
+ *   video item the consumer took and could not send: it says so with NoteVideoDiscarded.
  * - Age limit (TRB-14): with MaxAgeSeconds > 0, Dequeue discards mocap and audio items that waited
  *   longer. Control never expires here: its own TTL and snapshots handle staleness (ADR 0011).
  *   Video never expires here either: a discarded access unit would leave the rest of its group of
@@ -236,6 +237,15 @@ public:
 	 */
 	int32 ConsumeMocapDiscarded();
 
+	/**
+	 * Consumer thread: a video item it dequeued was not sent. Every video stream of the queue then
+	 * waits for a keyframe (FO3DQueuedSenderVideoSink reads the count), because the queue does not
+	 * know which stream lost the item.
+	 */
+	void NoteVideoDiscarded();
+	/** Any thread. Number of NoteVideoDiscarded calls so far. */
+	uint32 GetVideoDiscards() const;
+
 	/** Any thread. */
 	FO3DSendQueueStats GetStats() const;
 	int32 GetPendingItems(EO3DSendItemKind Kind) const;
@@ -270,6 +280,7 @@ private:
 	std::atomic<uint8> MocapOverflow{ static_cast<uint8>(EO3DMocapOverflow::DropOldest) };
 	std::atomic<double> MaxAgeSeconds{ 0.0 };
 	std::atomic<int32> MocapDiscardedSinceConsume{ 0 };
+	std::atomic<uint32> VideoDiscards{ 0 };
 	TQueue<FO3DSendItem, EQueueMode::Mpsc> Queue;
 	FEventRef WakeEvent{ EEventMode::AutoReset };
 };

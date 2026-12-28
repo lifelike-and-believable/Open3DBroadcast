@@ -118,6 +118,31 @@ bool FO3DQueuedVideoSinkDropToKeyframeTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// The transport's worker took an access unit from the queue and could not send it: the sink learns
+// of it with the next submit, and every stream waits, because the queue does not know whose it was.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DQueuedVideoSinkDiscardedByWorkerTest, "Open3DBroadcast.Shared.QueuedVideoSink.WorkerDiscardWaitsForKeyframe", O3DB_TEST_FLAGS)
+bool FO3DQueuedVideoSinkDiscardedByWorkerTest::RunTest(const FString& Parameters)
+{
+	using namespace O3DQueuedVideoSinkTests;
+	const TSharedRef<FO3DSendQueue, ESPMode::ThreadSafe> Queue = MakeShared<FO3DSendQueue, ESPMode::ThreadSafe>();
+	const FO3DAudioPublishStateRef State = MakeShared<FO3DAudioPublishState, ESPMode::ThreadSafe>(Queue);
+	State->Open();
+	const TSharedRef<FO3DQueuedSenderVideoSink, ESPMode::ThreadSafe> Sink = MakeShared<FO3DQueuedSenderVideoSink, ESPMode::ThreadSafe>(State, FGuid::NewGuid());
+
+	for (const TCHAR* Label : { TEXT("a"), TEXT("b") })
+	{
+		TestTrue(TEXT("Keyframe queued"), Sink->SubmitAccessUnit(MakeVideoAccessUnit(Label, true)) == EO3DSendResult::Queued);
+	}
+	Queue->NoteVideoDiscarded();
+	for (const TCHAR* Label : { TEXT("a"), TEXT("b") })
+	{
+		TestTrue(TEXT("A delta after the discard is refused"), Sink->SubmitAccessUnit(MakeVideoAccessUnit(Label, false)) == EO3DSendResult::DroppedBackpressure);
+		TestTrue(TEXT("...until a keyframe"), Sink->SubmitAccessUnit(MakeVideoAccessUnit(Label, true)) == EO3DSendResult::Queued);
+		TestTrue(TEXT("...and one discard is waited for once"), Sink->SubmitAccessUnit(MakeVideoAccessUnit(Label, false)) == EO3DSendResult::Queued);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FO3DQueuedVideoSinkGateTest, "Open3DBroadcast.Shared.QueuedVideoSink.LifetimeGate", O3DB_TEST_FLAGS)
 bool FO3DQueuedVideoSinkGateTest::RunTest(const FString& Parameters)
 {

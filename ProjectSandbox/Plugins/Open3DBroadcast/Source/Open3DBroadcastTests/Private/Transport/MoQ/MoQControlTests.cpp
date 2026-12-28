@@ -274,6 +274,63 @@ bool FMoQControlRoundTripTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// The uplink cannot keep up: control that was accepted is held and sent in order once there is
+// room, because an event goes out only once on a reliable transport (ADR 0011).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoQControlBacklogTest, "Open3DBroadcast.Transport.MoQ.Control.BacklogHoldsAcceptedControl", O3DB_TEST_FLAGS)
+bool FMoQControlBacklogTest::RunTest(const FString& Parameters)
+{
+	using namespace MoQControlTests;
+	MoQTesting::InitializeDispatcher();
+
+	const TSharedRef<FMoQFakeFfi, ESPMode::ThreadSafe> Fake = FMoQFakeFfi::Create();
+	const TSharedRef<FMoQControlRecordingSink, ESPMode::ThreadSafe> Sink = MakeShared<FMoQControlRecordingSink, ESPMode::ThreadSafe>();
+	{
+		const TSharedRef<IOpen3DSender> Sender = MoQTesting::CreateSenderForTest(Fake->MakeApi(), nullptr, 7);
+		const TSharedRef<IOpen3DReceiver> Receiver = MoQTesting::CreateReceiverForTest(Fake->MakeApi(), nullptr, 8);
+		TestTrue(TEXT("Sender initializes"), Sender->Initialize(MakeConfig()).IsOk());
+		TestTrue(TEXT("Receiver initializes"), Receiver->Initialize(MakeConfig()).IsOk());
+		const TSharedRef<FMoQControlFrameCounter> Consumer = MakeShared<FMoQControlFrameCounter>();
+		Receiver->SetConsumer(Consumer);
+		Receiver->SetControlSink(Sink);
+		TestTrue(TEXT("Sender starts"), Sender->Start().IsOk());
+		MoQFakeTest::Pump();
+		TestTrue(TEXT("Receiver starts"), Receiver->Start().IsOk());
+		MoQFakeTest::Pump();
+
+		Fake->SetBacklogged(ControlNamespace, true);
+		int32 Accepted = 0;
+		static constexpr int32 NumPayloads = 8; // different ones; how many are accepted depends on timing
+		auto SendNext = [&Sender, &Accepted]()
+		{
+			const TArray<uint8> Envelope = MakeEnvelope(Accepted % NumPayloads);
+			const EO3DSendResult Result = Sender->SendControl(Envelope.GetData(), Envelope.Num());
+			Accepted += Result == EO3DSendResult::Queued ? 1 : 0;
+			return Result;
+		};
+		TestTrue(TEXT("The first is accepted: the backlog is not known yet"), SendNext() == EO3DSendResult::Queued);
+		TestTrue(TEXT("Later ones are refused, for the control publisher to retry"), O3DTests::PollUntil(5.0,
+			[&SendNext]() { return SendNext() == EO3DSendResult::DroppedBackpressure; }));
+
+		Fake->SetBacklogged(ControlNamespace, false);
+		TestTrue(TEXT("Everything accepted arrived"), O3DTests::PollUntil(5.0,
+			[&Sink, &Accepted]() { return Sink->Num() >= Accepted; },
+			[&Receiver, &Sender]() { MoQFakeTest::Pump(); Receiver->Poll(); Sender->Tick(0.0f); }));
+		const TArray<TArray<uint8>> Received = Sink->Get();
+		TestEqual(TEXT("Each exactly once"), Received.Num(), Accepted);
+		for (int32 Index = 0; Index < Received.Num() && Index < Accepted; ++Index)
+		{
+			TestTrue(*FString::Printf(TEXT("Control %d in order"), Index), Received[Index] == MakePayload(Index % NumPayloads));
+		}
+		TestTrue(TEXT("Control is accepted again"), O3DTests::PollUntil(5.0, [&SendNext]() { return SendNext() == EO3DSendResult::Queued; }));
+		TestEqual(TEXT("The control publisher was kept"), Fake->GetPublishersDestroyed(), 0);
+
+		Receiver->Stop();
+		Sender->Stop();
+	}
+	MoQFakeTest::Pump();
+	return true;
+}
+
 #endif // O3D_WITH_TRANSPORT_MOQ
 
 #endif // WITH_DEV_AUTOMATION_TESTS

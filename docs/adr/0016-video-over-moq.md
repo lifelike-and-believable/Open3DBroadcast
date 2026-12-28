@@ -272,6 +272,9 @@ later PRs need a fixed wire contract.
    - Video bypasses the pose pipe, as audio does (ADR 0008 item 8). It enters `FO3DSendQueue` as its own item kind
      (`EO3DSendItemKind::Video`) with its own byte budget. On overflow the queue drops video up to the next keyframe
      and asks the encoder for one; video never displaces mocap, audio or control (ADR 0007 item 7).
+     The queue only fills when its worker falls behind, and moq-ffi v0.2.3 takes every payload at once however slow
+     the uplink is. Later moq-ffi builds refuse a payload when the uplink is behind (`MOQ_ERROR_BACKLOGGED`), and the
+     sender then drops video to the next keyframe in the same way.
 
 10. **Receiver threading.**
     - The MoQ data callback only parses the header and enqueues.

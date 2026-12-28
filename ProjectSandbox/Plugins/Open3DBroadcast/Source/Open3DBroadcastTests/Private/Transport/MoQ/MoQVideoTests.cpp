@@ -301,6 +301,66 @@ bool FMoQVideoMalformedTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// The uplink cannot keep up (moq-ffi refuses the access unit): the sender's sink then refuses
+// deltas, so the encoder is asked for a keyframe, and nothing undecodable goes out in between.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoQVideoBacklogTest, "Open3DBroadcast.Transport.MoQ.Video.BacklogDropsToNextKeyframe", O3DB_TEST_FLAGS)
+bool FMoQVideoBacklogTest::RunTest(const FString& Parameters)
+{
+	using namespace MoQVideoTests;
+	AddExpectedError(TEXT("too slow for what is sent; dropping video"), EAutomationExpectedMessageFlags::Contains, 0);
+	MoQTesting::InitializeDispatcher();
+
+	const TSharedRef<FMoQFakeFfi, ESPMode::ThreadSafe> Fake = FMoQFakeFfi::Create();
+	const TSharedRef<FMoQVideoRecordingSink, ESPMode::ThreadSafe> Sink = MakeShared<FMoQVideoRecordingSink, ESPMode::ThreadSafe>();
+	{
+		const TSharedRef<IOpen3DSender> Sender = MoQTesting::CreateSenderForTest(Fake->MakeApi(), nullptr, 17);
+		const TSharedRef<IOpen3DReceiver> Receiver = MoQTesting::CreateReceiverForTest(Fake->MakeApi(), nullptr, 18);
+		TestTrue(TEXT("Sender initializes"), Sender->Initialize(MakeVideoTestConfig()).IsOk());
+		TestTrue(TEXT("Receiver initializes"), Receiver->Initialize(MakeVideoTestConfig()).IsOk());
+		const TSharedRef<FMoQVideoFrameCounter> Consumer = MakeShared<FMoQVideoFrameCounter>();
+		Receiver->SetConsumer(Consumer);
+		Receiver->SetEncodedVideoSink(Sink);
+		TestTrue(TEXT("Sender starts"), Sender->Start().IsOk());
+		MoQFakeTest::Pump();
+		TestTrue(TEXT("Receiver starts"), Receiver->Start().IsOk());
+		MoQFakeTest::Pump();
+		const TSharedPtr<IO3DSenderEncodedVideoSink, ESPMode::ThreadSafe> SenderSink = Sender->CreateEncodedVideoSink();
+		if (!TestTrue(TEXT("Encoded video sink"), SenderSink.IsValid()))
+		{
+			return false;
+		}
+		auto PumpBoth = [&Receiver, &Sender]() { MoQFakeTest::Pump(); Receiver->Poll(); Sender->Tick(0.0f); };
+
+		TestTrue(TEXT("Keyframe queued"), SenderSink->SubmitAccessUnit(MakeAccessUnit(0, true)) == EO3DSendResult::Queued);
+		TestTrue(TEXT("Keyframe arrived"), O3DTests::PollUntil(5.0, [&Sink]() { return Sink->Num() == 1; }, PumpBoth));
+
+		Fake->SetBacklogged(MoQVideoTrackNamespace, true);
+		// The worker refuses the first of these a moment after it was queued; the sink then knows.
+		TestTrue(TEXT("Deltas are refused once one was not sent"), O3DTests::PollUntil(5.0,
+			[&SenderSink]() { return SenderSink->SubmitAccessUnit(MakeAccessUnit(1, false)) == EO3DSendResult::DroppedBackpressure; }, PumpBoth));
+		TestTrue(TEXT("moq-ffi refused it"), Fake->GetBacklogRefusals() >= 1);
+
+		Fake->SetBacklogged(MoQVideoTrackNamespace, false);
+		TestTrue(TEXT("Still waiting for a keyframe"), SenderSink->SubmitAccessUnit(MakeAccessUnit(1, false)) == EO3DSendResult::DroppedBackpressure);
+		TestTrue(TEXT("A keyframe is queued"), SenderSink->SubmitAccessUnit(MakeAccessUnit(2, true)) == EO3DSendResult::Queued);
+		TestTrue(TEXT("...and a delta after it"), SenderSink->SubmitAccessUnit(MakeAccessUnit(3, false)) == EO3DSendResult::Queued);
+		TestTrue(TEXT("Both arrived"), O3DTests::PollUntil(5.0, [&Sink]() { return Sink->Num() >= 3; }, PumpBoth));
+
+		const TArray<FO3DVideoAccessUnit> Received = Sink->Get();
+		if (TestEqual(TEXT("Nothing between the two keyframes was sent"), Received.Num(), 3))
+		{
+			TestTrue(TEXT("The second one is the new keyframe"), Received[1].bKeyframe && Received[1].Data == MakeAccessUnit(2, true).Data);
+			TestEqual(TEXT("The delta follows it"), Received[2].FrameSeq, Received[1].FrameSeq + 1);
+		}
+		TestEqual(TEXT("The video publisher was kept"), Fake->GetPublishersDestroyed(), 0);
+
+		Receiver->Stop();
+		Sender->Stop();
+	}
+	MoQFakeTest::Pump();
+	return true;
+}
+
 #endif // O3D_WITH_TRANSPORT_MOQ
 
 #endif // WITH_DEV_AUTOMATION_TESTS

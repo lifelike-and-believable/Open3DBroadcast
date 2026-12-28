@@ -23,6 +23,7 @@ namespace
         case EMoQErrorCode::Internal: return TEXT("internal error");
         case EMoQErrorCode::Unsupported: return TEXT("unsupported operation");
         case EMoQErrorCode::BufferTooSmall: return TEXT("buffer too small");
+        case EMoQErrorCode::Backlogged: return TEXT("the connection cannot keep up");
         default: return TEXT("unknown error");
         }
     }
@@ -61,6 +62,10 @@ FMoQResult FMoQResult::FromCode(EMoQErrorCode InCode, FString InMessage, MoqResu
 
 static EMoQErrorCode MapResultCode(MoqResultCode InCode)
 {
+    if (static_cast<int32>(InCode) == MoQResultCodeBacklogged)
+    {
+        return EMoQErrorCode::Backlogged;
+    }
     switch (InCode)
     {
     case MOQ_OK: return EMoQErrorCode::Ok;
@@ -92,6 +97,7 @@ FString LexToString(EMoQErrorCode InCode)
     case EMoQErrorCode::Internal: return TEXT("Internal");
     case EMoQErrorCode::Unsupported: return TEXT("Unsupported");
     case EMoQErrorCode::BufferTooSmall: return TEXT("BufferTooSmall");
+    case EMoQErrorCode::Backlogged: return TEXT("Backlogged");
     default: return TEXT("Unknown");
     }
 }

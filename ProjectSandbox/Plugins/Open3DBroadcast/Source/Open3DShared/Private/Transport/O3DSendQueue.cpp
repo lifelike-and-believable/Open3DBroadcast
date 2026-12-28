@@ -193,6 +193,16 @@ int32 FO3DSendQueue::ConsumeMocapDiscarded()
 	return MocapDiscardedSinceConsume.exchange(0, std::memory_order_relaxed);
 }
 
+void FO3DSendQueue::NoteVideoDiscarded()
+{
+	VideoDiscards.fetch_add(1, std::memory_order_acq_rel);
+}
+
+uint32 FO3DSendQueue::GetVideoDiscards() const
+{
+	return VideoDiscards.load(std::memory_order_acquire);
+}
+
 int32 FO3DSendQueue::Empty()
 {
 	int32 MocapDiscarded = 0;
