@@ -1027,9 +1027,18 @@ bool FO3DWebRTCSender::TryConnect(const FString& InToken, uint64 TokenGeneration
     const FTCHARToUTF8 UrlUtf8(*RoomUrl);
     const FTCHARToUTF8 TokenUtf8(*InToken);
 
+    // Recorded before the call: livekit_ffi connects on its own thread, so a refused connect can
+    // already have reported Failed by the time the call returns, and that report must stay. Whatever
+    // it reports next is a change, even when the previous attempt ended in the same state.
+    const int32 PreviousLkState = Link->LkState.exchange(static_cast<int32>(LkConnConnecting));
+    const int32 PreviousAppliedLkState = AppliedLkState;
+    AppliedLkState = -1;
+
     const LkResult Result = Ffi.lk_connect_with_role_async(ClientHandle, UrlUtf8.Get(), TokenUtf8.Get(), LkRolePublisher);
     if (Result.code != 0)
     {
+        Link->LkState.store(PreviousLkState);
+        AppliedLkState = PreviousAppliedLkState;
         const double Delay = ReconnectPolicy.OnFailure(NowSeconds);
         O3D_LOG(LogO3DWebRTCSender, Error, "Failed to connect (code=%d): %ls. Retrying in %.1f s.", Result.code, *Ffi.TakeMessage(Result), Delay);
         return false;
@@ -1037,14 +1046,6 @@ bool FO3DWebRTCSender::TryConnect(const FString& InToken, uint64 TokenGeneration
 
     bConnectIssued = true;
     AppliedTokenGeneration = TokenGeneration;
-    // livekit_ffi reports Connecting from inside the connect call (backend_livekit.rs v0.4.0 :1021-1024); the
-    // sender records it too, so a later Disconnected or Failed is seen as a change even when the
-    // previous attempt ended in the same state.
-    int32 Previous = Link->LkState.load();
-    if (Previous != static_cast<int32>(LkConnConnected) && Previous != static_cast<int32>(LkConnReconnecting))
-    {
-        Link->LkState.compare_exchange_strong(Previous, static_cast<int32>(LkConnConnecting));
-    }
     O3D_LOG(LogO3DWebRTCSender, Log, "WebRTC sender connecting...");
     return true;
 }

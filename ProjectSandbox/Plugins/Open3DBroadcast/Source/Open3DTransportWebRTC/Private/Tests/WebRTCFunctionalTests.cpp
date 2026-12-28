@@ -82,6 +82,11 @@ namespace WebRTCS7Test
 		 */
 		bool bRoom = false;
 		int32 DisconnectCalls = 0;
+		/**
+		 * Reported from inside lk_connect_with_role_async. livekit_ffi connects on a runtime thread
+		 * (backend_livekit.rs, rt.spawn), so its report can come before the call has returned.
+		 */
+		TOptional<LkConnectionState> ReportDuringConnect;
 
 		void FireConnection(LkConnectionState State)
 		{
@@ -234,6 +239,10 @@ namespace WebRTCS7Test
 		Client->ConnectUrl = UTF8_TO_TCHAR(Url);
 		Client->ConnectTokens.Add(UTF8_TO_TCHAR(Token));
 		Client->ConnectRoles.Add(Role);
+		if (Client->ReportDuringConnect.IsSet())
+		{
+			Client->FireConnection(Client->ReportDuringConnect.GetValue());
+		}
 		return MakeResult(0);
 	}
 
@@ -1714,6 +1723,92 @@ bool FWebRTCReconnectSenderFailedConnectTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Connects again after the delay"), Client->ConnectTokens.Num(), 2);
 		TestEqual(TEXT("No disconnect: a failed connect leaves no room"), Client->DisconnectCalls, 0);
 		Sender.Stop();
+	}
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCReconnectSenderFailsDuringConnectTest,
+	"Open3DBroadcast.Transport.WebRTC.Reconnect.SenderRetriesAConnectThatFailsBeforeItReturns",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCReconnectSenderFailsDuringConnectTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCS7Test;
+	using namespace WebRTCReconnectTest;
+	AddExpectedError(TEXT("WebRTC connection failed"), EAutomationExpectedMessageFlags::Contains, 2);
+	FFakeLiveKit Fake;
+	FTestClock Clock;
+	{
+		FO3DWebRTCSender Sender(FFakeLiveKit::MakeApi(), nullptr, Clock.Make());
+		if (!TestTrue(TEXT("Initialize"), Sender.Initialize(MakeManualConfig()).IsOk()))
+		{
+			return false;
+		}
+		FFakeClient* Client = Fake.LastClient();
+		if (!TestNotNull(TEXT("Client"), Client))
+		{
+			return false;
+		}
+		Client->ReportDuringConnect = LkConnFailed;
+		TestTrue(TEXT("Start"), Sender.Start().IsOk());
+		Sender.Tick(0.0f);
+		TestTrue(TEXT("The failure is seen"), Sender.GetConnectionState() == EO3DConnectionState::Reconnecting);
+		Clock.Offset += 1.3;
+		Sender.Tick(0.0f);
+		TestEqual(TEXT("Connects again after the delay"), Client->ConnectTokens.Num(), 2);
+
+		// The second attempt ended in the same state as the first: that is a failure too.
+		Client->ReportDuringConnect.Reset();
+		Clock.Offset += 2.5;
+		Sender.Tick(0.0f);
+		Sender.Tick(0.0f);
+		TestEqual(TEXT("And again after the second failure"), Client->ConnectTokens.Num(), 3);
+		Client->FireConnection(LkConnConnected);
+		Sender.Tick(0.0f);
+		TestTrue(TEXT("Connected in the end"), Sender.GetConnectionState() == EO3DConnectionState::Connected);
+		Sender.Stop();
+	}
+#else
+	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));
+#endif
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWebRTCReconnectReceiverFailsDuringConnectTest,
+	"Open3DBroadcast.Transport.WebRTC.Reconnect.ReceiverRetriesAConnectThatFailsBeforeItReturns",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWebRTCReconnectReceiverFailsDuringConnectTest::RunTest(const FString& Parameters)
+{
+#if PLATFORM_WINDOWS
+	using namespace WebRTCS7Test;
+	using namespace WebRTCReconnectTest;
+	AddExpectedError(TEXT("WebRTC receiver connection failed"), EAutomationExpectedMessageFlags::Contains, 1);
+	FFakeLiveKit Fake;
+	FTestClock Clock;
+	{
+		FO3DWebRTCReceiver Receiver(FFakeLiveKit::MakeApi(), nullptr, Clock.Make());
+		if (!TestTrue(TEXT("Initialize"), Receiver.Initialize(MakeManualConfig()).IsOk()))
+		{
+			return false;
+		}
+		Receiver.SetConsumer(MakeShared<FRecordingConsumer>());
+		FFakeClient* FirstClient = Fake.LastClient();
+		if (!TestNotNull(TEXT("Client"), FirstClient))
+		{
+			return false;
+		}
+		FirstClient->ReportDuringConnect = LkConnFailed;
+		Receiver.Start();
+		Receiver.Poll();
+		Clock.Offset += 1.3;
+		Receiver.Poll();
+		FFakeClient* SecondClient = Fake.LastClient();
+		TestTrue(TEXT("Connects again, with a new client, after the delay"),
+			SecondClient && SecondClient != FirstClient && SecondClient->ConnectTokens.Num() == 1);
+		Receiver.Stop();
 	}
 #else
 	AddInfo(TEXT("WebRTC transport is Win64-only; skipped."));

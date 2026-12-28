@@ -861,6 +861,13 @@ bool FO3DWebRTCReceiver::BeginConnect(const FString& InToken, uint64 TokenGenera
     // Converters live across the FFI call (TRF-2). The token is never logged.
     const FTCHARToUTF8 UrlUtf8(*RoomUrl);
     const FTCHARToUTF8 TokenUtf8(*InToken);
+
+    // Before the call: livekit_ffi connects on its own thread, so a refused connect can already have
+    // asked for the next reconnect by the time the call returns, and clearing the flag then would
+    // lose it.
+    Link->LastDataReceiveTime.store(Now());
+    Link->bReconnectPending.Store(false);
+
     const LkResult Result = Ffi.lk_connect_with_role_async(ClientHandle, UrlUtf8.Get(), TokenUtf8.Get(), LkRoleSubscriber);
 
     if (Result.code != 0)
@@ -872,8 +879,6 @@ bool FO3DWebRTCReceiver::BeginConnect(const FString& InToken, uint64 TokenGenera
 
     bConnectIssued = true;
     AppliedTokenGeneration = TokenGeneration;
-    Link->LastDataReceiveTime.store(Now());
-    Link->bReconnectPending.Store(false);
 
     O3D_LOG(LogO3DWebRTCReceiver, Log, "WebRTC receiver connecting...");
     return true;
