@@ -253,6 +253,30 @@ void FO3DSenderPoseSampler::SampleBones(const USkeletalMeshComponent* Mesh, FO3D
 	BuildLocalBoneTransforms(ComponentSpace, Descriptor.ParentIndices, NumBones, ResolveFallbackParent, Frame.BoneLocalTransforms,
 		bDebugLog ? &ResolvedParents : nullptr);
 
+	// The mesh evaluates only the bones its current LOD uses, and no hidden ones. The others keep
+	// an old component-space transform, which is wrong relative to a parent that moved on, so they
+	// get their reference pose, as in USkeletalMeshComponent::SnapshotPose. The list is sorted.
+	const USkeletalMesh* Asset = Mesh->GetSkeletalMeshAsset();
+	const TArray<FBoneIndexType>& EvaluatedBones = Mesh->FillComponentSpaceTransformsRequiredBones;
+	if (Asset && EvaluatedBones.Num() > 0)
+	{
+		const TArray<FTransform>& ReferencePose = Asset->GetRefSkeleton().GetRefBonePose();
+		int32 Next = 0;
+		// Bone 0 is always evaluated.
+		for (int32 BoneIndex = 1; BoneIndex < NumBones; ++BoneIndex)
+		{
+			while (Next < EvaluatedBones.Num() && EvaluatedBones[Next] < BoneIndex)
+			{
+				++Next;
+			}
+			const bool bEvaluated = Next < EvaluatedBones.Num() && EvaluatedBones[Next] == BoneIndex;
+			if (!bEvaluated && ReferencePose.IsValidIndex(BoneIndex))
+			{
+				Frame.BoneLocalTransforms[BoneIndex] = ReferencePose[BoneIndex];
+			}
+		}
+	}
+
 	if (bDebugLog)
 	{
 		const int32 DebugCount = FMath::Min(NumBones, 5);
